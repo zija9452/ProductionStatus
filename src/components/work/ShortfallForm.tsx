@@ -64,8 +64,15 @@ function CodeBoxes({ order, next }: { order: string; next: string }) {
   return (
     // One box a line (owner 2026-11-21), as on the confirmation form.
     <div className="flex max-w-[520px] flex-col gap-3">
-      <Field label="Order"><Input readOnly disabled value={order} aria-label="Order" className="cursor-default !text-muted" /></Field>
-      <Field label="New shortfall"><Input readOnly disabled value={next} aria-label="New shortfall" className="cursor-default !text-muted" /></Field>
+      {/* Headings bold as "1 · Mistake department" below (owner 2026-11-23). */}
+      <section className="flex flex-col gap-2">
+        <b className="text-sm">Order</b>
+        <Input readOnly disabled value={order} aria-label="Order" className="cursor-default !text-muted" />
+      </section>
+      <section className="flex flex-col gap-2">
+        <b className="text-sm">New shortfall</b>
+        <Input readOnly disabled value={next} aria-label="New shortfall" className="cursor-default !text-muted" />
+      </section>
     </div>
   );
 }

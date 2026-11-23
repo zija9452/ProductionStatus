@@ -390,7 +390,10 @@ export function AppShell({ brand, user, action, items, logoutTo, top, topOverlay
         top && topOverlay && !topFixed && !topBar ? "min-[821px]:[&>:nth-child(2)]:pr-14" : ""}`}>
         {topBar && (
           // Like a navigation bar: fixed at the top, a soft shadow under it, the bell up in it (owner 2026-10-29).
-          <div className="relative z-30 -mx-[22px] -mt-[22px] flex h-12 print:hidden items-center justify-between gap-3 bg-surface px-[22px] shadow-[0_2px_10px_rgba(0,0,0,0.08)] max-sm:-mx-3.5 max-sm:-mt-3.5 max-sm:px-3.5 min-[821px]:sticky min-[821px]:top-0">
+          // Phones: pulled out by exactly main's padding (8px); 14px made the page 12px wider than the screen, so it
+          // panned sideways/up a little and the phone top bar seemed to move (owner 2026-11-23).
+          // Phones: under the sticky phone header (both z-30, this one came later so it scrolled over it; owner 2026-11-23).
+          <div className="relative z-30 phone:z-20 -mx-[22px] -mt-[22px] flex h-12 print:hidden items-center justify-between gap-3 bg-surface px-[22px] shadow-[0_2px_10px_rgba(0,0,0,0.08)] max-sm:-mx-2 max-sm:-mt-2 max-sm:px-3.5 min-[821px]:sticky min-[821px]:top-0">
             <h1 className="m-0 min-w-0 truncate font-display text-[22px] font-bold uppercase leading-none tracking-[.02em]">{pageName}</h1>
             {/* A page's search goes here (TopSearch, owner 2026-11-19); empty on pages without one. */}
             {topSearch && <div id="topbar-center" className="absolute top-1/2 left-1/2 w-[min(420px,40%)] -translate-x-1/2 -translate-y-1/2 phone:hidden" />}
