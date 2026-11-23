@@ -26,7 +26,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html lang="en" className={`${roboto.variable} ${plexMono.variable}`}>
       <body>
         {children}
-        {process.env.NODE_ENV === "development" && <DevSwitcher />}
+        {/* Test deploy too when TEST_SWITCH_KEY is set; it stays hidden until /dev/unlock (owner 2026-11-23). */}
+        {(process.env.NODE_ENV === "development" || process.env.TEST_SWITCH_KEY) && <DevSwitcher />}
       </body>
     </html>
   );

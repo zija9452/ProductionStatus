@@ -5,7 +5,7 @@ import { devAccounts, devSwitch, type DevAccount } from "@/app/dev/switch-action
 
 const GROUPS = ["Admin", "Mockup team", "Filing team", "Production", "Customers"];
 
-/** DEVELOPMENT ONLY: floating menu at the top to open any account in one click (rendered only by `next dev`). */
+/** DEVELOPMENT ONLY: floating menu at the top to open any account in one click (`next dev`, or an unlocked test deploy). */
 export function DevSwitcher() {
   const [open, setOpen] = useState(false);
   const [data, setData] = useState<{ me: string | null; list: DevAccount[] } | null>(null);
@@ -34,6 +34,9 @@ export function DevSwitcher() {
     if (!res.ok) { setError(res.error); setBusy(null); return; }
     window.location.assign(res.to);
   };
+
+  // Test deploy: nothing shows until this browser is unlocked (the server sends no accounts).
+  if (!data?.list.length) return null;
 
   return (
     // Never on paper (owner 2026-11-16: the signed-in name printed on the job sheet).
