@@ -1,0 +1,252 @@
+import { boolean, date, integer, jsonb, pgEnum, pgTable, primaryKey, text, timestamp, unique, uuid, type AnyPgColumn } from "drizzle-orm/pg-core";
+import { user } from "./auth.ts";
+import { customer } from "./customer.ts";
+
+export const routeEnum = pgEnum("route", ["printing", "cutting"]);
+
+const timestamps = {
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
+};
+
+/**
+ * Admin-managed Articles (Jersey, Shorts…). Table `article` (owner 2026-10-29: database names match the Admin tabs; the
+ * code still calls it `category`). `default_route` is no longer used. Their styles (Round neck, V-neck…) are company mockup patterns with a
+ * style name (`customerDoc.neckStyle`), each with its own picture and size chart.
+ */
+export const category = pgTable("article", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull(),
+  active: boolean("active").notNull().default(true),
+  sortOrder: integer("sort_order").notNull().default(0),
+  defaultRoute: routeEnum("default_route").notNull().default("printing"),
+  /** The Category it is shown under (owner 2026-10-29: one category per article, chosen first). */
+  groupId: uuid("category_id").references((): AnyPgColumn => articleGroup.id, { onDelete: "set null" }),
+  ...timestamps,
+}, (t) => [unique("article_category_name_unique").on(t.groupId, t.name).nullsNotDistinct()]);
+
+/** Categories above articles (Baseball, Basketball…), added by the Admin (owner 2026-10-29). Table `category`. */
+export const articleGroup = pgTable("category", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull().unique(),
+  active: boolean("active").notNull().default(true),
+  sortOrder: integer("sort_order").notNull().default(0),
+  ...timestamps,
+});
+
+/** No longer used (owner 2026-10-29: patterns are typed on each style, `style.patterns`); kept until the owner clears it. */
+export const part = pgTable("part", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull().unique(),
+  active: boolean("active").notNull().default(true),
+  sortOrder: integer("sort_order").notNull().default(0),
+  ...timestamps,
+});
+
+export const fabric = pgTable("fabric", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull().unique(),
+  active: boolean("active").notNull().default(true),
+  sortOrder: integer("sort_order").notNull().default(0),
+  ...timestamps,
+});
+
+/** A print machine (owner 2026-11-12: Admin keeps the list); the designer picks one with an order's files. */
+export const machine = pgTable("machine", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull().unique(),
+  /** How many of this machine there are (owner 2026-11-12): Printing picks Machine #1 … #units. */
+  units: integer("units").notNull().default(4),
+  active: boolean("active").notNull().default(true),
+  sortOrder: integer("sort_order").notNull().default(0),
+  ...timestamps,
+});
+
+/**
+ * Departments for Employees (owner 2026-11-14): Admin adds their own; the built-in ones (Designing and the production
+ * stages) keep their key and name, since the production flow uses them. `key` is what `employee.stage` holds.
+ */
+export const department = pgTable("employee_department", {
+  key: text("key").primaryKey(),
+  name: text("name").notNull().unique(),
+  builtIn: boolean("built_in").notNull().default(false),
+  active: boolean("active").notNull().default(true),
+  sortOrder: integer("sort_order").notNull().default(0),
+  ...timestamps,
+});
+
+/** A production worker without a login (owner 2026-11-12), by stage: e.g. Printing's operators. */
+/** A stored file of an employee (owner 2026-11-14). */
+export type EmployeeFile = { provider: string; key: string; name: string; mime: string; size: number };
+
+export const employee = pgTable("employee", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull(),
+  /** Its department's key (table department): designing, printing, transfer… or one Admin added. */
+  stage: text("stage").notNull(),
+  /** Designing only (owner 2026-11-14): "mockup" or "filing" (lib/domain/roles DESIGN_TEAMS). */
+  team: text("team"),
+  /** A worker's details (owner 2026-11-14): everything the office keeps about them; only the name is required. */
+  fatherName: text("father_name").notNull().default(""),
+  /** 13 digits, kept as 12345-1234567-1; one person, one CNIC. */
+  cnic: text("cnic").unique(),
+  phone: text("phone").notNull().default(""),
+  emergencyPhone: text("emergency_phone").notNull().default(""),
+  address: text("address").notNull().default(""),
+  joinedOn: date("joined_on"),
+  notes: text("notes").notNull().default(""),
+  /** Their picture, and other files (CNIC front/back, documents): storage keys under employees/, never URLs. */
+  photo: jsonb("photo").$type<EmployeeFile | null>(),
+  files: jsonb("files").$type<EmployeeFile[]>().notNull().default([]),
+  active: boolean("active").notNull().default(true),
+  sortOrder: integer("sort_order").notNull().default(0),
+  ...timestamps,
+}, (t) => [unique("employee_stage_name_unique").on(t.stage, t.name)]);
+
+/** Printing's lists (owner 2026-11-12): ink brands and paper brands (lib/domain/printing); Transfer's lists too. */
+export const printOption = pgTable("print_option", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  kind: text("kind").notNull(),
+  name: text("name").notNull(),
+  active: boolean("active").notNull().default(true),
+  sortOrder: integer("sort_order").notNull().default(0),
+  ...timestamps,
+}, (t) => [unique("print_option_kind_name_unique").on(t.kind, t.name)]);
+
+/**
+ * A paper size one brand has (owner 2026-11-17: each brand its own sizes, each size its own GSM). `brandId` is a
+ * print_option row of kind "paper_brand"; the size and its GSM go with the brand.
+ */
+export const paperSize = pgTable("paper_size", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  brandId: uuid("brand_id").notNull().references(() => printOption.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  sortOrder: integer("sort_order").notNull().default(0),
+  ...timestamps,
+}, (t) => [unique("paper_size_brand_name_unique").on(t.brandId, t.name)]);
+
+/** A GSM one paper size of a brand comes in (owner 2026-11-17). */
+export const paperGsm = pgTable("paper_gsm", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  sizeId: uuid("size_id").notNull().references(() => paperSize.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  sortOrder: integer("sort_order").notNull().default(0),
+  ...timestamps,
+}, (t) => [unique("paper_gsm_size_name_unique").on(t.sizeId, t.name)]);
+
+/**
+ * A style of a product (Round neck, V-neck…; owner 2026-10-29) with its own patterns the customer describes.
+ * Its mockup patterns and size specs are company `customer_doc` rows with this `style_id` (one of each kind is main).
+ */
+export const style = pgTable("style", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  articleId: uuid("article_id").notNull().references(() => category.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  /** Its own patterns the customer describes, in order (Front, Back, Neck…; owner 2026-10-29: each style its own). */
+  patterns: text("patterns").array().notNull().default([]),
+  active: boolean("active").notNull().default(true),
+  sortOrder: integer("sort_order").notNull().default(0),
+  ...timestamps,
+}, (t) => [unique("style_article_name_unique").on(t.articleId, t.name)]);
+
+// piece_photo: photos of a real made piece of a style, on the customer Real piece tab; product_cover: the picture on a
+// product tile (customer_doc with category_id, no style; owner 2026-11-03).
+export const docKindEnum = pgEnum("customer_doc_kind", ["size_chart", "mockup_pattern", "pattern", "piece_photo", "product_cover"]);
+
+/** Size chart table (spec 011): measurement columns and one row per size. */
+export type SizeChartData = { unit: "in" | "cm"; columns: string[]; rows: { size: string; values: string[] }[] };
+
+/**
+ * Size charts, mockup patterns and patterns. With a customer: that customer's own; without: the company default.
+ * Linked to a product (category) so the right one is shown; customers see only size charts.
+ */
+export const customerDoc = pgTable("customer_doc", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  customerId: uuid("customer_id").references(() => customer.id, { onDelete: "cascade" }),
+  categoryId: uuid("article_id").references(() => category.id, { onDelete: "set null" }),
+  /** Mockup patterns and size charts: the style they belong to (null = the whole product). */
+  neckStyle: text("neck_style"),
+  /** Company mockup patterns and size specs of a style (owner 2026-10-29): which style, and whether it is the main one. */
+  styleId: uuid("style_id").references(() => style.id, { onDelete: "cascade" }),
+  isMain: boolean("is_main").notNull().default(false),
+  chart: jsonb("chart").$type<SizeChartData>(),
+  kind: docKindEnum("kind").notNull(),
+  name: text("name").notNull(),
+  note: text("note").notNull().default(""),
+  provider: text("provider"),
+  fileKey: text("file_key"),
+  fileName: text("file_name"),
+  mime: text("mime"),
+  size: integer("size"),
+  active: boolean("active").notNull().default(true),
+  sortOrder: integer("sort_order").notNull().default(0),
+  ...timestamps,
+}, (t) => [unique("customer_doc_name").on(t.customerId, t.kind, t.name).nullsNotDistinct()]);
+
+/** A customer's own price list: one row per category + fabric, three quantity bands (Rs). */
+export const priceRow = pgTable("price_row", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  customerId: uuid("customer_id").notNull().references(() => customer.id, { onDelete: "cascade" }),
+  categoryId: uuid("article_id").notNull().references(() => category.id),
+  fabricName: text("fabric_name").notNull(),
+  price1: integer("price_1").notNull(),
+  price2: integer("price_2").notNull(),
+  price3: integer("price_3").notNull(),
+  sortOrder: integer("sort_order").notNull().default(0),
+  ...timestamps,
+});
+
+/** A customer's own Terms & conditions, append-only; requests record the version they accepted. */
+export const termsVersion = pgTable("terms_version", {
+  customerId: uuid("customer_id").notNull().references(() => customer.id, { onDelete: "cascade" }),
+  version: integer("version").notNull(),
+  body: text("body").notNull(),
+  publishedBy: text("published_by").references(() => user.id, { onDelete: "set null" }),
+  publishedAt: timestamp("published_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [primaryKey({ columns: [t.customerId, t.version] })]);
+
+/**
+ * The company's Terms & conditions (owner 2026-10-27), append-only: every customer without own terms sees the newest
+ * version; requests record the version they accepted (`request.termsCompany`).
+ */
+export const companyTerms = pgTable("company_terms", {
+  version: integer("version").primaryKey(),
+  body: text("body").notNull(),
+  publishedBy: text("published_by").references(() => user.id, { onDelete: "set null" }),
+  publishedAt: timestamp("published_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/**
+ * Instructions Admin keeps ready for the artwork (owner 2026-11-16): one list for every order; the designer picks the
+ * ones an order needs. `dept`: "general" (no department) or "finishing" (Finishing checks them before Packing).
+ */
+export const instructionOption = pgTable("instruction_option", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  dept: text("dept").$type<"general" | "finishing">().notNull().default("general"),
+  text: text("text").notNull(),
+  active: boolean("active").notNull().default(true),
+  sortOrder: integer("sort_order").notNull().default(0),
+  ...timestamps,
+}, (t) => [unique("instruction_option_dept_text_unique").on(t.dept, t.text)]);
+
+/**
+ * App-wide settings Admin keeps (owner 2026-11-16), one row per key. `folder_pin`: the PIN (plain text) asked before a
+ * PC's print-files folder is picked or changed.
+ */
+export const appSetting = pgTable("app_setting", {
+  key: text("key").primaryKey(),
+  value: text("value").notNull(),
+  updatedBy: text("updated_by").references(() => user.id, { onDelete: "set null" }),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
+});
+
+/** Who changed what in Administration. */
+export const adminLog = pgTable("admin_log", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  actorId: text("actor_id").references(() => user.id, { onDelete: "set null" }),
+  entity: text("entity").notNull(),
+  entityId: text("entity_id").notNull(),
+  action: text("action").notNull(),
+  detail: jsonb("detail"),
+  at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+});

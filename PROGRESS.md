@@ -1,0 +1,353 @@
+# J&S Production Status Portal: kaam kahan tak pohncha
+
+Last update: 2026-11-06 (shaam) · Branch: `014-sub-orders` (013 committed `ba2252d`; 014 work not committed yet; migrations up to 0051 applied on Neon) · **Kal yahan se: neeche "2026-11-06 (shaam)" wala hissa**
+
+Poora flow: `SESSION_HISTORY_AND_SPEC.md` · Prototype: `prototype/prototype.html` · Har feature ki spec/tasks: `specs/NNN-*/`
+
+## Mukammal features (commit ho chuke)
+
+| # | Feature | Kya kaam karta hai | Commit |
+|---|---------|--------------------|--------|
+| 001 | Foundation / auth | Customer login (email + Google, email verify), staff login (username), roles + departments, customer portal aur staff app ke shells, UI blocks, file storage (Cloudinary + office folder) | `b543526`, `a11b1d4` |
+| 002 | Administration | Users, Customers, Categories, Fabrics; har customer ke Size charts · Mockup pattern · Pattern · Price list · Terms | `5dd05f7`, `50a9138`, `339304e`, `f8b7711` |
+| 003 | Mockup request wizard | Customer mockup request bhejta hai (designs, files, categories); lists aur request page | `ceb4c6e` |
+| 004 | Mockup workflow | Admin → Mockup Incharge → Designer → revisions, send-backs, customer approval, messages | `82af98c` |
+| 005 | Order request wizard | New / Add-on order, approved mockups, fabric, category group ke hisaab se order sheets (Excel) | `a8157d9` |
+| 006 | Filing workflow | Filing Incharge / Designer, print files, har article ki routing (Printing ya seedha Cutting), add-on reuse, Excel download | `ca56f57` |
+| 007 | Production stages | Printing → Transfer → Cutting → Stitching → Finishing → Packing; Complete se agla stage, "Straight to cutting" box, Admin board, sidebar counts | `c6b6671` |
+
+Note: 001–007 ka code commit ho chuka hai, lekin un ki `tasks.md` files mein checkboxes tick nahi kiye gaye.
+
+## 016: Order confirmation (2026-11-19, branch `014-sub-orders` par, commit nahi hua; spec `specs/016-order-confirmation/`)
+
+- Filing Designer **Confirmations** tab se "+ Create confirmation": order chunein, phir **Whole order** (part ruk jata hai, Upload & submit band) ya **Some pieces** (sheet ki rows tick; entry OR-n-k-C1, baaki pieces production mein).
+- Send to: Incharge (default) ya Admin. Seedhi: Designer → Incharge → Admin; jawab wapas usi raste. Admin ke paas ✓ Answer aur ↪ Ask customer. Koi cancel nahi.
+- Chat mein peela/hara card; Inbox mein ⏸ On confirmation chip; C entry jawab ke baad designing shortfall ki tarah chalti hai, stage par merge ya partial dispatch.
+- Migrations 0094, 0095. Tests: unit + live dev-DB (scratchpad, repo mein nahi). Browser check owner ka baaki.
+
+## Feature 008: Shortfalls (code mukammal; poori suite ke baad merge)
+
+Tasks: `specs/008-shortfalls/tasks.md` · 7 / 8 mukammal
+
+- [x] T001 Shortfall ke rules + unit tests
+- [x] T002 Tables (shortfall, pieces, history, SF code) + migrations
+- [x] T003 Server: report, child report, move, merge, Admin cancel; jab tak shortfall open hai Packing dispatch nahi kar sakta
+- [x] T004 Stage action box mein "⚠ Report shortfall" form (4 steps)
+- [x] T005 Shortfall lists + side panel + actions + Admin bars (2026-10-24, `3b3e30d`)
+- [x] T006 Order detail mein "Shortfalls" field (count · departments) + table; lists mein Shortfalls column (2026-10-24)
+- [x] T007 e2e: Packing dispatch block, child shortfall (2026-10-24)
+- [ ] **T008** tsc, lint, unit, e2e, build; commit
+
+### Jo flow ab chalta hai (T001–T005)
+
+1. **Report:** order jis stage par hai us stage ka user "⚠ Report shortfall" dabata hai. Step 1: kis ki galti (department + person). Step 2: article · size · part. Step 3: pieces. Step 4: kahan redo karna hai. Is se SF-001 waghera ban jata hai aur order aur shortfall dono ki history mein likha jata hai.
+2. **Production stage par redo:** stage ke user ki **Shortfalls** list → panel → "Complete · send to <agla stage>".
+3. **Designing par redo:** Filing Incharge ki **Shortfalls** list → designer ko Assign. Designer ki **Shortfall fixes** list → "File fixed · send to Incharge". Incharge → "✓ Approve · send to Printing" ya "↩ Back to Designer".
+4. **Auto-merge:** shortfall jab us stage par pohnchta hai jahan order hai (ya order us stage par pohnchta hai jahan shortfall hai), wo order mein merge ho jata hai.
+5. **Child shortfall:** shortfall par nayi galti ho to us stage ka user panel se naya shortfall report karta hai. Pieces parent se nikal jate hain. Child pehle apne parent se milta hai, warna order se.
+6. **Admin:** Shortfalls page par "Mistakes by department" aur "By person" bars, aur Open / Merged / All table. Koi bhi open shortfall note likh kar cancel kar sakta hai.
+7. Sidebar mein har list ka count dikhta hai.
+8. **Order detail:** "Shortfalls" field (jaise `2 · Printing, Designing`) aur table (#, Piece, Qty, Mistake by, Status: Merged / At <stage>). Lists mein Shortfalls column. Cancelled shortfalls in mein nahi gine jate.
+
+### Tests (2026-10-24)
+
+- tsc ✓ · eslint ✓ · unit 175/175 ✓
+- e2e `tests/e2e/shortfalls.spec.ts` 5/5 (dispatch block + child shortfall bhi) · pehle 3/3 ✓ ek saath: report form, Printing → Transfer → Cutting par merge + order detail, design path + Admin cancel
+- Pehle ek test kabhi kabhi fail hota tha: wo sidebar mein exact count dhoondta tha, jabki pichle test ke shortfall bhi wahan gine jate the. Ab test count par depend nahi karta.
+
+### Dhyan dene wali baatein
+
+- Admin bars mein cancelled shortfalls nahi gine jate. Bars maujooda quantity par chalte hain, is liye jab child parent ke pieces le jata hai to parent ka count thodi der ke liye kam dikhta hai.
+- Filing Designer ke "File fixed" par abhi file upload nahi hai, sirf button hai.
+
+## Feature 011: Products, patterns, size charts (advanced mockup request, part 1)
+
+Spec: `specs/011-product-patterns/spec.md` · Tasks: 7 / 8 (T008 = poori e2e suite + build, abhi baqi)
+Aap ki PDF "Software Design-1 Mockup Layout" (Step 1) ke mutabiq.
+
+**Admin**
+- **Sports hata diye** (2026-10-27, migration 0021): products ab ek seedhi list hain, naam unique (jaise Round Neck Jersey, V-Neck Jersey, Hoodie…). Administration ke upar wali line "Accounts, products…" bhi hata di.
+- **Articles + Styles** (2026-10-27, migration 0022): Products ka naam ab "Articles" (Jersey, Shorts, Pant, Jacket…), sirf naam + route. Naya **Styles** section: Article chuno, style ka naam (Round neck, V-neck…), mockup picture (zaroori, front left / back right) aur us style ka size chart picture. Har article ki kam az kam ek style zaroori, warna customer ko nahi dikhta. Customer card par "Style" dropdown; picture aur size chart style ke saath badalte hain. Pictures Cloudinary par sirf Save par jati hain (shared `src/components/ui/FilePicker.tsx`). Company specs tab hata diya (size charts Styles mein). Customer ke page par apni picture / size chart style chun kar.
+- **Lists 100 at a time** (2026-10-27): request lists (staff Mockups/Orders/With customers/stages/queues/tasks/Completed, customer lists) server se 100-100 aati hain (`listRequestPage`, actions `moreRequests` / `moreMyRequests`); search aur Mockups/Orders chips server par. Inbox poora load hota hai (reason chips ke liye). Admin lists aur shortfalls poore aate hain, screen par 100-100 (`ScrollMore.tsx`).
+- **Feature 013 · article-wise approval** (2026-10-27, branch `013-article-approval`, migration 0025): har nayi mockup request ke articles alag revise aur approve hote hain. Designer: har open article ka upload box, approved locked. Customer: har article Approve / Request changes; aakhri faisle par Approved ya wapas Admin. Admin: phone wala faisla har article. Order: mockup ke sirf approved articles (baqi revision mein hon tab bhi), naam + approved picture ke saath. Purani requests purane tareeqe par. Baqi: e2e `article-approval.spec.ts` (T019).
+- **013 · har article apni raah** (2026-10-28, migration 0028): har article ka apna stage (designer → incharge → admin → customer → approved). ✓ sirf usi article ko aage, ↩ Changes (note + tag) sirf usi ko ek qadam peeche. Panel, chat aur customer page par kai articles select karke ek saath ✓. Forward = us article ka ✓. Request har us bande ki list mein jis ke paas uska koi article (`request.stages`); shuru ka hand-over (Forward / Assign) poori request ka.
+- **013 · har article ka apna designer** (2026-10-28, migration 0029): Incharge panel mein har article par "👤 Assign to…" (designer + note, ya kai select kar ke), "↻ Change designer". Jo assign na ho woh Incharge ke paas ("Not assigned yet"). Har designer ki Incharge ke saath alag chat (peer_id); note us chat mein article ke tag ke saath. Designer sirf apne articles upload/submit karta hai.
+- **013 · designer drafts** (2026-10-28, migration 0030): article-wise mockups mein designer ki upload foran draft (`mockup_draft`) ban kar save; refresh ke baad wapas milti hai, ✕ par DB + cloud se mit jaati hai, Submit par wahi drafts naya version. Purani pictures mein se ✕ kar ke baaki rakhna bhi.
+- **Products** section (pehle "Categories"): har product ka naam, neck styles, default route; "Company specs" column batata hai kya kami hai.
+- **Company specs** section: har product ka company default **size chart** (table editor + tasveer/PDF) aur **mockup pattern** (khali front/back). Production **Pattern** sirf staff ke liye.
+- Customer ke page par Size charts / Mockup pattern: product chun kar us customer ka apna chart (aksar tasveer) ya pattern. Apna ho to default ki jagah wohi dikhta hai. Table zaroori nahi; "Start from the company chart" se shuru kar sakte hain.
+- Dummy data (22 products, 49 Cloudinary patterns) 2026-10-27 ko delete kar diya; `seed:defaults` script bhi hata di. Asli J&S patterns Admin khud Products + Company specs se daalega (ek tasveer: front left, back right).
+- Pending: e2e tests jo dummy products ("Basketball Jersey", "Jersey") par chalte the unhein naye products ke mutabiq badalna hai.
+- Mockup pattern ke saath **neck style** chuna ja sakta hai: customer card par neck style badle to tasveer bhi badalti hai.
+- Ek product ke **kai size charts** (jaise Men, Youth), har ek table aur/ya tasveer; customer ko saare dikhte hain.
+
+**Customer: mockup request (2 pages)**
+1. **Designs & categories:** Team / request name → Products (sport tabs, har tile par product ki shakal; phone par 2 per line) → har product ka card:
+   - Baen taraf: mockup pattern (front/back, upar peele **FRONT** / **BACK** label), neck style badle to tasveer badalti hai; neeche size chart(s).
+   - Dayen taraf: neck style · **Overall look** (mockup description + ideal image) · **FRONT** box · **BACK** box (dono kala border, peela label), har box ki description + files.
+   - Alag "Overall notes" box hata diya (har card mein Overall look hai).
+2. **Review + Terms → Send.**
+- "Same design as" nahi hai: har product apna design (aap ka faisla).
+- Customer ka request page aur staff ka detail: wohi product cards, us waqt ka size chart aur mockup pattern ke saath.
+- "Sizing specs" tab: sport ke hisaab se har product ka size chart (apna, warna company ka).
+- Order ke waqt: customer ko hamara bheja hua mockup (pehle se aisa hai).
+
+**Database (Neon, wohi project):** `sport` table; products par sport + neck styles; size chart/pattern par product + table; request item par neck style, front/back description aur us waqt ke chart/pattern. Migration `drizzle/0012_product_patterns.sql`. Kuch delete nahi hua.
+
+**Tests:** unit 194/194 · e2e `product-patterns`, `mockup-request`, `admin-catalog` pass.
+
+**Baad mein (part 2):** pattern aur mockup par 📍 pins, team colors, purane design se shuru karna, revisions ka muqabla.
+
+## Conversation (customer ↔ J&S) — 2026-10-24
+
+**Customer request page** (commit `4d7d1d1`)
+- Layout: upar title + status, beech mein horizontal progress (Received → Mockup design → Awaiting approval → Approved), approval aur product cards; **dayen taraf conversation** jo scroll ke saath rehta hai.
+- Conversation: ek thread, chat bubbles (customer dayen, J&S baen), waqt aur din ke divider, **files message ke andar**, status "Waiting for J&S reply" / "J&S needs your answer", khali ho to hidayat + jaldi chips, ek line ka box jo barhta hai, 📎 files, Ctrl+Enter.
+- J&S ka sawal ho to upar laal alert + "Reply" button; jawab dene par request wapas J&S ke paas.
+- Customer list mein ab **poori row clickable** hai (pehle sirf ID/Title).
+
+**Admin / staff side** (commit nahi hua · test abhi chalaya nahi — upar "Abhi ka kaam" dekhein)
+- Inbox mein filter chips: Everything · Customer messages · Ready for review · New requests · Changes & send-backs · Customer replied.
+- Request detail mein **Conversation** panel, do tabs:
+  - **Customer:** wohi thread + files. Admin ka sirf ek button: **Send** (input ke barabar; request jahan hai wahin rehti hai). "Send & wait for customer" owner ke kehne par hata diya (2026-10-26). Customer ka message khula ho to composer ke ooper laal line "The customer asked something above…".
+  - **Internal notes:** sirf staff (Admin, Incharge, Designer). Server customer ko ye kabhi nahi bhejta.
+- Purane "Reply to customer" / "Ask customer" buttons hata diye. Sirf Admin customer ko likhta hai; baqi staff ke liye Customer tab sirf dekhne ke liye.
+- Database: file ko message se jorna (`0015_message_files`), "internal" message ki qism (`0016_internal_notes`). Dono Neon par lag chuki hain.
+
+## 009 part 1: Admin notifications (2026-10-26, branch `009-notifications`)
+
+- Admin ke har page par upar **Notifications** bell: unread ginti, list (nayi request, customer message/reply/changes, Incharge ne approve kiya = review ke liye tayyar), click se Inbox mein wohi request khulti hai, "Mark all read".
+- Foran update: server Firestore `signals/admin` likhta hai (REST, koi server package nahi), Admin ka browser sunta hai aur bell + sidebar ginti + list khud refresh. Har 60 sec backup check.
+- Data Neon mein: notifications `request_history` (to Admin) se banti hain, parhne ka record `notification_read` (migration `0017_notifications`, Neon par lag chuki).
+- **Customer ka bell bhi** (portal mein): mockup approval ke liye tayyar, J&S ka message/sawal, order dispatch. Production ke stage updates customer ko **nahi** jate (owner: production office server par chalegi).
+- **Inbox = Admin ka abhi ka kaam** (owner 2026-10-26): Admin ki baari, ya customer ka bina jawab message, ya **Incharge ka bina jawab message/forward** (`request.incharge_message`, migration 0019; Admin Incharge chat mein jawab de ya "Mark as handled" kare to hat-ta hai). Forward se message band nahi hota; Admin reply kare ya **✓ Mark as handled** (customer ne sirf "ok" likha) tab Inbox se hat-ta hai. Chat ki entries row ki wajah ("last action") mein nahi gintein (pehle Admin reply par galti se "Customer replied" dikhta tha).
+- **Incharge aur Designer ka bell bhi** (2026-10-26): Incharge ko Admin ka bheja kaam, Admin ka message, Designer ka Rev submit, Designer ka message, wapas bheja gaya kaam; Designer ko naya kaam, Incharge ka message, wapas aaya kaam. Click se sahi page + sahi chat tab. Signals: `i_mockup` / `i_filing` (department ka Incharge), `d_<hash>` (designer). Incharge + Designer dono sunta hai.
+- Baqi: do browser se haath se check, email (Resend), production ke bell.
+
+## Incharge + Designer, aur chat sirf Admin ki (2026-10-26)
+
+- **Har rishte ki alag chat** (action box ke neeche alag dabbe): Customer ↔ Admin, Admin ↔ Incharge, Incharge ↔ Designer. Admin: customer + Incharge; Incharge: Admin + apna Designer; Designer: sirf Incharge; customer: sirf Admin. Server sirf apni chats ke messages/files bhejta hai (`request_message.channel`, migration `0018_message_channels`; purane internal notes → Admin ↔ Incharge). Move ke note (Forward ki hidayat, Back ki wajah) usi chat mein dikhte hain. Incharge Admin ko likhe to Admin ka bell bajta hai.
+- **Chat tabs (2026-10-26):** request panel mein ek "Chats" panel, har bande ka tab (Admin: customer | Incharge | Incharge ↔ designer sirf parhne ko; Incharge: Admin | Designer; Designer: Incharge). Kaam aage bhejne ka button us bande ke tab mein: Admin → Incharge tab "Send to Mockup Incharge", Incharge → Designer tab (designer chuno) "Assign", Incharge → Admin tab "Approve", Admin → customer tab "Send mockup to customer", "Back" usi tab mein jahan wapas jata hai. **Ek waqt ek button:** move ho to sirf move, warna sirf Send. Har move ke saath message zaroori (khali kabhi nahi). Incharge ke Designer tab mein "↪ Forward Admin's instructions" (Admin ka forward note box mein bhar deta hai). Designer ka upload + Submit aur order ke production/routes wale button action box mein.
+- **Tasveerein chat mein (WhatsApp jaisa, 2026-10-26):** Designer ka "Submitted Rev N", Incharge ka Approve aur Admin ka "Sent to customer" apni Rev ki saari tasveerein ek bubble mein dikhate hain (customer ki chat mein bhi). Staff panel ke upar wali gallery hata di (production ke liye rehti hai). Har tasveer wale bubble par **↪ Forward**: apni doosri chat mein wahi files (dobara upload nahi), sirf wohi chats jin mein likh sakte ho; customer ko sirf Admin.
+- **Review ke waqt Designer ko kuch bhi bhejna = wapas bhejna:** Rev Incharge ke paas ho to Designer tab mein sirf "↩ Back to Designer" (alag Send nahi); Designer ko forward bhi kaam wapas bhejta hai (dialog mein likha aata hai). Review ke buttons (Approve / Back) bade, Send saada, aur tab mein samjhane wali line.
+- **Customer ka data saaf:** customer ke page ko staff ke notes, staff chats ki files aur na bheji gayi Rev nahi bheji jati (`src/lib/requests/customer-view.ts`).
+- **Action box:** har note ka ek kaam (Instructions for the incharge / designer, Note for admin …); "Back" dabane par alag "Why are you sending it back?". Incharge ka **"Back to Admin"** aur Designer ka **"Back to Incharge with query"** hata diye (sawal chat mein Send se). Incharge ka "Waiting for me" ab **Inbox**.
+- **Incharge jo khud bhi designer hai:** Admin → Users mein Incharge chun kar "Also works as a designer" tick. Sidebar ek hi: Incharge ke pages + "My design work" (My tasks, Submitted). Role ka dropdown khatam: jis page par ho wahi role (proxy `jns_active_role` set karta hai). Assign list mein "Naam (me)" sab se upar.
+- Mockup Incharge apna banaya mockup Submit kare to **seedha Admin** (apna review nahi). Filing (orders) mein Incharge ke paas hi aata hai, kyunke wahan Incharge "production ko bhejo" ya "Admin ko" chunta hai.
+- Testing accounts `mockup.incharge`, `filing.incharge` ab Incharge + Designer hain.
+
+## Testing ke liye (2026-10-26)
+
+- `npm run seed:dev-users`: Mockup Incharge, Filing Incharge, 2 Mockup + 2 Filing Designers, 6 production stage users (usernames: `mockup.incharge`, `filing.incharge`, `mockup.designer1/2`, `filing.designer1/2`, `printing` … `packing`). Password `DEV_USERS_PASSWORD` ya pehli dafa print hua random.
+- **DEV account menu:** `npm run dev` mein har page ke upar beech mein peela "DEV" dropdown; kisi bhi account (Admin, staff, customer) par click = bina password us account mein. Production build mein nahi aata (server actions bhi `NODE_ENV=development` ke bina mana karte hain).
+
+## 012: Test print approval (2026-10-26, branch `012-test-print`, spec `specs/012-test-print/`)
+
+Flow: Order → Admin (✓ "Test print needed", default haan) → Filing Incharge → Designer **1 size** → Incharge **Send test print to Printing** → Printing → Transfer (label **TEST PRINT**) → wapas **Incharge** ("Test print ready") → Incharge photos chat mein Admin ko → Admin customer ko → customer **✓ Approve test print / Request changes** → Approve: Incharge → Designer **saare sizes** → Incharge → production → Dispatch. Customer ko: Received → Test print → Your approval → In production → Dispatched.
+
+- ✅ Rules + tests, database `request.test_print` (migration 0020, Neon par), server, Admin checkbox, TEST PRINT label, Inbox wajahein, customer qadam aur do button, notifications, designer ki hidayat (1 size / saare sizes).
+- ⏳ **T006:** order ki chat ki tasveerein **office ke local server** par (abhi cloud par jati hain); sirf Admin jo customer ko bheje woh cloud par copy ho.
+- ⏳ **T008:** test print ka e2e test; commit.
+
+## 2026-11-03 ka session (branch `013-article-approval`, commit nahi hua)
+
+Har baat ki tafseel: `history/prompts/013-article-approval/0163`–`0166` (0166 mein har follow-up). Browser mein main ne kuch nahi dekha; e2e nahi chalaye.
+
+**Ho gaya:**
+- Catalog: sab category/product/style data saaf; dropdown ka "+ Create" ab doosre side panel mein; save ke baad panel band; product cover tasveer; style ki "Real piece" tasveerein; Admin Products mein Styles column.
+- Mockup wizard: gallery (left thumbnails, ‹ › arrows, 1/4 count, zoom), Mockup | Real piece tabs, article ka Name hata (naam = product + style), product tile par styles ki ginti.
+- Internet/database na mile to dosti wala error page + khud retry.
+- Side panel: articles band/khule + upar number bar; designer ke apne articles khule ("👤 Yours", hara ring); designer ka kaam card mein upar, customer ki details "Customer details & references" link mein.
+- Assign: Admin har article (ya upar green "→ Assign" se sab) Mockup Incharge ya kisi bhi designer (filing designers bhi) ko de sakta hai. Designer "Send to": Mockup Incharge / Filing Incharge (`request_item.review_dept`, migration 0043) / Admin.
+- Designer upload: tasveerein Submit par upload; "Make main" (`request_file.is_main`, migration 0042), main tasveer har review mein pehle.
+- Rang: With designer peela, Incharge review neela, Not assigned laal; chip "✏ Designer · Muskan"; dropdowns mein "Subhan · Mockup Incharge".
+- Notifications: request khud kholne par bhi seen.
+- Customer page: har article par tracker (Submitted / Changes sent → Design → Your review → Approved), mockup upar, "Your details & references" link mein; "Received" ab "Submitted"; changes likhte waqt "Changes on Rev N".
+- Customer ki phone/WhatsApp approval: side panel se hata kar "With customers" page par search wala box (20 ek waqt mein).
+- Admin "Send changes" mein dropdown (default = jise Admin ne pichli dafa diya).
+- Staff naam: Subhan (Mockup Incharge), Shahmeer, Muskan, Aqsa; Hunain (Filing Incharge), Hira, Hifza, Samra (Aqsa + Samra naye).
+- Test data: MR-1001 mein 2 ghaltiyan wapas ki (owner ki ijazat se).
+
+**Baqi (kal):**
+1. Browser mein sab check karna. "Incharge review" neela na dikhe to `.next` delete karke dev server dobara chalayein.
+2. e2e suite chalana (text badle hain: Submitted, Send to, panel), ek ek test theek karna, phir commit (pehle poochna).
+3. Admin ↩ jo article Incharge ko chhod kar aaya: abhi bhi Incharge ko jata hai; seedha designer ko?
+4. Submit se pehle refresh par chuni tasveerein aur "main" ka chunao chala jata hai (browser warning deta hai).
+5. Mashware (bane nahi): gallery swipe/keyboard, style picture tiles, ek style ho to khud chun lena, Fabrics/Price panel save par band, designer ko doosron ke articles chhupana, customer page title wala status chip rakhna ya hatana, Admin Products "Styles" column rakhna ya nahi.
+
+## 2026-10-28 ka session: mockup har article ki raah (branch `013-article-approval`)
+
+**Kya ho gaya (sab commit):**
+- Har article apni raah: Designer → Incharge → Admin → Customer → Approved. ✓ sirf usi article ko aage, ↩ sirf usi ko peeche.
+- Kai articles select kar ke ek saath ✓ (sirf jab 2+ jawab ke intezar mein hon). Forward = us article ka ✓.
+- Version: customer ke changes = poora number (1 → 2 → 3), Incharge/Admin ke = point (1.1, 1.2); point chalta rehta hai (2.2, 3.3). Customer ko sirf poora number.
+- Har article ka apna designer: Incharge "Articles" cards par "👤 Assign to…" (ek ek kar ke, pop-up: designer + note), "↻ Change designer" (picture se pehle). Title ke saath "N articles not assigned".
+- Har designer ki Incharge ke saath alag chat (`peer_id`); assign/changes ka note us chat mein article ke tag ke saath.
+- Designer: sirf apne articles upload; purani pictures par ✕ (baaki rakhi), nayi upload foran **draft** (refresh par wapas, ✕ par cloud se bhi mitti), jo article tayyar ho sirf woh Submit ("Submit 1 article to Incharge").
+- ↩ Changes (Incharge/Admin): article foran wapas, chat ka box Reply ki tarah article ke quote ke saath; note zaroori nahi. Customer ke liye note zaroori.
+- Customer ke changes ke baad beech wale sirf "↩ Send changes to Incharge / designer" (pop-up ya chat se, customer ka message forward ki shakal mein, ✕ se hata sakte); purani picture dobara customer ko nahi ja sakti.
+- Customer chat: har bheje article ke neeche Request changes / ✓ Approve; customer ke jawab (Rev number ke saath) dono chats mein.
+- Admin: nayi mockup par title ke saath green "→ Assign to Incharge" (ek click). "Latest note" box hata diya.
+- "Now with": har holder alag line (✏ Designer 1 · Article 1, 3 / Incharge · Article 4 (not assigned)); list mein ginti ke saath. Status "Submitted by <designer>", request-wide Rev hata diya.
+- Mockup wizard: Front hamesha khula; Back, Right sleeve, Left sleeve, Other buttons se khulte (✕ tak khule); "+ Add another article" pop-up cards ke neeche.
+- Migrations: 0028 article stages, 0029 article designers + peer chats, 0030 drafts, 0031 sleeves/other.
+- Test data: mockups MR-1100…MR-1104 mitaye (specs/patterns/size charts ko haath nahi lagaya). Abhi koi mockup nahi; order OR-2059 baqi.
+
+**Isi din baad mein (sab commit, aakhri `94762ce`):**
+- Admin ka green "→ Assign to Incharge" ab pop-up kholta hai: customer ka **aakhri** chat message forward (na ho to overall notes; ✕ se hata sakte) + optional note.
+- Inbox: designer ka ya Admin ka Incharge ko message → request Incharge ke Inbox mein, jab tak Incharge us chat mein jawab na de ya "✓ Mark as handled" na dabaye. Har bhejne wala alag gina jata hai (`designer_waiting`, migration 0032).
+- Backs: Incharge/Admin ke article-wise wapas bhejne ginte hain; customer ke changes aage dena nahi ginta.
+- Forward wala quote: wahi 3 line ki height, lamba ho to scroll bar.
+- Rev: har article ka version brackets mein, list mein "(2.2) (1.1) (1)" (hover par sab) aur panel mein "Article 1 (2.2), …".
+- e2e `tests/e2e/article-approval.spec.ts` likha aur chala (2 designers, 1.1 / 2.1, Inbox, pass on, approve): **pass**.
+- Orders mitaye (OR-2059), order counter 1001 aur shortfall counter 1 par (migration 0033).
+- Order wizard: har approved article ka alag tile; search (team, MR no., article, product); "✓ Select all of MR-…"; naye 30 tile + "Show more".
+- "+ Old design" box (sab se pehle): customer article + purani pictures + note de, order seedha J&S ko. Aage ka flow sirf save (neeche 9).
+- Order sheet: "⬇ Download template" section ke upar daayen; "Sizes only" hata diya; "⬆ Upload Excel" ya "✍ Fill the form" (template ki table); picture upload nahi.
+- Form: size type bhi ho sakta; **Size aur Qty dono zaroori** (khali Qty laal); "+ More columns"; alag "pieces" block nahi.
+- Template `public/Standard_Order_Template.xlsx`: Qty column (Size ke baad), misaal wali rows mein "DUMMY", aisi sheet upload par mana; READ ME mein hidayat. Submit par Qty wali row utni rows ban jati hai (ek row = ek piece).
+- Download hui Excel "Protected View" mein khulti hai (Windows/Excel ki hifazat, "Enable Editing" dabayen); file par koi lock nahi.
+- Tests: 274 pass, tsc, eslint saaf.
+
+**Pending (013):**
+1. ~~Browser test~~ (aap ne kar liya) aur ~~e2e article-approval~~ (pass). Baqi: poori e2e suite + `npm run build` (dev server band kar ke). Purane `mockup-workflow.spec.ts` / `order-request.spec.ts` (Shorts, Sizes only) purane flow ke hain: hatana ya naya karna, poochna hai.
+2. Customer ki apni Excel mein Qty column na ho to abhi har row = 1 piece. Mana karna hai ya aese hi? (poochna hai)
+3. Mockup pattern ki picture abhi sirf Front/Back; sleeves ki picture chahiye to Articles/Styles admin mein alag kaam.
+4. Designer ki purani pictures par ✕ refresh ke baad yaad nahi rehta (nayi uploads rehti hain) — chahiye to bana dein.
+5. Purani session ki un-submitted uploads Cloudinary par pari ho sakti hain (record nahi) — safai ka tareeqa chahiye to.
+6. ADR: per-article holder / designer per article / per-designer chats (`/sp.adr`) — aap ki marzi.
+7. 013 ke baad 008 + 011 + 009 + 012 + 013 ka `main` mein merge.
+8. **Go-live (production) par:** saara test data mitana (pehle list dikha kar, haan ke baad) aur number dobara shuru: mockup **MR-1001**, order **OR-1001**, shortfall 1. 2026-10-28 ko orders mita kar order counter 1001 aur shortfall counter 1 par reset kar diye (migration 0033: naya database bhi OR-1001 se); mockup counter abhi 1107 par, go-live par reset.
+9. **Old design orders (sirf save, abhi kuch nahi banana):** "+ Old design" order wizard mein ban chuka (commit `9b7989b`). Aage ka faisla: customer ke add karte hi mockup **nahi** banega, sirf order dene par; order par saaf likha ho "Old design"; Admin aam tareeqe se aage de; phir Incharge ka kaam ke us design ki asal (office wali) pictures order mein lagaye — lagaye ya na lagaye. Baad mein tay karna: kya yeh pictures dobara istemal ke liye approved mockup banen.
+
+## Abhi ka kaam / Pending list (2026-10-26)
+
+**Sab se pehle (bohot zaroori):**
+1. ⚠️ **Commit nahi hua:** 011 ke fixes, 009 notifications, chats, test print, sab bina commit ke `012-test-print` branch par para hai. Commit karna.
+2. **e2e tests chalana:** `mockup-workflow`, `filing-workflow`, `order-request`, `admin-users`, `staff-access` (sab update ho chuke, chale nahi). Phir poori suite + `npm run build`.
+3. Phir 008 + 011 + 009 + 012 `main` mein merge.
+
+**012 Test print:**
+4. T006 order ki tasveerein local server par (upar dekhein).
+5. T008 e2e + commit.
+
+**Chhote kaam / mashware (aap ne haan nahi kaha abhi):**
+6. Mockups / Orders / Submitted lists mein **Active / Done** chips (purana kaam chhupane ke liye).
+7. Incharge ka "Approve · send to Admin" button bhi forward se (Admin jaisa) — poochna hai.
+8. Chat mein ✓✓ "parh liya" nishaan (customer ke liye).
+9. Chat tasveeron ke liye Cloudinary thumbnail (tez load).
+10. Designer ka Incharge ko message → Incharge ke **Inbox** mein bhi (abhi sirf bell).
+11. Admin ke paas mockup "Reopen" (ghalti se approve).
+12. Orders list mein **Deadline column** + 3 din se kam par laal nishaan; customer ko "In production" ke neeche deadline.
+13. Mockup request mein bhi "Needed by" → Deadline zaroori? (poochna hai)
+14. Neon: transaction ke liye connection dobara istemal (har save ~0.5s tez).
+15. Purane "notification nahi mili" wali request list se gayab ho to "MR-xxxx is no longer in this list" ki line.
+
+**Bade features (baad mein):**
+16. **009 baqi:** email (Resend), production ke bell, Admin Overview tiles.
+17. **010 Offline / sync:** office local server par production; dispatch ki khabar cloud tak (customer ko "Dispatched").
+18. Office laptop par `\\srv-1\F\JNS Portal` folder ka test (001 T060).
+
+## Customer ki tabdeeliyan (2026-10-24)
+
+- Mockup request wizard ab 2 pages ka hai, "Details" page hata diya. (`d1550c3`)
+- Categories ki jagah ab sport ke hisaab se product tiles (shakal ke saath) hain (011).
+
+## Ye bhi baqi hai
+
+- Office laptop par `\\srv-1\F\JNS Portal` folder ka test (001 T060, `specs/001-foundation-auth-shells/quickstart.md`)
+- Testing ke liye Neon ki alag branch: agar koi live app isi database se juri ho to (abhi `.vercel` aur git remote nahi hain).
+
+## Chalane ka tareeqa
+
+`README.md` dekhein: `npm run dev`. Customer: http://localhost:3000/login · Staff: http://localhost:3000/staff/login
+
+## 014: Order parts + On hold (2026-11-06, branch `014-sub-orders`, spec `specs/014-sub-orders/`)
+
+Migration 0047 has been applied. It adds the holder values `hold` / `cancelled` and the request columns `order_group`, `group_code`, `part_no`, `hold_item_id` and `packed_at`.
+
+**Done:**
+- Every order is split into parts, one per article: OR-n-1, OR-n-2, … Each part goes through production on its own.
+- In "Choose mockups", articles whose design is not approved yet show "⏳ Design pending". Their part is created **On hold**: it is not in the Inbox and no one can move it.
+- The picture of a held part gets the watermark "ON HOLD · Mockup not approved yet". The picture shown is the latest sent Rev, otherwise the reference picture, otherwise the mockup pattern.
+- Staff Orders list: a "⏳ On hold" chip, part rows marked with "↳", and held parts shown grey with a pill. The banner says where the design is now. Admin can use "Cancel this part" (a note is required).
+- Release: as soon as the design is approved (by the customer, or recorded by Admin), the part goes to Admin's Inbox. The bell says "Design approved, ready to start".
+- Admin gets one bell per order: "New order request · 3 parts (1 on hold)".
+- Dispatch: a packed part waits for the other parts. When the last part is packed, all of them are dispatched together. Admin can use "Dispatch packed parts now" (a note is required).
+- Customer: OR-n opens one order page listing all its parts. The orders list shows one row per order.
+- Wizard:
+  - Mistakes show under their own field.
+  - The Review step lets you open each article's sheet: 10 rows, then "Load more".
+- Fix: add-on reuse now uses print files of the same article only.
+
+**Pending:**
+- T023: e2e `tests/e2e/sub-orders.spec.ts` (not written yet).
+- T028: run the full e2e suite (`order-request.spec` now needs part codes).
+- The owner's browser check.
+
+## 2026-11-06 (shaam): Test print, shortfall, top buttons — yahin se kal continue karna hai
+
+Branch `014-sub-orders`, **abhi tak commit nahi hua**. Migrations 0047–0051 Neon par lag chuki hain (0050 `shortfall_piece.row_no/part`, 0051 file scope `tp_photo`). Unit tests: 318 pass, typecheck + lint saaf. Browser check owner karegi.
+
+**Order dena (Admin / Incharge):**
+- Panel ke upar **→ Assign** (mockup jaisa): Admin → Filing Incharge (default) ya seedha Filing Designer; Incharge → designer. Chat mein sirf **Send**, hand-over ka button nahi.
+- Naye design ke pehle order par **Print: Test print first / Full order** (Admin ka faisla). Add-on hamesha full order.
+- Panel mein "From mockup: MR-1001 · Article 3 · Short" aur "Print" ki line. Type tag: **NEW ORDER / ADD-ON / MOCKUP** + TEST PRINT.
+
+**Test print ka flow:**
+1. Designer 1 size ki file → Incharge upar **Send test print**: Printing (default) ya Cutting; neeche "↩ Back to designer".
+2. Sample Printing → Transfer → **Cutting** → wapas Incharge (Cutting par button "Send to Designing").
+3. Incharge **📷 Send photos to Admin** (Make main ke saath) ya "↩ Back to designer" (sample theek nahi).
+4. Admin **Send test print to customer**. Customer ko chat + order card mein "Your test print · Rev n" (bilkul "Your mockup" jaisa), ✓ Approve / Request changes, Earlier revisions.
+5. Customer koi bhi bheja hua Rev approve kar sakta hai. Approval ke baad har Rev par "Request a change" / "Request approval" (mockup ka ChangeRequestBox) → Admin **⚠ Change request**: Accept / Decline (owner ne option **b** chuna: hamesha allowed).
+- Numbering mockup jaisi: Incharge ka back = point (1 → 1.1), customer ke changes = poora number (→ 2.1). Customer ko sirf poora number. Lists ka Rev column bhi yahi.
+- OR-1001-1 ka data haath se theek kiya: 3 photos `tp_photo` Rev 1 ki copy, aur customer ke changes ka chat message.
+
+**Production / shortfall:**
+- "Your action" box hata diya (order aur shortfall dono). Upar **✈ Send to …** (ek click, no note) aur **⚠ Shortfall**.
+- Shortfall right side panel mein: ghalti (Designing + current stage tak), poori sheet ek line per piece, tick karke us ke neeche part (parts product ke Admin wale), number **OR-1001-1-S1**. Preview mein shortfall wale pieces kate hue + "→ S1"; merge ke baad normal. Production ko Excel / customer file download nahi.
+
+**UI:** side panel 42% width, font 15px, zyada padding. Progress steps, article steps, spinner phir gol (`keep-round`). Customer wording: "⏳ Mockup not approved yet" vs "🧪 Test print · waiting for your approval".
+
+**Kal ke liye (pending):**
+1. Owner browser check (test print ka poora chakkar Rev 2 tak, shortfall, Assign pop-ups).
+2. Owner ka jawab: customer ke liye "Sent to customer" ki jagah "Sent to you" / "Not chosen"? (mockup + test print dono)
+3. **Commit** 014 (owner ki reference files ke baghair: "All Mockup White/", "mockup 3D patterns and specs/", "All Category…xlsx").
+4. E2E tests update + run: shortfall (SF-### → OR-…-S1, naya form, top buttons), order-request (part codes), test print, "Your action" box ab nahi hai.
+5. Chhote: child shortfall form abhi purani fixed parts list use karta hai; shortfall number per-order count+1 (ek waqt do report par takra sakta hai).
+
+## 2026-11-11 — kal (12 Nov) yahin se continue karna hai
+
+**Kal ka pehla kaam:** `specs/015-revision-cleanup/plan.md` (mockup: patti se code hatana, andar ke back ki tasveerein
+overwrite (cloud se bhi), sirf customer ko gaye Rev 1/2/3 rakhna, "sent back N times" ki ginti). Shuru karne se pehle
+plan ke "Risks / decisions" owner se poochne hain.
+
+**Aaj kya bana (branch `014-sub-orders`, commit nahi hua; migrations 0055–0058 lag chuki):**
+- Order wizard: tiles par "Ordered in / Delivered in / Not ordered yet" + chips; Fabric ke baad Colors (Normal/Neon).
+- Old design: team name, Make main; order dete hi approved MR (har team ka), staff office pictures laga sakte hain,
+  Add-on mein aata hai; "Old design" tag.
+- Order sheet reader: ek sheet mein kai hisse (title + heading) — preview file jaisa, pieces sahi.
+- Machine (designer chunta hai, sirf Checker badal sakta hai); Admin Assign par Deadline date; Priority alag.
+- Printing: Download (Downloads mein har order ka folder; test print "- Test print"), approved mockup (patti kati,
+  Show more); Transfer/Cutting ke apne panel fields aur list columns (Print date / Transfer date, Rev, Categories,
+  Products…); Printing/Transfer/Cutting queue par tabs All / Shortfall / Test print (counts), sidebar Shortfalls hata.
+- Camera role (mobile): Cutting → Camera + Filing Incharge (Received / Not right); Camera photos → Admin; Admin ↩ Back
+  (Incharge default / Designer / Camera). Camera account: username `camera`.
+- Test print: patti `J&S · OR-… · Test print Rev n` (code nahi); server par `test-print-rev-n` folder (andar ke back
+  overwrite); staff card ek, "Test print revisions (n)", "sent back N times in all".
+- 404 page, 12-hour time (AM/PM), Old design / ordered status, etc. Details: PHRs 0314–0363 in
+  `history/prompts/014-sub-orders/`.
+
+**Test data:** OR-1006-1 customer ki approval par (Test print Rev 3). OR-1003/1004/1005 delete ho chuke.
+**Pending:** owner browser check; e2e update + run; commit (owner se pooch kar).
+
+## 2026-11-12 — 015 revision cleanup (mockup)
+
+- Mockup Rev sirf customer ke round se, **0 se shuru** (Rev 0, Rev 1, Rev 2); staff ko bhi 1.1 / 2.2 nahi.
+- MR side panel "Sent back": har article + designer ki line (`A1 · 3 · Hira`), sirf andar ke back; card wali ginti hata di.
+- Andar ke back ke baad designer ka naya submit: customer ko na gayi purani tasveerein cloud se delete; DB row "replaced"
+  rehti hai, chat mein "↩ sent back · pictures replaced by the next ones". Card par "sent back N times in all".
+- Patti: `J&S · MR-1001 · A1 · Rev 0` (code # hata).
+- Saara mockup/order test data delete (MR-1001…1003, OR-1001…1006 + 73 cloud files); numbering phir MR-1001 / OR-1001.
+- **Pending:** owner browser check; `\srv-1` par purane order folders owner khud mitayein; e2e update + run; commit.
+- **Pending (owner: "dekhty hen"):** order panel/list line "19 pcs · 3 in shortfall S1 · 16 moving" so Receiving and later stages know how many pieces came.

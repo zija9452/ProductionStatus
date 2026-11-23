@@ -1,0 +1,1 @@
+ALTER TABLE "request_item" ADD COLUMN "color_type" text DEFAULT 'normal' NOT NULL;

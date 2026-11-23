@@ -1,0 +1,92 @@
+import { describe, expect, it } from "vitest";
+import { Category, CustomerDoc, PriceRow, StaffCreate, StaffUpdate, Terms, UploadRequest, Style } from "@/lib/admin/schemas";
+
+describe("StaffCreate", () => {
+  const ok = { name: "Bilal", username: " Bilal ", email: "", role: "filing-designer", password: "12345678" };
+  it("normalizes username and empty email", () => {
+    const r = StaffCreate.parse(ok);
+    expect(r.username).toBe("bilal");
+    expect(r.email).toBeNull();
+  });
+  it("rejects bad usernames, roles, short passwords, bad emails", () => {
+    expect(StaffCreate.safeParse({ ...ok, username: "a b" }).success).toBe(false);
+    expect(StaffCreate.safeParse({ ...ok, role: "admin-cutting" }).success).toBe(false);
+    expect(StaffCreate.safeParse({ ...ok, password: "123" }).success).toBe(false);
+    expect(StaffCreate.safeParse({ ...ok, email: "not-mail" }).success).toBe(false);
+  });
+});
+
+it("StaffUpdate keeps an optional email", () =>
+  expect(StaffUpdate.parse({ id: "u1", name: "Sara", username: "Sara", email: "Sara@JNS.pk", role: "mockup-designer" }).email).toBe("sara@jns.pk"));
+
+const CUST = "8d5c8d4e-8a7b-4c1e-9d2f-0a1b2c3d4e5f";
+const PROD = "1d5c8d4e-8a7b-4c1e-9d2f-0a1b2c3d4e5f";
+
+it("Article needs a name and one category", () => {
+  const p = { active: true, sortOrder: 0, groupId: PROD };
+  expect(Category.safeParse({ ...p, name: " " }).success).toBe(false);
+  expect(Category.safeParse({ ...p, name: "Jersey", groupId: "" }).success).toBe(false);
+  expect(Category.parse({ ...p, name: " Jersey " }).name).toBe("Jersey");
+});
+
+it("Style needs a product, a name, and one main mockup pattern and size spec", () => {
+  const png = { provider: "cloudinary", key: "company/docs/mockup_pattern/r.png", name: "r.png", mime: "image/png", size: 10 };
+  const s = {
+    categoryId: PROD, name: " Round neck ", active: true, sortOrder: 0, patterns: ["Front", "Back"],
+    mockups: [{ file: png, isMain: true }], specs: [{ file: png, isMain: true }],
+  };
+  expect(Style.parse(s).name).toBe("Round neck");
+  expect(Style.safeParse({ ...s, name: "" }).success).toBe(false);
+  expect(Style.safeParse({ ...s, categoryId: "" }).success).toBe(false);
+  expect(Style.safeParse({ ...s, mockups: [] }).success).toBe(false);
+  expect(Style.safeParse({ ...s, patterns: ["Front", "front"] }).success).toBe(false);
+  expect(Style.safeParse({ ...s, specs: [{ file: png, isMain: false }] }).success).toBe(false);
+  expect(Style.safeParse({ ...s, mockups: [{ file: png, isMain: true }, { file: png, isMain: true }] }).success).toBe(false);
+  expect(Style.safeParse({ ...s, mockups: [{ file: { ...png, name: "r.zip", mime: "application/zip" }, isMain: true }] }).success).toBe(true);
+  expect(Style.safeParse({ ...s, specs: [{ file: { ...png, name: "c.zip", mime: "application/zip" }, isMain: true }] }).success).toBe(false);
+});
+
+describe("CustomerDoc", () => {
+  const base = { customerId: CUST, categoryId: PROD, chart: null, name: "Slim", note: "", active: true, sortOrder: 0 };
+  const chart = { unit: "in", columns: ["Chest"], rows: [{ size: "M", values: ["20"] }] };
+  const pdf = { provider: "cloudinary", key: "customers/x/docs/size_chart/slim.pdf", name: "slim.pdf", mime: "application/pdf", size: 1000 };
+  it("size charts take PDF/image only", () => {
+    expect(CustomerDoc.safeParse({ ...base, kind: "size_chart", file: pdf }).success).toBe(true);
+    expect(CustomerDoc.safeParse({ ...base, kind: "size_chart", file: { ...pdf, name: "p.zip", mime: "application/zip" } }).success).toBe(false);
+  });
+  it("patterns also take AI, DXF and ZIP", () => {
+    expect(CustomerDoc.safeParse({ ...base, kind: "pattern", file: { ...pdf, name: "pattern.dxf", mime: "" } }).success).toBe(true);
+    expect(CustomerDoc.safeParse({ ...base, kind: "pattern", file: { ...pdf, name: "pattern.exe", mime: "application/x-msdownload" } }).success).toBe(false);
+  });
+  it("files are at most 20 MB and need a customer", () => {
+    expect(CustomerDoc.safeParse({ ...base, kind: "pattern", file: { ...pdf, size: 21 * 1024 * 1024 } }).success).toBe(false);
+    expect(CustomerDoc.safeParse({ ...base, customerId: "x", kind: "pattern", file: pdf }).success).toBe(false);
+  });
+  it("company defaults have no customer; charts and mockup patterns need a product", () => {
+    expect(CustomerDoc.safeParse({ ...base, customerId: null, kind: "size_chart", file: pdf }).success).toBe(true);
+    expect(CustomerDoc.safeParse({ ...base, categoryId: null, kind: "size_chart", file: pdf }).success).toBe(false);
+    expect(CustomerDoc.safeParse({ ...base, categoryId: null, kind: "mockup_pattern", file: pdf }).success).toBe(false);
+    expect(CustomerDoc.safeParse({ ...base, categoryId: null, kind: "pattern", file: pdf }).success).toBe(true);
+  });
+  it("size charts and patterns need a file (a size chart is a picture, owner 2026-10-27)", () => {
+    expect(CustomerDoc.safeParse({ ...base, kind: "size_chart", file: null }).success).toBe(false);
+    expect(CustomerDoc.safeParse({ ...base, kind: "size_chart", file: null, chart }).success).toBe(false);
+    // An empty table with a picture keeps only the picture.
+    const r = CustomerDoc.parse({ ...base, kind: "size_chart", file: { provider: "cloudinary", key: "k.png", name: "k.png", mime: "image/png", size: 10 }, chart: { ...chart, rows: [{ size: "M", values: [""] }] } });
+    expect(r.chart).toBeNull();
+    expect(CustomerDoc.safeParse({ ...base, kind: "mockup_pattern", file: null }).success).toBe(false);
+    expect(CustomerDoc.safeParse({ ...base, kind: "mockup_pattern", file: null, hasFile: true }).success).toBe(true);
+  });
+  it("upload requests follow the same file rules", () => {
+    expect(UploadRequest.safeParse({ customerId: CUST, kind: "pattern", fileName: "a.ai", mime: "", size: 10 }).success).toBe(true);
+    expect(UploadRequest.safeParse({ customerId: CUST, kind: "size_chart", fileName: "a.ai", mime: "", size: 10 }).success).toBe(false);
+  });
+});
+
+it("PriceRow prices are whole non-negative rupees", () => {
+  const row = { customerId: CUST, categoryId: "8d5c8d4e-8a7b-4c1e-9d2f-0a1b2c3d4e5f", fabricName: "Dri-fit", price1: 1450, price2: 1250, price3: 1100, sortOrder: 0 };
+  expect(PriceRow.safeParse(row).success).toBe(true);
+  expect(PriceRow.safeParse({ ...row, price2: -5 }).success).toBe(false);
+});
+
+it("Terms cannot be empty", () => expect(Terms.safeParse({ customerId: CUST, body: "   " }).success).toBe(false));

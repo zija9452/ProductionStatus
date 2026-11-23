@@ -1,0 +1,1 @@
+ALTER TABLE "confirmation" ADD COLUMN "direct" boolean DEFAULT false NOT NULL;

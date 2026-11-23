@@ -1,0 +1,1 @@
+ALTER TABLE "request" ADD COLUMN "incharge_message" boolean DEFAULT false NOT NULL;

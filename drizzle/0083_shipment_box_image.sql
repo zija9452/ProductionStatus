@@ -1,0 +1,1 @@
+ALTER TABLE "shipment" ADD COLUMN "box_image" jsonb;

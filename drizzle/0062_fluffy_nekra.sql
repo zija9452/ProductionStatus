@@ -1,0 +1,1 @@
+ALTER TABLE "transfer_run" ADD COLUMN "operator" text;

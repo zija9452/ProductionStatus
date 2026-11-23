@@ -1,0 +1,46 @@
+import { ADMIN_SECTIONS, CUSTOMER_TABS, navFor, PORTAL_TABS } from "./nav";
+import type { Department, Role, UserKind } from "./roles";
+
+export type AccessUser = {
+  kind: UserKind;
+  roles: Role[];
+  department: Department | null;
+  status: "active" | "disabled";
+};
+
+/** Pages every staff role may open in addition to its sidebar items. */
+const STAFF_EXTRA: Partial<Record<Role, string[]>> = {
+  // "+ Add Order" (owner 2026-11-14): its page is not in the menu, so it is allowed here (2026-11-20: it sent Admin home).
+  admin: ["office-folder", "new-order"],
+  incharge: ["office-folder"],
+  designer: ["office-folder"],
+  checker: ["office-folder"],
+};
+
+/**
+ * Whether `user`, acting as `activeRole`, may open `path`
+ * ("/portal/<tab>" or "/app/<page>"). Server-side source of truth for pages.
+ */
+export function canAccess(user: AccessUser, activeRole: Role, path: string): boolean {
+  if (user.status !== "active") return false;
+  if (!user.roles.includes(activeRole)) return false;
+
+  const clean = path.replace(/\/+$/, "");
+  if (clean.startsWith("/portal")) {
+    if (user.kind !== "customer") return false;
+    const tab = clean.split("/")[2];
+    return PORTAL_TABS.some((t) => t.tab === tab);
+  }
+  if (clean.startsWith("/app")) {
+    if (user.kind !== "staff") return false;
+    const page = clean.slice("/app/".length);
+    if (navFor(activeRole, user.department).some((n) => n.page === page)) return true;
+    if (activeRole === "admin" && page.startsWith("administration/")) {
+      if (ADMIN_SECTIONS.some((s) => `administration/${s.section}` === page)) return true;
+      const m = /^administration\/customers\/([0-9a-f-]{36})\/([a-z-]+)$/.exec(page);
+      return !!m && CUSTOMER_TABS.some((t) => t.tab === m[2]);
+    }
+    return (STAFF_EXTRA[activeRole] ?? []).includes(page);
+  }
+  return false;
+}

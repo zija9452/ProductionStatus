@@ -1,0 +1,1 @@
+ALTER TABLE "order_sheet" ADD COLUMN "given" jsonb;

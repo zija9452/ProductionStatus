@@ -1,0 +1,1 @@
+ALTER TYPE "public"."request_file_scope" ADD VALUE 'tp_photo';

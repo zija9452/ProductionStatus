@@ -1,0 +1,1 @@
+ALTER TABLE "order_artwork" DROP COLUMN "data";

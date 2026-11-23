@@ -1,0 +1,1 @@
+ALTER TABLE "request" ADD COLUMN "designer_waiting" text[] DEFAULT '{}' NOT NULL;

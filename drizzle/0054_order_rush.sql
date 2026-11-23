@@ -1,0 +1,1 @@
+ALTER TABLE "request" ADD COLUMN "rush" boolean DEFAULT false NOT NULL;

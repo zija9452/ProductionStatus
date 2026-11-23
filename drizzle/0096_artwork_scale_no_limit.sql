@@ -1,0 +1,2 @@
+ALTER TABLE "order_artwork_part" DROP CONSTRAINT "order_artwork_part_scale";--> statement-breakpoint
+ALTER TABLE "order_artwork_part" ADD CONSTRAINT "order_artwork_part_scale" CHECK ("order_artwork_part"."scale" is null or "order_artwork_part"."scale" > 0);

@@ -1,0 +1,1 @@
+ALTER TABLE "shortfall" ADD COLUMN "fixed" boolean DEFAULT false NOT NULL;

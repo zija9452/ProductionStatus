@@ -1,0 +1,1 @@
+ALTER TABLE "request_file" ADD COLUMN "no_print" boolean DEFAULT false NOT NULL;

@@ -1,0 +1,2 @@
+ALTER TABLE "request" ADD COLUMN "checker_id" text;--> statement-breakpoint
+ALTER TABLE "request" ADD CONSTRAINT "request_checker_id_user_id_fk" FOREIGN KEY ("checker_id") REFERENCES "public"."user"("id") ON DELETE set null ON UPDATE no action;

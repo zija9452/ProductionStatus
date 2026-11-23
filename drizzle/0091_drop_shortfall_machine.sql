@@ -1,0 +1,1 @@
+ALTER TABLE "shortfall" DROP COLUMN "machine";

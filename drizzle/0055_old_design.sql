@@ -1,0 +1,1 @@
+ALTER TABLE "request" ADD COLUMN "old_design" boolean DEFAULT false NOT NULL;

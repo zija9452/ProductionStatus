@@ -1,0 +1,2 @@
+CREATE TYPE "public"."test_print" AS ENUM('none', 'needed', 'printing', 'ready', 'customer', 'approved');--> statement-breakpoint
+ALTER TABLE "request" ADD COLUMN "test_print" "test_print" DEFAULT 'none' NOT NULL;

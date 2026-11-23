@@ -1,0 +1,1 @@
+ALTER TABLE "request_file" ADD COLUMN "is_main" boolean DEFAULT false NOT NULL;

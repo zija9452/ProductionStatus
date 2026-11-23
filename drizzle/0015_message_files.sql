@@ -1,0 +1,2 @@
+ALTER TABLE "request_file" ADD COLUMN "message_id" uuid;--> statement-breakpoint
+ALTER TABLE "request_file" ADD CONSTRAINT "request_file_message_id_request_message_id_fk" FOREIGN KEY ("message_id") REFERENCES "public"."request_message"("id") ON DELETE set null ON UPDATE no action;

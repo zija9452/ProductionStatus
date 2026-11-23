@@ -1,0 +1,2 @@
+ALTER TABLE "order_artwork_part" ADD COLUMN "rotate" real;--> statement-breakpoint
+ALTER TABLE "order_artwork_part" ADD CONSTRAINT "order_artwork_part_rotate" CHECK ("order_artwork_part"."rotate" is null or ("order_artwork_part"."rotate" >= 0 and "order_artwork_part"."rotate" < 360));

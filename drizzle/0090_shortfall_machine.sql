@@ -1,0 +1,1 @@
+ALTER TABLE "shortfall" ADD COLUMN "machine" text;

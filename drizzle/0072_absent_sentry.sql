@@ -1,0 +1,1 @@
+ALTER TABLE "request_file" ADD COLUMN "share_root" text;

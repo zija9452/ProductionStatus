@@ -1,0 +1,1 @@
+ALTER TABLE "shortfall" ADD COLUMN "fix_files" jsonb DEFAULT '[]'::jsonb NOT NULL;

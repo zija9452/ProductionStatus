@@ -1,0 +1,1 @@
+ALTER TYPE "public"."request_file_scope" ADD VALUE 'print_draft';

@@ -1,0 +1,270 @@
+import { and, asc, desc, eq, inArray, isNotNull, isNull, sql, type AnyColumn } from "drizzle-orm";
+import { db, schema } from "@/lib/db/client";
+import { storageFor } from "@/lib/storage";
+import type { ProviderName } from "@/lib/storage/provider";
+
+import type { PrintLists } from "@/lib/domain/printing";
+import type { TransferLists } from "@/lib/domain/transfer";
+const { user, account, customer, category, articleGroup, part, style, fabric, machine, courier, employee, department, printOption, paperSize, paperGsm, customerDoc, priceRow, termsVersion, companyTerms, adminLog } = schema;
+
+/** Order 1, 2, 3… first; an Order left at 0 (not set) goes last (owner 2026-10-27). */
+export const byOrder = (col: AnyColumn) => [sql`${col} = 0`, asc(col)];
+
+export type StaffRow = Awaited<ReturnType<typeof listStaff>>[number];
+export type CustomerRow = Awaited<ReturnType<typeof listCustomers>>[number];
+export type LogRow = Awaited<ReturnType<typeof logsFor>>[number];
+
+export async function listStaff() {
+  return db().select({
+    id: user.id, name: user.name, username: user.username, email: user.contactEmail, roles: user.roles,
+    department: user.department, status: user.status, createdAt: user.createdAt,
+  }).from(user).where(eq(user.kind, "staff")).orderBy(asc(user.name));
+}
+
+export async function listCustomers() {
+  return db().select({
+    id: user.id, email: user.email, status: user.status, verified: user.emailVerified, createdAt: user.createdAt,
+    customerId: customer.id, clubName: customer.clubName, phone: customer.phone,
+    methods: sql<string[]>`coalesce(array_agg(distinct ${account.providerId}) filter (where ${account.providerId} is not null), '{}')`,
+  }).from(user)
+    .leftJoin(customer, eq(customer.userId, user.id))
+    .leftJoin(account, eq(account.userId, user.id))
+    .where(eq(user.kind, "customer"))
+    .groupBy(user.id, customer.id)
+    .orderBy(desc(user.createdAt));
+}
+
+/** Admin log entries for one entity type, newest first, with the actor's name. */
+export async function logsFor(entity: string) {
+  return db().select({ id: adminLog.id, entityId: adminLog.entityId, action: adminLog.action, at: adminLog.at, actor: user.name })
+    .from(adminLog).leftJoin(user, eq(user.id, adminLog.actorId))
+    .where(eq(adminLog.entity, entity)).orderBy(desc(adminLog.at)).limit(500);
+}
+
+/**
+ * The style names of each product (owner 2026-10-29: the `style` table), active ones in their order. A product is
+ * offered to customers only with at least one style.
+ */
+export async function stylesByProduct(categoryIds?: string[]): Promise<Map<string, string[]>> {
+  const rows = await activeStyles(categoryIds);
+  const out = new Map<string, string[]>();
+  for (const r of rows) out.set(r.articleId, [...(out.get(r.articleId) ?? []), r.name]);
+  return out;
+}
+
+/** Active styles with their patterns, in order (optionally of some products). */
+export const activeStyles = (categoryIds?: string[]) => db().select().from(style)
+  .where(and(eq(style.active, true), categoryIds ? inArray(style.articleId, categoryIds) : undefined))
+  .orderBy(...byOrder(style.sortOrder), asc(style.name));
+
+/**
+ * Articles in their order with their style names. `label` is "Category · Article" (owner 2026-10-29: Baseball and
+ * Basketball both have a Jersey), used across Administration.
+ */
+export async function listCategories() {
+  const [rows, styles, groups, covers] = await Promise.all([
+    db().select().from(category).orderBy(...byOrder(category.sortOrder), asc(category.name)),
+    stylesByProduct(),
+    listGroups(),
+    db().select().from(customerDoc).where(and(eq(customerDoc.kind, "product_cover"), isNull(customerDoc.customerId))),
+  ]);
+  const groupName = new Map(groups.map((g) => [g.id, g.name]));
+  return Promise.all(rows.map(async (c) => {
+    const g = c.groupId ? groupName.get(c.groupId) : undefined;
+    const d = covers.find((x) => x.categoryId === c.id);
+    // Cover picture on the customer's product tile (owner 2026-11-03).
+    const cover = d ? { id: d.id, name: d.fileName ?? d.name, mime: d.mime ?? "", url: await docUrl(d) } : null;
+    return { ...c, groupName: g ?? null, label: g ? `${g} · ${c.name}` : c.name, styles: styles.get(c.id) ?? [], cover };
+  }));
+}
+export type ProductRow = Awaited<ReturnType<typeof listCategories>>[number];
+
+/** Categories above articles and the parts of articles (owner 2026-10-29), in their order. */
+export const listGroups = () => db().select().from(articleGroup).orderBy(...byOrder(articleGroup.sortOrder), asc(articleGroup.name));
+export const listParts = () => db().select().from(part).orderBy(...byOrder(part.sortOrder), asc(part.name));
+export type NamedRow = Awaited<ReturnType<typeof listParts>>[number];
+
+export const listFabrics = () => db().select().from(fabric).orderBy(...byOrder(fabric.sortOrder), asc(fabric.name));
+export const listCouriers = () => db().select().from(courier).orderBy(...byOrder(courier.sortOrder), asc(courier.name));
+export const listMachines = () => db().select().from(machine).orderBy(...byOrder(machine.sortOrder), asc(machine.name));
+/** Departments for Employees (owner 2026-11-14), in Admin's order, with how many employees each has. */
+export const listDepartments = () => db().select({
+  key: department.key, name: department.name, builtIn: department.builtIn, active: department.active, sortOrder: department.sortOrder,
+  employees: sql<number>`(select count(*)::int from employee e where e.stage = ${department.key})`,
+}).from(department).orderBy(...byOrder(department.sortOrder), asc(department.name));
+export type DepartmentRow = Awaited<ReturnType<typeof listDepartments>>[number];
+
+/** Employees with links to their picture and files (owner 2026-11-14), one department or all. */
+export async function listEmployees(stage?: string) {
+  const rows = await db().select().from(employee).where(stage ? eq(employee.stage, stage) : undefined)
+    .orderBy(asc(employee.stage), ...byOrder(employee.sortOrder), asc(employee.name));
+  const url = (f: { provider: string; key: string } | null) => (f ? docUrl({ provider: f.provider, fileKey: f.key }) : null);
+  return Promise.all(rows.map(async (r) => ({
+    ...r, photoUrl: await url(r.photo), fileUrls: await Promise.all(r.files.map((f) => url(f))),
+  })));
+}
+export type EmployeeRow = Awaited<ReturnType<typeof listEmployees>>[number];
+export const listPrintOptions = () => db().select().from(printOption).orderBy(asc(printOption.kind), ...byOrder(printOption.sortOrder), asc(printOption.name));
+
+/** Every paper brand with its sizes and each size's GSM (owner 2026-11-17), in order; for Admin. */
+export async function listPaper() {
+  const [brands, sizes, gsms] = await Promise.all([
+    db().select({ id: printOption.id, name: printOption.name, active: printOption.active }).from(printOption).where(eq(printOption.kind, "paper_brand"))
+      .orderBy(...byOrder(printOption.sortOrder), asc(printOption.name)),
+    db().select().from(paperSize).orderBy(asc(paperSize.sortOrder), asc(paperSize.createdAt)),
+    db().select().from(paperGsm).orderBy(asc(paperGsm.sortOrder), asc(paperGsm.createdAt)),
+  ]);
+  return brands.map((b) => ({
+    ...b,
+    sizes: sizes.filter((s) => s.brandId === b.id).map((s) => ({ id: s.id, name: s.name, gsm: gsms.filter((g) => g.sizeId === s.id).map((g) => ({ id: g.id, name: g.name })) })),
+  }));
+}
+export type PaperBrand = Awaited<ReturnType<typeof listPaper>>[number];
+
+/** Administration → Printing → "Sizes & GSM" (owner 2026-11-17): one row per brand's size, with its GSM. */
+export async function listPaperSizes() {
+  return (await listPaper()).flatMap((b, bi) => b.sizes.map((s, si) => ({
+    id: s.id, brandId: b.id, brand: b.name, brandActive: b.active, name: s.name, gsm: s.gsm.map((g) => g.name),
+    // Brand order, then the size's own order.
+    sortOrder: si + 1, brandOrder: bi,
+  })));
+}
+export type PaperSizeRow = Awaited<ReturnType<typeof listPaperSizes>>[number];
+
+/** Printing's form lists (owner 2026-11-12): active entries of Admin's lists, in Admin's order. */
+export async function printLists(): Promise<PrintLists> {
+  const [ms, ops, opts, paper] = await Promise.all([
+    db().select({ name: machine.name, units: machine.units }).from(machine).where(eq(machine.active, true)).orderBy(...byOrder(machine.sortOrder), asc(machine.name)),
+    db().select({ name: employee.name }).from(employee).where(and(eq(employee.active, true), eq(employee.stage, "printing"))).orderBy(...byOrder(employee.sortOrder), asc(employee.name)),
+    db().select({ kind: printOption.kind, name: printOption.name }).from(printOption).where(eq(printOption.active, true)).orderBy(...byOrder(printOption.sortOrder), asc(printOption.name)),
+    listPaper(),
+  ]);
+  const of = (k: string) => opts.filter((o) => o.kind === k).map((o) => o.name);
+  // Only the active brands that have sizes with GSM (owner 2026-11-17: only what Admin added shows).
+  const byBrand = Object.fromEntries(paper.filter((b) => b.active)
+    .map((b) => [b.name, b.sizes.filter((s) => s.gsm.length).map((s) => ({ size: s.name, gsm: s.gsm.map((g) => g.name) }))] as const)
+    .filter(([, sizes]) => sizes.length));
+  return { machines: ms, operators: ops.map((o) => o.name), ink: of("ink"), paper_brand: of("paper_brand").filter((b) => b in byBrand), paper: byBrand };
+}
+
+/** Transfer's form lists (owner 2026-11-12): active entries of Administration → Transfer, in Admin's order. */
+export async function transferLists(): Promise<TransferLists> {
+  const opts = await db().select({ kind: printOption.kind, name: printOption.name }).from(printOption).where(eq(printOption.active, true))
+    .orderBy(...byOrder(printOption.sortOrder), asc(printOption.name));
+  const of = (k: string) => opts.filter((o) => o.kind === k).map((o) => o.name);
+  return { temperatures: of("transfer_temp"), speeds: of("transfer_speed"), machines: of("transfer_machine") };
+}
+
+/**
+ * Printing's lists for one order (owner 2026-11-12: the designer / Incharge chose the machine, Printing only its
+ * number): the order's machine is in them even if Admin has hidden it since.
+ */
+export async function printListsFor(machineName: string | null): Promise<PrintLists> {
+  const l = await printLists();
+  if (machineName && !l.machines.some((m) => m.name === machineName)) {
+    const [m] = await db().select({ name: machine.name, units: machine.units }).from(machine).where(eq(machine.name, machineName));
+    l.machines.push(m ?? { name: machineName, units: 0 });
+  }
+  return l;
+}
+
+/** The machines a designer can pick (active, in Admin's order). */
+export const activeMachineNames = async () => (await db().select({ name: machine.name }).from(machine).where(eq(machine.active, true))
+  .orderBy(...byOrder(machine.sortOrder), asc(machine.name))).map((m) => m.name);
+
+/** One customer with its login details (Administration → Customers → <customer>). */
+export async function customerById(id: string) {
+  const rows = await db().select({
+    id: customer.id, userId: user.id, clubName: customer.clubName, phone: customer.phone, folderSlug: customer.folderSlug,
+    email: user.email, status: user.status, verified: user.emailVerified, createdAt: user.createdAt,
+  }).from(customer).innerJoin(user, eq(user.id, customer.userId)).where(eq(customer.id, id)).limit(1);
+  if (!rows[0]) return null;
+  const methods = await db().select({ p: account.providerId }).from(account).where(eq(account.userId, rows[0].userId));
+  return { ...rows[0], methods: methods.map((m) => m.p) };
+}
+export type CustomerDetail = NonNullable<Awaited<ReturnType<typeof customerById>>>;
+
+/** Signed link (1 hour) to a doc's file, or null when it has none. */
+export const docUrl = async (r: { provider: string | null; fileKey: string | null }) =>
+  r.provider && r.fileKey ? storageFor(r.provider as ProviderName).getDownloadUrl(r.fileKey, 60 * 60) : null;
+
+export type StyleFile = { id: string; name: string; fileName: string | null; mime: string | null; url: string | null; isMain: boolean };
+
+/**
+ * Administration → Styles (owner 2026-10-29): one row per product + style with its parts, mockup patterns and size specs
+ * (main first). `pattern` / `chart` are the main ones.
+ */
+export async function listStyles() {
+  const [rows, files] = await Promise.all([
+    db().select({ s: style, product: category.name, group: articleGroup.name, groupId: category.groupId }).from(style)
+      .innerJoin(category, eq(category.id, style.articleId))
+      .leftJoin(articleGroup, eq(articleGroup.id, category.groupId))
+      .orderBy(...byOrder(category.sortOrder), asc(category.name), ...byOrder(style.sortOrder), asc(style.name)),
+    db().select().from(customerDoc).where(and(isNull(customerDoc.customerId), isNotNull(customerDoc.styleId)))
+      .orderBy(desc(customerDoc.isMain), asc(customerDoc.sortOrder), asc(customerDoc.createdAt)),
+  ]);
+  const view = async (d: typeof customerDoc.$inferSelect): Promise<StyleFile> =>
+    ({ id: d.id, name: d.name, fileName: d.fileName, mime: d.mime, url: await docUrl(d), isMain: d.isMain });
+  return Promise.all(rows.map(async ({ s, product, group, groupId }) => {
+    const own = files.filter((d) => d.styleId === s.id);
+    const mockups = await Promise.all(own.filter((d) => d.kind === "mockup_pattern").map(view));
+    const specs = await Promise.all(own.filter((d) => d.kind === "size_chart").map(view));
+    const photos = await Promise.all(own.filter((d) => d.kind === "piece_photo").map(view));
+    return {
+      key: s.id, categoryId: s.articleId, groupId, groupName: group, productName: product,
+      productLabel: group ? `${group} · ${product}` : product, name: s.name, active: s.active, sortOrder: s.sortOrder,
+      patterns: s.patterns, mockups, specs, photos, pattern: mockups[0] ?? null, chart: specs[0] ?? null,
+    };
+  }));
+}
+export type StyleRow = Awaited<ReturnType<typeof listStyles>>[number];
+
+/**
+ * A customer's Size specs: every company style with its company chart and this customer's own chart, if any
+ * (matched by article and style name).
+ */
+export async function listCustomerSpecs(customerId: string) {
+  const [styles, own] = await Promise.all([
+    listStyles(),
+    db().select().from(customerDoc).where(and(eq(customerDoc.customerId, customerId), eq(customerDoc.kind, "size_chart"), isNotNull(customerDoc.neckStyle))),
+  ]);
+  return Promise.all(styles.map(async (s) => {
+    const d = own.find((x) => x.categoryId === s.categoryId && x.neckStyle!.toLowerCase() === s.name.toLowerCase());
+    return {
+      key: s.key, categoryId: s.categoryId, productLabel: s.productLabel, name: s.name, companyChart: s.chart,
+      own: d ? { id: d.id, name: d.name, fileName: d.fileName, mime: d.mime, url: await docUrl(d) } : null,
+    };
+  }));
+}
+export type CustomerSpecRow = Awaited<ReturnType<typeof listCustomerSpecs>>[number];
+
+/** A customer's price rows; `category` is the product name. */
+export async function listPriceRows(customerId: string) {
+  const rows = await db().select({
+    id: priceRow.id, categoryId: priceRow.categoryId, category: category.name, fabricName: priceRow.fabricName,
+    price1: priceRow.price1, price2: priceRow.price2, price3: priceRow.price3, sortOrder: priceRow.sortOrder,
+  }).from(priceRow).innerJoin(category, eq(category.id, priceRow.categoryId))
+    .where(eq(priceRow.customerId, customerId))
+    .orderBy(asc(priceRow.sortOrder), asc(category.sortOrder));
+  return rows;
+}
+
+/**
+ * The Terms a customer sees and accepts: their own newest version, else the company's newest (owner 2026-10-27);
+ * `company` says which. Null when neither is published.
+ */
+export async function latestTerms(customerId: string) {
+  const [own] = await db().select().from(termsVersion).where(eq(termsVersion.customerId, customerId))
+    .orderBy(desc(termsVersion.version)).limit(1);
+  if (own) return { version: own.version, body: own.body, company: false };
+  const [co] = await db().select().from(companyTerms).orderBy(desc(companyTerms.version)).limit(1);
+  return co ? { version: co.version, body: co.body, company: true } : null;
+}
+
+/** Published versions, newest first: a customer's own, or the company's (customerId null). */
+export const listTerms = (customerId: string | null) => customerId
+  ? db().select({ version: termsVersion.version, body: termsVersion.body, publishedAt: termsVersion.publishedAt, by: user.name })
+    .from(termsVersion).leftJoin(user, eq(user.id, termsVersion.publishedBy))
+    .where(eq(termsVersion.customerId, customerId)).orderBy(desc(termsVersion.version))
+  : db().select({ version: companyTerms.version, body: companyTerms.body, publishedAt: companyTerms.publishedAt, by: user.name })
+    .from(companyTerms).leftJoin(user, eq(user.id, companyTerms.publishedBy)).orderBy(desc(companyTerms.version));

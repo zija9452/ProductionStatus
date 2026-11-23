@@ -1,0 +1,1 @@
+ALTER TYPE "public"."message_from" ADD VALUE 'internal';
