@@ -1,7 +1,7 @@
 import { writeFile } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
 import { shipmentReportPdf } from "@/lib/reports/shipment-pdf";
-import { shipmentReportWorkbook, usDate } from "@/lib/reports/shipment-excel";
+import { shipmentReportWorkbook, reportDate } from "@/lib/reports/shipment-excel";
 import { orderTypeLabel } from "@/lib/domain/order-type-label";
 
 const line = (code: string, over = {}) => ({
@@ -30,9 +30,9 @@ describe("shipment report files", () => {
     const x = await shipmentReportWorkbook(q, data);
     expect(x.subarray(0, 2).toString()).toBe("PK");
   });
-  it("dates as 11/18/2026", () => {
-    expect(usDate("2026-11-18")).toBe("11/18/2026");
-    expect(usDate("2026-11-17T20:30:00.000Z")).toBe("11/18/2026");
+  it("dates as 18/11/2026, day first", () => {
+    expect(reportDate("2026-11-18")).toBe("18/11/2026");
+    expect(reportDate("2026-11-17T20:30:00.000Z")).toBe("18/11/2026");
   });
   it("order type shows everything", () => {
     expect(orderTypeLabel({ kind: "new", compensation: "none", discountType: null, discount: null })).toBe("New Order");

@@ -42,7 +42,7 @@ function short(at: Date, now: Date) {
   if (m < 1) return "now";
   if (m < 60) return `${m}m`;
   if (m < 24 * 60 && group(at, now) === "Today") return `${Math.floor(m / 60)}h`;
-  return at.toLocaleDateString(undefined, { day: "numeric", month: "short" });
+  return at.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 }
 
 /**

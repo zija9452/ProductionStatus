@@ -9,16 +9,16 @@ export const LINE_HEADERS = [
 
 export const rangeLabel = (q: { from: string; to: string }) => (q.from === q.to ? dayLabel(q.from) : `${dayLabel(q.from)} – ${dayLabel(q.to)}`);
 export const kg = (n: number) => `${n.toLocaleString("en-US", { maximumFractionDigits: 2 })} kg`;
-/** "11/18/2026" (owner's report format, 2026-11-21): a day (YYYY-MM-DD) as it is, a time as its day in Pakistan. */
-export const usDate = (d: string) => (/^\d{4}-\d{2}-\d{2}$/.test(d) ? `${d.slice(5, 7)}/${d.slice(8, 10)}/${d.slice(0, 4)}`
-  : new Date(d).toLocaleDateString("en-US", { month: "2-digit", day: "2-digit", year: "numeric", timeZone: "Asia/Karachi" }));
+/** "18/11/2026", day first (owner 2026-11-24, everywhere): a day (YYYY-MM-DD) as it is, a time as its day in Pakistan. */
+export const reportDate = (d: string) => (/^\d{4}-\d{2}-\d{2}$/.test(d) ? `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`
+  : new Date(d).toLocaleDateString("en-GB", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "Asia/Karachi" }));
 /** One order line's cells, in LINE_HEADERS order. */
 export const lineCells = (l: ShipmentReportData["boxes"][number]["lines"][number]) => [
-  usDate(l.orderDate), l.rush ? "Rush" : "Normal", l.code, l.type, l.name, l.qty, l.categories || "—", l.products || "—", l.style || "—", l.fabric || "—", l.status,
+  reportDate(l.orderDate), l.rush ? "Rush" : "Normal", l.code, l.type, l.name, l.qty, l.categories || "—", l.products || "—", l.style || "—", l.fabric || "—", l.status,
 ];
 /** The box's three heading lines, as in the owner's report format (2026-11-21). */
 export const boxLines = (b: ShipmentReportData["boxes"][number]) => [
-  `${usDate(b.date)}  |  ${b.customerName}  |  Box # ${b.boxNo}`,
+  `${reportDate(b.date)}  |  ${b.customerName}  |  Box # ${b.boxNo}`,
   `${b.courier}  |  ${b.trackingNo}`,
   `Total Qty in Box: ${b.qty}  |  Box Weight: KG ${b.weight.toFixed(2)}`,
 ];
@@ -65,7 +65,7 @@ export async function shipmentReportWorkbook(q: ShipmentReportQuery, r: Shipment
   const head = all.addRow(["Ship date", "Customer", "Shipment", "Box #", "Courier", "Tracking #", "Box weight (kg)", ...LINE_HEADERS]);
   head.font = BOLD;
   head.eachCell((c) => { c.fill = HEAD_FILL; });
-  for (const b of r.boxes) for (const l of b.lines) all.addRow([usDate(b.date), b.customerName, b.code, b.boxNo, b.courier, b.trackingNo, b.weight, ...lineCells(l)]);
+  for (const b of r.boxes) for (const l of b.lines) all.addRow([reportDate(b.date), b.customerName, b.code, b.boxNo, b.courier, b.trackingNo, b.weight, ...lineCells(l)]);
   all.views = [{ state: "frozen", ySplit: 1 }];
   all.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: 7 + LINE_HEADERS.length } };
   all.columns.forEach((c) => { c.width = 15; });

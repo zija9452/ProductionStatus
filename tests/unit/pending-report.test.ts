@@ -1,6 +1,6 @@
 import { writeFile } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
-import { buildPendingList, deptLabel, type PendingPart } from "@/lib/domain/pending-report";
+import { buildPendingList, deptLabel, shortfallCells, type PendingPart } from "@/lib/domain/pending-report";
 import { pendingReportPdf } from "@/lib/reports/pending-pdf";
 import { pendingReportWorkbook } from "@/lib/reports/pending-excel";
 
@@ -18,20 +18,28 @@ describe("pending order list", () => {
     ], []);
     expect(r.qty).toBe(10);
     const o = r.customers[0].orders[0];
-    expect(o).toMatchObject({ qty: 10, dept: "Finishing", deptQty: 6 });
+    expect(o).toMatchObject({ qty: 10, total: 10, balance: 0, dept: "Finishing", deptQty: 6 });
     expect(o.children).toEqual([
-      { code: "OR-1005-1-C1", type: "Confirmation", qty: 2, dept: "On confirmation · Admin" },
+      { code: "OR-1005-1-C1", type: "Confirmation", qty: 2, dept: "Conf. · Admin" },
       { code: "OR-1005-1-S1", type: "Shortfall", qty: 2, dept: "Printing" },
     ]);
+  });
+  it("entries show as two columns, one line per department, same department added up", () => {
+    expect(shortfallCells([])).toEqual({ dept: "—", qty: "—" });
+    expect(shortfallCells([
+      { code: "C1", type: "Confirmation", qty: 2, dept: "Conf. · Admin" },
+      { code: "S1", type: "Shortfall", qty: 2, dept: "Printing" },
+      { code: "S2", type: "Shortfall", qty: 3, dept: "Printing" },
+    ])).toEqual({ dept: "Conf. · Admin\nPrinting", qty: "2\n5" });
   });
   it("shipped pieces are not pending; fully shipped parts are left out", () => {
     const r = buildPendingList([part({ shipped: 4, at: "packing" }), part({ id: "p2", code: "OR-1006-1", shipped: 10, at: "packing" })], [], []);
     expect(r.orders).toBe(1);
-    expect(r.customers[0].orders[0]).toMatchObject({ qty: 6, dept: "Packed", deptQty: 6 });
+    expect(r.customers[0].orders[0]).toMatchObject({ qty: 6, total: 10, balance: 6, dept: "Packed", deptQty: 6 });
   });
   it("a whole-part confirmation shows as the department", () => {
     const r = buildPendingList([part({ at: "designer", designer: "Ali" })], [], [{ requestId: "p1", holder: "incharge" }]);
-    expect(r.customers[0].orders[0].dept).toBe("On confirmation · Filing Incharge");
+    expect(r.customers[0].orders[0].dept).toBe("Conf. · Filing Incharge");
   });
   it("customers with the newest order first, newest order first inside", () => {
     const r = buildPendingList([

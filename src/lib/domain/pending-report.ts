@@ -26,18 +26,32 @@ export type PendingChild = { code: string; type: "Shortfall" | "Confirmation"; q
 export type PendingRow = Omit<PendingPart, "total" | "shipped" | "at" | "designer"> & {
   /** Every piece not yet shipped (in the department, shortfalls and confirmations). */
   qty: number;
+  /** The order part's whole quantity (owner 2026-11-24). */
+  total: number;
+  /** Pieces still in the company once some are shipped (total less shipped); 0 while nothing is shipped. */
+  balance: number;
   dept: string;
   /** Pieces in `dept`: the pending ones less those in its shortfall and confirmation entries. */
   deptQty: number;
   children: PendingChild[];
 };
+/**
+ * An order's shortfall / confirmation entries as its Shortfall dept and Shortfall dept qty cells (owner 2026-11-24: columns
+ * on the order's row, no rows under it): one line per department, entries in the same one added up.
+ */
+export function shortfallCells(children: PendingChild[]): { dept: string; qty: string } {
+  const by = new Map<string, number>();
+  for (const c of children) by.set(c.dept, (by.get(c.dept) ?? 0) + c.qty);
+  return { dept: [...by.keys()].join("\n") || "—", qty: [...by.values()].join("\n") || "—" };
+}
+
 export type PendingCustomer = { customerId: string; name: string; qty: number; orders: PendingRow[] };
 
-const confirmLabel = (holder: Holder) => `On confirmation · ${holder === "admin" ? "Admin" : holder === "incharge" ? "Filing Incharge" : "Filing Designer"}`;
+const confirmLabel = (holder: Holder) => `Conf. · ${holder === "admin" ? "Admin" : holder === "incharge" ? "Filing Incharge" : "Filing Designer"}`;
 
 /**
  * Builds the list: each part's pending pieces (total less shipped), its open entries as children, its department (or
- * "On confirmation" while a whole-part confirmation is open). Customers with the newest order first, and inside a
+ * "Conf. · …", short for On confirmation (owner 2026-11-24), while a whole-part confirmation is open). Customers with the newest order first, and inside a
  * customer the newest order first (owner 2026-11-21).
  */
 export function buildPendingList(parts: PendingPart[], entries: OpenEntry[], whole: WholeConfirmation[]): { customers: PendingCustomer[]; qty: number; orders: number } {
@@ -54,7 +68,7 @@ export function buildPendingList(parts: PendingPart[], entries: OpenEntry[], who
     const { id, code, customerId, customerName, orderDate, rush, deadline, type, name, categories, products, style, fabric } = p;
     const rest = { id, code, customerId, customerName, orderDate, rush, deadline, type, name, categories, products, style, fabric };
     rows.push({
-      ...rest, qty: pending, dept: w ? confirmLabel(w.holder) : deptLabel(p.at, p.designer),
+      ...rest, qty: pending, total: p.total, balance: p.shipped > 0 ? pending : 0, dept: w ? confirmLabel(w.holder) : deptLabel(p.at, p.designer),
       deptQty: Math.max(0, pending - children.reduce((a, c) => a + c.qty, 0)), children,
     });
   }

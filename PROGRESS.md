@@ -39,7 +39,7 @@ Live: https://jnsproduction.vercel.app (Vercel project `jnsproduction`, region i
 5. **Real launch se pehle:**
    - Vercel se `TEST_SWITCH_KEY` hatana (DEV switcher band ho jayega).
    - `RESEND_API_KEY` daalna, warna customer sign-up aur reset emails nahi jaate.
-   - Vercel function region sin1 karna.
+   - ~~Vercel function region sin1 karna~~ (2026-11-24: `vercel.json` mein `regions: ["sin1"]` daal diya; Neon ap-southeast-1 Singapore mein hai. Agle deploy se lagega.)
    - Vercel account par 2FA lagana.
 6. `.env.local` ke aakhir mein Firebase ka faltu snippet hai, hata dena.
 7. Vercel ke **Preview** env vars purane hain (`BETTER_AUTH_URL` lamba alias). Sirf Production theek hai.

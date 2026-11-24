@@ -175,7 +175,7 @@ export function orderHolderLabel(at: Holder, designerName?: string | null): stri
     case "incharge": return "Filing Incharge";
     case "checker": return "Filing Checker";
     case "camera": return "Camera";
-    case "designer": return `Filing Designer · ${designerName ?? ""}`.trim();
+    case "designer": return designerName ? `Filing Designer · ${designerName}` : "Filing Designer";
     case "client": case "client_q": return "Customer";
     case "done": return "Dispatched";
     case "hold": return "On hold · design not approved";
