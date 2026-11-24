@@ -7,6 +7,8 @@ export const roleEnum = pgEnum("role", [
   "camera",
   // After Cutting / after Packed (owner 2026-11-12).
   "received", "shipment",
+  // Adds the pictures to saved shipments (owner 2026-11-23).
+  "shipment_photos",
 ]);
 export const departmentEnum = pgEnum("department", ["mockup", "filing"]);
 export const userStatus = pgEnum("user_status", ["active", "disabled"]);

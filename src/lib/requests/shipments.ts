@@ -1,9 +1,12 @@
-import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { after } from "next/server";
 import { db, schema, withTx } from "@/lib/db/client";
 import { customerSignalId, signal } from "@/lib/realtime/signal";
 import { docUrl } from "@/lib/admin/queries";
 import { withKinds } from "@/lib/domain/history-kind";
+import { storageFor } from "@/lib/storage";
+import type { ProviderName } from "@/lib/storage/provider";
+import type { ShipmentFile } from "@/lib/db/schema/shipment";
 
 const { request, requestHistory, customer, courier, shipment, shipmentItem } = schema;
 
@@ -71,22 +74,62 @@ export async function nextShipmentCode() {
 export const activeCouriers = async () => (await db().select({ name: courier.name }).from(courier)
   .where(eq(courier.active, true)).orderBy(asc(courier.sortOrder), asc(courier.name))).map((c) => c.name);
 
-/** Every shipment, newest first, with its orders. */
-export async function listShipments() {
+/**
+ * Which shipments a list shows (owner 2026-11-23): every one, the ones still without pictures (Shipment Pictures' To
+ * photograph, oldest first), or the ones with pictures (its Saved pictures, last saved first).
+ */
+export type ShipmentListOf = "all" | "to_photograph" | "photographed";
+
+/** Every shipment, newest first, with its orders and picture links. */
+export async function listShipments(of: ShipmentListOf = "all") {
+  const where = of === "to_photograph" ? isNull(shipment.photosAt) : of === "photographed" ? isNotNull(shipment.photosAt) : undefined;
+  const order = of === "to_photograph" ? [asc(shipment.createdAt)] : of === "photographed" ? [desc(shipment.photosAt)] : [desc(shipment.createdAt)];
   const rows = await db().select({
     id: shipment.id, code: shipment.code, date: shipment.date, courier: shipment.courier, trackingNo: shipment.trackingNo,
     boxNo: shipment.boxNo, weight: shipment.weight, customerName: customer.clubName, createdAt: shipment.createdAt,
-    photo: shipment.photo, boxImage: shipment.boxImage,
-  }).from(shipment).innerJoin(customer, eq(customer.id, shipment.customerId)).orderBy(desc(shipment.createdAt));
+    photos: shipment.photos, boxImages: shipment.boxImages, photosAt: shipment.photosAt,
+  }).from(shipment).innerJoin(customer, eq(customer.id, shipment.customerId)).where(where).orderBy(...order);
   const items = rows.length ? await db().select({ shipmentId: shipmentItem.shipmentId, code: request.code, title: request.title, qty: shipmentItem.qty, partial: shipmentItem.partial })
     .from(shipmentItem).innerJoin(request, eq(request.id, shipmentItem.requestId))
     .where(inArray(shipmentItem.shipmentId, rows.map((r) => r.id))).orderBy(asc(request.code)) : [];
-  const url = (f: { provider: string; key: string } | null) => (f ? docUrl({ provider: f.provider, fileKey: f.key }) : null);
-  return Promise.all(rows.map(async ({ photo, boxImage, ...r }) => {
+  const withUrls = (fs: ShipmentFile[] | null) => Promise.all((fs ?? []).map(async (f) => ({ ...f, url: await docUrl({ provider: f.provider, fileKey: f.key }) })));
+  return Promise.all(rows.map(async ({ photos, boxImages, ...r }) => {
     const its = items.filter((i) => i.shipmentId === r.id);
-    // Links to the pictures (added later by another user, owner 2026-11-17); null until then.
-    return { ...r, items: its, qty: its.reduce((a, i) => a + i.qty, 0), photoUrl: await url(photo), boxImageUrl: await url(boxImage) };
+    // The pictures with their links (added by Shipment Pictures, owner 2026-11-23); empty until then.
+    return { ...r, items: its, qty: its.reduce((a, i) => a + i.qty, 0), photos: await withUrls(photos), boxImages: await withUrls(boxImages) };
   }));
+}
+
+/** Shipments still waiting for their pictures (the To photograph count). */
+export async function countToPhotograph() {
+  const [{ n }] = await db().select({ n: sql<number>`count(*)::int` }).from(shipment).where(isNull(shipment.photosAt));
+  return n;
+}
+
+/** Where a shipment's pictures are stored: shipments/<code>/<time>-<file>. */
+export const shipmentPhotoPrefix = (code: string) => `shipments/${code}/`;
+
+/**
+ * Saves a shipment's pictures (owner 2026-11-23): Shipment Pictures once (then only Admin changes them), Admin any time.
+ * Both kinds are needed. Pictures taken off are deleted from storage.
+ */
+export async function saveShipmentPictures(id: string, photos: ShipmentFile[], boxImages: ShipmentFile[], actorId: string, admin: boolean)
+  : Promise<{ ok: true } | { ok: false; error: string }> {
+  if (!photos.length) return { ok: false, error: "Add the shipment picture." };
+  if (!boxImages.length) return { ok: false, error: "Add the box image." };
+  const [sh] = await db().select({ code: shipment.code, photos: shipment.photos, boxImages: shipment.boxImages, photosAt: shipment.photosAt })
+    .from(shipment).where(eq(shipment.id, id));
+  if (!sh) return { ok: false, error: "Shipment not found." };
+  if (sh.photosAt && !admin) return { ok: false, error: "The pictures are already saved. Only Admin can change them." };
+  const prefix = shipmentPhotoPrefix(sh.code);
+  if ([...photos, ...boxImages].some((f) => !f.key.startsWith(prefix))) return { ok: false, error: "A picture does not belong to this shipment. Upload it again." };
+  const res = await db().update(shipment).set({ photos, boxImages, ...(sh.photosAt ? {} : { photosAt: new Date(), photosBy: actorId }) })
+    .where(admin ? eq(shipment.id, id) : and(eq(shipment.id, id), isNull(shipment.photosAt))).returning({ id: shipment.id });
+  if (!res.length) return { ok: false, error: "The pictures were just saved by someone else. Refresh to see them." };
+  const kept = new Set([...photos, ...boxImages].map((f) => f.key));
+  const gone = [...(sh.photos ?? []), ...(sh.boxImages ?? [])].filter((f) => !kept.has(f.key));
+  after(() => Promise.all(gone.map((f) => storageFor(f.provider as ProviderName).delete(f.key).catch(() => {}))));
+  return { ok: true };
 }
 export type ShipmentRow = Awaited<ReturnType<typeof listShipments>>[number];
 

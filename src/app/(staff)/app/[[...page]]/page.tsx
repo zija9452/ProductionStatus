@@ -20,7 +20,7 @@ import { ProductionBoard, StraightToCutting } from "@/components/work/Production
 import { defaultPage, navFor } from "@/lib/domain/nav";
 import { roleName, type Stage } from "@/lib/domain/roles";
 import { isStage } from "@/lib/domain/production";
-import { Shipments } from "@/components/work/Shipments";
+import { ShipmentPhotos, Shipments } from "@/components/work/Shipments";
 import { masterLists } from "@/lib/requests/master-order";
 import { activeCouriers, listShipments, nextShipmentCode, shippableByCustomer } from "@/lib/requests/shipments";
 
@@ -107,7 +107,12 @@ async function ShipmentsFor({ admin }: { admin: boolean }) {
   const [rows, customers, couriers, next, master] = await Promise.all([
     listShipments(), shippableByCustomer(), activeCouriers(), nextShipmentCode(), admin ? masterLists() : null,
   ]);
-  return <Shipments rows={rows} customers={customers} couriers={couriers} next={next} master={master} />;
+  return <Shipments rows={rows} customers={customers} couriers={couriers} next={next} master={master} admin={admin} />;
+}
+
+/** Shipment Pictures (owner 2026-11-23): shipments still without pictures, or the ones it saved. */
+async function ShipmentPhotosFor({ saved, empty }: { saved: boolean; empty: string }) {
+  return <ShipmentPhotos rows={await listShipments(saved ? "photographed" : "to_photograph")} saved={saved} empty={empty} />;
 }
 
 async function ShortfallsFor({ filter, page, empty, create }: { filter: SfFilter; page: string; empty: string; create: boolean }) {
@@ -151,6 +156,9 @@ async function StaffPageBody({ params }: { params: PageProps<"/app/[[...page]]">
       {/* After approval changes (owner 2026-11-05): its own page, customers' change requests on approved articles. */}
       {activeRole === "admin" && page === "after-approval" ? <AfterApprovalChanges {...await Promise.all([changeRequests(), resolvedChangePage(), tpChangeRequests(), tpResolvedChangeList()]).then(([rows, resolved, tp, tpDone]) => ({ rows, resolved, tp, tpDone }))} empty={item.empty} />
         : activeRole === "admin" && page === "production" ? <ProductionBoard />
+        // Admin's Production → Shipment Pictures (owner 2026-11-24): exactly the Shipment Pictures user's list, like the
+        // other stages.
+        : activeRole === "shipment_photos" || (activeRole === "admin" && page === "production/shipment-pictures") ? <ShipmentPhotosFor saved={page === "saved"} empty={item.empty} />
         : (activeRole === "shipment" && page === "queue") || (activeRole === "admin" && page === "production/shipment") ? <ShipmentsFor admin={activeRole === "admin"} /> : (() => {
         // Spec 016 (owner 2026-11-19): confirmations on their own page; the Filing Designer creates them here.
         if (page === "confirmations") return <ConfirmationsFor role={activeRole} department={user.department} userId={user.id} roles={user.roles} empty={item.empty} />;

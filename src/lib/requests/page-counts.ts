@@ -4,12 +4,17 @@ import { changeRequestCount, tpChangeRequestCount } from "./customer-approvals";
 import { countRequests } from "./queries";
 import { countShortfalls } from "./shortfalls";
 import { countConfirmations } from "./confirmations";
+import { countToPhotograph } from "./shipments";
 
 /**
  * The work waiting on one staff page: its sidebar count, and the same number on Admin's Overview (owner 2026-11-21:
  * one rule, so the two never differ).
  */
 export async function pageCount(role: Role, department: Department | null, userId: string, page: string): Promise<number> {
+  // Shipment Pictures (owner 2026-11-23): the shipments still waiting for their pictures.
+  if (role === "shipment_photos") return page === "queue" ? countToPhotograph() : 0;
+  // Admin's Production → Shipment Pictures (owner 2026-11-24): the same number.
+  if (role === "admin" && page === "production/shipment-pictures") return countToPhotograph();
   if (page === "after-approval") return (await changeRequestCount()) + (await tpChangeRequestCount());
   // Spec 016: the confirmations waiting on me (a designer: still open on their orders).
   if (page === "confirmations") return countConfirmations({ role, department, userId });

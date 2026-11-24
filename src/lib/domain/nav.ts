@@ -38,6 +38,8 @@ const ADMIN: NavItem[] = [
     empty: `Nothing in ${STAGE_NAME[s]} right now.`,
     sub: true,
   })),
+  // Shipment Pictures (owner 2026-11-24): under Shipment like the other stages, the same list as that user sees.
+  { page: "production/shipment-pictures", label: "Shipment Pictures", title: "Shipment Pictures", subtitle: "Add the shipment pictures and box images, then save", empty: "No shipment waiting for pictures.", sub: true },
   // Reports (owner 2026-11-21): Generate report → the PDF viewer or the Excel.
   { page: "reports", label: "Reports", title: "Reports", empty: "No reports." },
 ];
@@ -89,6 +91,13 @@ export function navFor(role: Role, department: Department | null): NavItem[] {
   }
   // Shipment (owner 2026-11-17): its shipments, each a box with a tracking number; "+ Shipment" adds one.
   if (role === "shipment") return [{ page: "queue", label: "Shipments", title: "Shipments", empty: "No shipments yet." }];
+  // Shipment Pictures (owner 2026-11-23): saved shipments still without pictures; once saved they move to Saved pictures.
+  if (role === "shipment_photos") {
+    return [
+      { page: "queue", label: "To photograph", title: "To photograph", subtitle: "Add the shipment pictures and box images, then save", empty: "No shipment waiting for pictures." },
+      { page: "saved", label: "Saved pictures", title: "Saved pictures", empty: "No pictures saved yet." },
+    ];
+  }
   const name = STAGE_NAME[role];
   // Printing, Transfer and Cutting (owner 2026-11-11): shortfalls are a tab on the queue, not a sidebar item.
   return [

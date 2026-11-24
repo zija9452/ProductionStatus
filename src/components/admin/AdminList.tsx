@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/Button";
 import { DataTable, DetailPanel, type Column } from "@/components/ui/DataTable";
 import { FilterChips, SearchChips, SearchRow, SearchToggle, Toolbar, TopSearch } from "@/components/ui/ListControls";
 import { useToast } from "@/components/ui/Toast";
+import { PanelSlot } from "@/components/ui/panel-slot";
 
 /**
  * "S.No" column: the row's place in the list as shown, sorted by Order (owner 2026-10-27); after a search it counts the
@@ -54,8 +55,10 @@ type Filter<R> = { key: string; label: string; test: (row: R) => boolean };
  * detail panel with ‹ › ⤢ ✕. `panel(row)` renders the edit form; `panel(null)` the create form.
  */
 export function AdminList<R>({
-  rows, columns, rowKey, title, searchText, filters, filterLabel, nameLabel = "Name", newLabel, searchLabel, chipsAbove = true, panel, empty, onOpen, wide = false,
+  rows, columns, rowKey, title, searchText, filters, filterLabel, nameLabel = "Name", newLabel, searchLabel, chipsAbove = true, panel, empty, onOpen, wide = false, headSlot = false,
 }: {
+  /** A place in the panel's head bar (before ‹ ›) the form fills with its Cancel / Save (PanelSlot), owner 2026-11-24. */
+  headSlot?: boolean;
   /** A wider side panel; a function of the open row (null = new) when only some are (owner 2026-11-17: the Shipment form). */
   wide?: boolean | ((r: R | null) => boolean);
   /**
@@ -120,11 +123,12 @@ export function AdminList<R>({
     setSel(k);
   };
 
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
   const isWide = typeof wide === "function" ? wide(current) : wide;
   const detail = panel && sel !== null && (sel === "new" || current) ? (
-    <DetailPanel wide={isWide} title={title(current, flt)} full={full} onToggleFull={() => setFull(!full)} onClose={close}
+    <DetailPanel wide={isWide} title={title(current, flt)} titleExtra={headSlot ? <span ref={setSlot} className="flex items-center gap-2" /> : undefined} full={full} onToggleFull={() => setFull(!full)} onClose={close}
       onPrev={sel === "new" ? undefined : go(i - 1)} onNext={sel === "new" ? undefined : go(i + 1)}>
-      <div key={sel} className="flex flex-col gap-4">{panel(current, close, flt)}</div>
+      <div key={sel} className="flex flex-col gap-4"><PanelSlot.Provider value={slot}>{panel(current, close, flt)}</PanelSlot.Provider></div>
     </DetailPanel>
   ) : null;
 

@@ -39,6 +39,8 @@ const USERS: { username: string; name: string; roles: Role[]; department: Depart
   { username: "shipment", name: "Shipment", roles: ["shipment"], department: null },
   // Test print photos on a phone (owner 2026-11-11).
   { username: "camera", name: "Camera", roles: ["camera"], department: null },
+  // Adds the pictures to saved shipments (owner 2026-11-23).
+  { username: "shipment.pictures", name: "Shipment Pictures", roles: ["shipment_photos"], department: null },
 ];
 
 const password = process.env.DEV_USERS_PASSWORD || randomBytes(6).toString("base64url");

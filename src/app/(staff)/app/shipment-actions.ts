@@ -3,7 +3,10 @@
 import { refresh } from "next/cache";
 import { z } from "zod";
 import { requireStaff } from "@/lib/auth/guards";
-import { createShipment, dispatchesOf } from "@/lib/requests/shipments";
+import { createShipment, dispatchesOf, saveShipmentPictures, shipmentPhotoPrefix } from "@/lib/requests/shipments";
+import { cloudStorage } from "@/lib/storage";
+import { safeSegment } from "@/lib/storage/keys";
+import type { UploadTarget } from "@/lib/storage/provider";
 import { createMasterOrder, MASTER_STEPS, type MasterStep } from "@/lib/requests/master-order";
 import { and, eq, sql } from "drizzle-orm";
 import { db, schema } from "@/lib/db/client";
@@ -43,6 +46,46 @@ export async function addCourier(input: unknown): Promise<{ ok: true; data?: str
   await db().insert(courier).values(p.data);
   refresh();
   return { ok: true, data: p.data.name };
+}
+
+/** Pictures up to 20 MB each (like every other upload). */
+const PHOTO_MAX = 20 * 1024 * 1024;
+const PhotoFile = z.object({
+  provider: z.enum(["cloudinary", "r2", "dev-local"]), key: z.string().min(1).max(400), name: z.string().min(1).max(200),
+  mime: z.string().max(120), size: z.number().int().positive().max(PHOTO_MAX, "Pictures must be 20 MB or smaller."),
+});
+
+/** Who may add a shipment's pictures (owner 2026-11-23): Shipment Pictures, and Admin (who also changes them later). */
+async function photoUser() {
+  const s = await requireStaff();
+  return s.activeRole === "shipment_photos" || s.activeRole === "admin" ? s : null;
+}
+
+/** Signed direct-upload target for one shipment picture or box image. */
+export async function createShipmentPhotoUpload(input: unknown): Promise<{ ok: true; data: UploadTarget } | { ok: false; error: string }> {
+  if (!(await photoUser())) return { ok: false, error: "Only Shipment Pictures can add shipment pictures." };
+  const p = z.object({
+    shipmentId: z.uuid(), fileName: z.string().min(1).max(200), mime: z.string().max(120),
+    size: z.number().int().positive().max(PHOTO_MAX, "Pictures must be 20 MB or smaller."),
+  }).safeParse(input);
+  if (!p.success) return { ok: false, error: p.error.issues[0].message };
+  if (!p.data.mime.startsWith("image/")) return { ok: false, error: "Pictures only." };
+  const [sh] = await db().select({ code: schema.shipment.code }).from(schema.shipment).where(eq(schema.shipment.id, p.data.shipmentId));
+  if (!sh) return { ok: false, error: "Shipment not found." };
+  const key = `${shipmentPhotoPrefix(sh.code)}${Date.now()}-${safeSegment(p.data.fileName)}`;
+  return { ok: true, data: await cloudStorage().createUpload(key, p.data.mime, p.data.size) };
+}
+
+/** Saves a shipment's pictures and box images: off the To photograph list (owner 2026-11-23). */
+export async function saveShipmentPhotos(input: unknown): Promise<{ ok: true; data?: string } | { ok: false; error: string }> {
+  const s = await photoUser();
+  if (!s) return { ok: false, error: "Only Shipment Pictures can add shipment pictures." };
+  const p = z.object({ id: z.uuid(), photos: z.array(PhotoFile).max(20), boxImages: z.array(PhotoFile).max(20) }).safeParse(input);
+  if (!p.success) return { ok: false, error: p.error.issues[0].message };
+  const res = await saveShipmentPictures(p.data.id, p.data.photos, p.data.boxImages, s.user.id, s.activeRole === "admin");
+  if (!res.ok) return res;
+  refresh();
+  return { ok: true };
 }
 
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Choose the date.");

@@ -1,8 +1,11 @@
 "use client";
 
-import { Fragment, useCallback, useEffect, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useContext, useEffect, useId, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { addCourier, saveShipment, shipmentOrder, type ShipmentOrderInfo } from "@/app/(staff)/app/shipment-actions";
+import { addCourier, createShipmentPhotoUpload, saveShipment, saveShipmentPhotos, shipmentOrder, type ShipmentOrderInfo } from "@/app/(staff)/app/shipment-actions";
+import { uploadPicked } from "@/components/ui/FilePicker";
+import { FileTile } from "@/components/requests/parts";
+import type { ShipmentFile } from "@/lib/db/schema/shipment";
 import { AdminList, useRun } from "@/components/admin/AdminList";
 import { Button } from "@/components/ui/Button";
 import type { Column } from "@/components/ui/DataTable";
@@ -12,6 +15,7 @@ import { NewNamedForm, SelectOrCreate } from "@/components/admin/CatalogForms";
 import { MasterOrderForm } from "./MasterOrderForm";
 import type { MasterLists } from "@/lib/domain/master-order";
 import { useToast } from "@/components/ui/Toast";
+import { PanelSlot } from "@/components/ui/panel-slot";
 import type { ShipmentRow, ShippableCustomer, ShippablePart } from "@/lib/requests/shipments";
 
 type Line = { requestId: string; qty: number; partial: boolean };
@@ -309,7 +313,124 @@ function OrderInfo({ code }: { code: string }) {
  * A saved shipment (dispatched, so it is not edited), owner 2026-11-17: its details, pictures and "Related shipment
  * items" table; a row opens that item (Shipment ID → back to the shipment, Order ref → the order's details).
  */
-function ShipmentView({ r }: { r: ShipmentRow }) {
+/** A picture in the form: saved (with its link) or picked on this device, uploaded on Save. */
+type Pic = { id: string; saved?: ShipmentFile; url?: string | null; picked?: File; preview?: string; progress?: number };
+const PIC_MAX = 20 * 1024 * 1024;
+const savedPics = (fs: ShipmentRow["photos"]): Pic[] => fs.map(({ url, ...f }) => ({ id: f.key, saved: f, url }));
+const pickedPic = (f: File): Pic => ({ id: crypto.randomUUID(), picked: f, preview: URL.createObjectURL(f) });
+
+/** A wide box with a camera icon that opens the phone's camera or gallery (owner 2026-11-24). */
+function CameraPick({ label, disabled, onPick }: { label: string; disabled?: boolean; onPick: (fs: File[]) => void }) {
+  return (
+    <label aria-label={`Add ${label.toLowerCase()}`}
+      className={`flex h-16 w-full items-center justify-center rounded-md border border-line bg-surface text-muted ${disabled ? "cursor-not-allowed opacity-50" : "cursor-pointer hover:border-accent hover:text-accent"}`}>
+      <svg viewBox="0 0 24 24" className="size-7" fill="currentColor" aria-hidden>
+        <path d="M9 3 7.2 5H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3.2L15 3H9Zm3 15a5 5 0 1 1 0-10 5 5 0 0 1 0 10Zm0-2a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z" />
+      </svg>
+      <input type="file" accept="image/*" multiple disabled={disabled} className="sr-only"
+        onChange={(e) => { onPick([...(e.target.files ?? [])]); e.target.value = ""; }} />
+    </label>
+  );
+}
+
+/**
+ * The shipment's pictures (owner 2026-11-23): one or more shipment pictures and box images, each in its own box, both
+ * needed. Shipment Pictures saves them once; Admin can change them later.
+ */
+function PicturesForm({ r, onDone, head }: { r: ShipmentRow; onDone?: () => void; head?: ReactNode }) {
+  const { run, error, pending, setError } = useRun();
+  const [photos, setPhotos] = useState<Pic[]>(() => savedPics(r.photos));
+  const [boxes, setBoxes] = useState<Pic[]>(() => savedPics(r.boxImages));
+  const [uploading, setUploading] = useState(false);
+  const busy = pending || uploading;
+  const slot = useContext(PanelSlot);
+  const formId = useId();
+
+  /** Uploads the picked pictures of one box (showing their progress); saved ones are kept as they are. */
+  async function send(list: Pic[], set: (f: (x: Pic[]) => Pic[]) => void): Promise<{ ok: true; files: ShipmentFile[] } | { ok: false; error: string }> {
+    const out: ShipmentFile[] = [];
+    for (const it of list) {
+      if (it.saved) { out.push(it.saved); continue; }
+      const f = it.picked!;
+      if (f.size > PIC_MAX) return { ok: false, error: `${f.name}: pictures must be 20 MB or smaller.` };
+      const put = (x: Partial<Pic>) => set((xs) => xs.map((y) => (y.id === it.id ? { ...y, ...x } : y)));
+      put({ progress: 0 });
+      const u = await uploadPicked(f, (t) => createShipmentPhotoUpload({ shipmentId: r.id, ...t }), (progress) => put({ progress }));
+      if (!u.ok) { put({ progress: undefined }); return { ok: false, error: u.error }; }
+      const file = { ...u.data!, mime: u.data!.mime || "image/jpeg" };
+      put({ progress: undefined, saved: file });
+      out.push(file);
+    }
+    return { ok: true, files: out };
+  }
+
+  function save() {
+    if (!photos.length) return setError("Add the shipment picture.");
+    if (!boxes.length) return setError("Add the box image.");
+    run(async () => {
+      setUploading(true);
+      const a = await send(photos, setPhotos);
+      const b = a.ok ? await send(boxes, setBoxes) : a;
+      setUploading(false);
+      if (!a.ok) return a;
+      if (!b.ok) return b;
+      return saveShipmentPhotos({ id: r.id, photos: a.files, boxImages: b.files });
+    }, "Pictures saved", onDone);
+  }
+
+  // Owner 2026-11-24 (screenshot): a full-width box with a camera icon (no hint text); the pictures above it.
+  const box = (label: string, list: Pic[], set: (f: (x: Pic[]) => Pic[]) => void) => (
+    <FieldGroup label={label}>
+      {list.length > 0 && (
+        <div className="mb-1 flex flex-wrap gap-2">
+          {list.map((it) => (
+            <FileTile key={it.id} large name={it.saved?.name ?? it.picked!.name} mime={it.saved?.mime ?? it.picked!.type}
+              url={it.preview ?? it.url ?? undefined} href={it.url ?? undefined} progress={it.progress}
+              onRemove={busy ? undefined : () => set((xs) => xs.filter((x) => x.id !== it.id))} />
+          ))}
+        </div>
+      )}
+      <CameraPick disabled={busy} label={label} onPick={(fs) => set((xs) => [...xs, ...fs.map(pickedPic)])} />
+    </FieldGroup>
+  );
+  // Cancel and Save in the panel's head bar (owner 2026-11-24, like every other user's panels); in place without one.
+  const buttons = (
+    <>
+      {onDone && <Button type="button" small className="!py-2 min-w-20 justify-center" disabled={busy} onClick={onDone}>Cancel</Button>}
+      <Button type="submit" form={formId} small variant="primary" className="!py-2 min-w-20 justify-center" disabled={busy || !photos.length || !boxes.length}
+        title={!photos.length || !boxes.length ? "Add the shipment picture and the box image first" : undefined}>{uploading ? "Uploading…" : pending ? "Saving…" : "Save"}</Button>
+    </>
+  );
+  return (
+    <form id={formId} className="flex flex-col gap-6" onSubmit={(e) => { e.preventDefault(); setError(""); save(); }}>
+      {slot ? createPortal(buttons, slot) : <div className="flex justify-end gap-2">{buttons}</div>}
+      {error && <ErrorBox>{error}</ErrorBox>}
+      {head}
+      {box("Shipment picture", photos, setPhotos)}
+      {box("Box image", boxes, setBoxes)}
+    </form>
+  );
+}
+
+/** The saved pictures, each kind in its own row; "Not added yet" until Shipment Pictures saves them. */
+function Pictures({ r }: { r: ShipmentRow }) {
+  return (
+    <div className="flex flex-col gap-3">
+      {([["Shipment picture", r.photos], ["Box image", r.boxImages]] as const).map(([label, list]) => (
+        <div key={label} className="flex flex-col gap-1.5">
+          <span className="text-sm text-muted">{label}</span>
+          {list.length
+            ? <div className="flex flex-wrap gap-2">{list.map((f) => <FileTile key={f.key} large name={f.name} mime={f.mime} url={f.url ?? undefined} href={f.url ?? undefined} />)}</div>
+            : <span className="grid h-[120px] w-full max-w-[240px] place-items-center border border-dashed border-line text-xs text-muted">Not added yet</span>}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** `edit`: Admin can change the pictures (owner 2026-11-23: only Admin, once they are saved). */
+function ShipmentView({ r, edit = false }: { r: ShipmentRow; edit?: boolean }) {
+  const [editing, setEditing] = useState(false);
   // What is open inside the panel, like the old app's tabs: the shipment, one of its items, or an item's order.
   const [path, setPath] = useState<{ item?: string; order?: boolean }>({});
   const item = r.items.find((i) => i.code === path.item);
@@ -357,19 +478,10 @@ function ShipmentView({ r }: { r: ShipmentRow }) {
         <F k="Box weight">{r.weight} kg</F>
         <F k="Total qty">{r.qty}</F>
       </DetailList>
-      {/* Shipment picture and box image (owner 2026-11-17): added later by another user, seen here. */}
+      {/* Shipment pictures and box images (owner 2026-11-17): added by Shipment Pictures, seen here. */}
       <Sec title="Pictures">
-        <div className="grid grid-cols-2 gap-3">
-          {([["Shipment picture", r.photoUrl], ["Box image", r.boxImageUrl]] as const).map(([label, url]) => (
-            <div key={label} className="flex flex-col gap-1.5">
-              <span className="text-sm text-muted">{label}</span>
-              {url
-                // eslint-disable-next-line @next/next/no-img-element -- signed storage URLs
-                ? <a href={url} target="_blank" rel="noreferrer" className="block aspect-[4/3] overflow-hidden border border-line bg-sunken"><img src={url} alt={label} className="size-full object-contain" /></a>
-                : <span className="grid aspect-[4/3] place-items-center border border-dashed border-line text-xs text-muted">Not added yet</span>}
-            </div>
-          ))}
-        </div>
+        {editing ? <PicturesForm r={r} onDone={() => setEditing(false)} /> : <Pictures r={r} />}
+        {edit && !editing && <Button type="button" className="self-start" onClick={() => setEditing(true)}>{r.photos.length ? "Edit pictures" : "Add pictures"}</Button>}
       </Sec>
       <Sec title={`Related shipment items · ${r.items.length}`}>
         <LinesTable onOpen={(code) => setPath({ item: code })}
@@ -380,8 +492,10 @@ function ShipmentView({ r }: { r: ShipmentRow }) {
 }
 
 /** Shipment's page (owner 2026-11-17): every shipment, and "+ Shipment" to add one. */
-export function Shipments({ rows, customers, couriers, next, master = null }: {
+export function Shipments({ rows, customers, couriers, next, master = null, admin = false }: {
   rows: ShipmentRow[]; customers: ShippableCustomer[]; couriers: string[]; next: string;
+  /** Admin can change a shipment's pictures (owner 2026-11-23). */
+  admin?: boolean;
   /** Admin only: the lists for "Create order" (owner 2026-11-17). */
   master?: MasterLists | null;
 }) {
@@ -406,7 +520,7 @@ export function Shipments({ rows, customers, couriers, next, master = null }: {
     ) },
   ];
   return (
-    <AdminList
+    <AdminList headSlot
       rows={rows}
       columns={columns}
       rowKey={(r) => r.id}
@@ -416,7 +530,44 @@ export function Shipments({ rows, customers, couriers, next, master = null }: {
       // The add form is wide; an opened shipment has the usual width (owner 2026-11-17).
       wide={(r) => r === null}
       empty="No shipments yet."
-      panel={(r, close) => (r ? <ShipmentView r={r} /> : <ShipmentForm customers={customers} couriers={couriers} next={next} master={master} close={close} />)}
+      panel={(r, close) => (r ? <ShipmentView key={r.id} r={r} edit={admin} /> : <ShipmentForm customers={customers} couriers={couriers} next={next} master={master} close={close} />)}
+    />
+  );
+}
+
+/**
+ * Shipment Pictures' lists (owner 2026-11-23): To photograph (saved shipments without pictures; opening one adds them)
+ * and Saved pictures (seen only; Admin changes them).
+ */
+export function ShipmentPhotos({ rows, saved, empty }: { rows: ShipmentRow[]; saved: boolean; empty: string }) {
+  const columns: Column<ShipmentRow>[] = [
+    { key: "code", header: "Shipment ID", cell: (r) => <b className="font-mono">{r.code}</b>, sticky: true },
+    { key: "client", header: "Client name", cell: (r) => r.customerName },
+    // The date chosen on the shipment form.
+    { key: "date", header: "Date", cell: (r) => showDate(r.date), className: "whitespace-nowrap" },
+    { key: "courier", header: "Courier company", cell: (r) => r.courier },
+    { key: "box", header: "Box #", cell: (r) => r.boxNo, className: "tabular-nums" },
+    { key: "weight", header: "Box weight", cell: (r) => `${r.weight} kg`, className: "tabular-nums whitespace-nowrap" },
+    { key: "tracking", header: "Tracking number", cell: (r) => r.trackingNo },
+    { key: "qty", header: "Box total qty", cell: (r) => r.qty, className: "tabular-nums" },
+  ];
+  return (
+    <AdminList headSlot
+      rows={rows}
+      columns={columns}
+      rowKey={(r) => r.id}
+      title={(r) => (r ? `${r.code} · ${r.customerName}` : "")}
+      searchText={(r) => `${r.code} ${r.customerName} ${r.trackingNo} ${r.courier}`}
+      searchLabel="Search shipments"
+      empty={empty}
+      panel={(r, close) => (!r ? null : saved ? <ShipmentView key={r.id} r={r} /> : (
+        <PicturesForm key={r.id} r={r} onDone={close} head={(
+          <DetailList>
+            <F k="Shipment ID"><Code>{r.code}</Code></F>
+            <F k="Customer">{r.customerName}</F>
+          </DetailList>
+        )} />
+      ))}
     />
   );
 }

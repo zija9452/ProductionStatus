@@ -31,7 +31,7 @@ export function staffIcon(page: string): string {
     overview: I.grid, administration: I.gear, inbox: I.inbox, queue: I.inbox, mockups: I.pencil, orders: I.box,
     shortfalls: I.alert, "with-customers": I.users, production: I.layers, designers: I.users, all: I.list,
     tasks: I.check, submitted: I.send, completed: I.done, "shortfall-fixes": I.wrench, "office-folder": I.folder, "after-approval": I.wrench, confirmations: I.help,
-    reports: I.doc,
+    reports: I.doc, saved: I.done,
   };
   return map[page] ?? I.list;
 }

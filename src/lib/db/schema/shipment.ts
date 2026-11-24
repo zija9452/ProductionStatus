@@ -14,12 +14,14 @@ export const courier = pgTable("courier", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
 });
 
+export type ShipmentFile = { provider: string; key: string; name: string; mime: string; size: number };
+
 /** Shipment IDs have 5 digits (owner 2026-11-17): SH-10001 on. */
 export const shipmentCodeSeq = pgSequence("shipment_code_seq", { startWith: 10001, minValue: 10001 });
 
 /**
  * One box sent to one customer (owner 2026-11-17): its own tracking number. Saved = dispatched (the courier is booked
- * before it is made). `photo` is kept for a later step (another user adds it); no form shows it yet.
+ * before it is made). Shipment Pictures adds its pictures afterwards (owner 2026-11-23).
  */
 export const shipment = pgTable("shipment", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -32,9 +34,15 @@ export const shipment = pgTable("shipment", {
   boxNo: integer("box_no").notNull(),
   /** Box weight in kg. */
   weight: numeric("weight", { precision: 10, scale: 2 }).notNull(),
-  /** Shipment picture and box image (owner 2026-11-17): added later by another user; shown when a shipment is opened. */
-  photo: jsonb("photo").$type<{ provider: string; key: string; name: string; mime: string; size: number }>(),
-  boxImage: jsonb("box_image").$type<{ provider: string; key: string; name: string; mime: string; size: number }>(),
+  /**
+   * Shipment pictures and box images (owner 2026-11-17): added later by Shipment Pictures; shown when a shipment is
+   * opened. One or more of each (owner 2026-11-23), so lists (the columns keep their first names).
+   */
+  photos: jsonb("photo").$type<ShipmentFile[]>(),
+  boxImages: jsonb("box_image").$type<ShipmentFile[]>(),
+  /** When the pictures were saved and by whom (owner 2026-11-23): set = off the To photograph list. */
+  photosAt: timestamp("photos_at", { withTimezone: true }),
+  photosBy: text("photos_by").references(() => user.id, { onDelete: "set null" }),
   createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [index("shipment_customer_idx").on(t.customerId)]);

@@ -1,8 +1,48 @@
 # J&S Production Status Portal: kaam kahan tak pohncha
 
-Last update: 2026-11-06 (shaam) · Branch: `014-sub-orders` (013 committed `ba2252d`; 014 work not committed yet; migrations up to 0051 applied on Neon) · **Kal yahan se: neeche "2026-11-06 (shaam)" wala hissa**
+Last update: 2026-11-23 · Branch: `main` (kuch kaam commit nahi hua, neeche dekhein; migrations 0101 tak Neon par lagi hain) · **Kal yahan se: neeche "2026-11-23" wala hissa**
 
 Poora flow: `SESSION_HISTORY_AND_SPEC.md` · Prototype: `prototype/prototype.html` · Har feature ki spec/tasks: `specs/NNN-*/`
+
+## 2026-11-23: Vercel deploy, phone fixes, Shipment Pictures user
+
+Live: https://jnsproduction.vercel.app (Vercel project `jnsproduction`, region iad1; Neon DB wahi hai jo local par).
+
+### Ho gaya
+
+- **Vercel deploy:** saare env vars Vercel par daale. `BETTER_AUTH_URL` = https://jnsproduction.vercel.app. Next.js 16.4.6 par upgrade.
+- **Test data delete:** saare orders, mockups, shipments aur shortfalls hata diye. Customers, users, catalog aur settings baqi hain. Code numbers reset nahi hue, is liye agla order 1677, mockup 1004 aur shipment 10130 se shuru hoga.
+- **DEV switcher live par:** test deploy par bhi upar dikhta hai, phone par bhi. Yeh secret key se khulta hai: `/dev/unlock?key=...` se cookie lagti hai aur `?off=1` se hat jaati hai.
+  - Files: `src/lib/auth/dev-auth.ts`, `src/app/dev/unlock/route.ts`
+- **Phone navbar:** khaali page par top bar ~200px ho jaata tha. Ab 56px hai (`AppShell.tsx`, grid rows).
+- **Phone side menu:** ab screen ka 85% hai, 340px tak (pehle 280px, yaani 390px phone par ~72%).
+- **Naya user role: Shipment Pictures** (`shipment_photos`):
+  - Admin → Users mein role choice "Shipment Pictures" aa gayi hai.
+  - Test user bhi ban gaya: `shipment.pictures`. Password Admin → Users se dekh lein.
+  - Sidebar mein do page hain:
+    - **To photograph:** shipments jin ki pictures abhi nahi lagin, sab se purani upar.
+    - **Saved pictures:** sirf dekhne ke liye.
+  - Columns: Shipment ID, Client name, Date (shipment form wali), Courier company, Box #, Box weight, Tracking number, Box total qty.
+  - Row kholne par side panel mein Shipment ID, Customer, aur do alag box hain: **Shipment picture** aur **Box image**. Har box mein ek se zyada pictures lag sakti hain.
+  - Save ke liye dono zaroori hain. Save ke baad shipment To photograph se Saved pictures mein chali jaati hai.
+  - Save ke baad yeh user pictures badal nahi sakta. Sirf Admin badal sakta hai: Production → Shipment → shipment kholein → **Edit pictures**.
+  - Shipment user aur Admin ko shipment kholne par pictures dikhti hain.
+  - Sidebar par count bhi hai.
+  - Migration `0101_shipment_pictures` lag chuki hai. Build pass hai, aur live deploy par login karke dono page check kiye.
+
+### Pending / kal dekhna
+
+1. ~~Shipment Pictures ko poora chala kar dekhna~~ **(2026-11-24 ho gaya):** 5 dummy shipments SH-10130..10134 (aur dummy orders DUMMY-11..52) daale; SH-10130 par pictures upload + save chal gaya. Phone camera par abhi check karna hai. Dummy shipments, dummy orders aur SH-10130 ki 4 test pictures (Cloudinary) delete ho chuki hain; agli shipment SH-10135 se shuru hogi.
+2. ~~Admin ke liye alag tab~~ **(2026-11-24 ho gaya):** Admin → Production → **Shipment Pictures** (Shipment ke neeche), bilkul wahi list jo Shipment Pictures user ki To photograph hai (wahi code), count ke saath. Saved pictures ko badalna: Production → Shipment → Edit pictures. Picture form: camera wala bara box, pictures uske upar, Cancel/Save panel ke top bar mein, dono picture ke baghair Save band.
+3. **Commit + push:** upar ka saara kaam abhi commit nahi hua (git status dekhein).
+4. **Code numbers reset** (1001 / 1001 / 10001)? Owner ka faisla baaki hai.
+5. **Real launch se pehle:**
+   - Vercel se `TEST_SWITCH_KEY` hatana (DEV switcher band ho jayega).
+   - `RESEND_API_KEY` daalna, warna customer sign-up aur reset emails nahi jaate.
+   - Vercel function region sin1 karna.
+   - Vercel account par 2FA lagana.
+6. `.env.local` ke aakhir mein Firebase ka faltu snippet hai, hata dena.
+7. Vercel ke **Preview** env vars purane hain (`BETTER_AUTH_URL` lamba alias). Sirf Production theek hai.
 
 ## Mukammal features (commit ho chuke)
 

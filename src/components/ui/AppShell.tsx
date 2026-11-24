@@ -352,7 +352,9 @@ export function AppShell({ brand, user, action, items, logoutTo, top, topOverlay
 
   return (
     // Printed (a report, owner 2026-11-21): only the page, no sidebar or top bars.
-    <div className={`grid min-h-screen ${cols} transition-[grid-template-columns] duration-300 ease-in-out phone:grid-cols-1 print:block`}>
+    // Phones: the top bar takes only its own height and the page the rest; on a short page the screen-tall grid
+    // shared the spare space and the top bar grew to ~200px (owner 2026-11-23).
+    <div className={`grid min-h-screen ${cols} transition-[grid-template-columns] duration-300 ease-in-out phone:grid-cols-1 phone:grid-rows-[auto_1fr] print:block`}>
       {/* Computers and tablets: the sidebar stays in place while the page scrolls. */}
       {/* One side padding per mode (owner 2026-11-17): px-3 always plus px-1 closed let px-3 win, so the closed
           sidebar had 28px inside and its 40px buttons ran off to the right. */}
@@ -375,7 +377,8 @@ export function AppShell({ brand, user, action, items, logoutTo, top, topOverlay
       {open && (
         <div className="fixed inset-0 z-50 hidden phone:block" role="dialog" aria-modal="true" aria-label="Menu">
           <button type="button" aria-label="Close menu" onClick={() => setOpen(false)} className="absolute inset-0 cursor-default bg-ink/50" />
-          <aside className="sb-scroll relative flex h-full w-[280px] max-w-[85vw] flex-col gap-4 overflow-y-auto bg-sb px-3 py-[18px] text-sbfg shadow-xl">
+          {/* Wider on phones (owner 2026-11-23): 85% of the screen, at most 340px (was 280px, ~72% on a 390px phone). */}
+          <aside className="sb-scroll relative flex h-full w-[85vw] max-w-[340px] flex-col gap-4 overflow-y-auto bg-sb px-3 py-[18px] text-sbfg shadow-xl">
             <button type="button" aria-label="Close menu" onClick={() => setOpen(false)}
               className="absolute top-3 right-3 grid size-9 cursor-pointer place-items-center rounded-md text-sbmuted hover:bg-sb2 hover:text-sbfg">
               <Svg d="M6 6l12 12M18 6L6 18" className="size-5" />

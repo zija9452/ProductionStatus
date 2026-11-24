@@ -5,7 +5,8 @@ export type Stage = (typeof STAGES)[number];
 
 // "checker" (owner 2026-11-07): a Filing department user who checks the designer's order files before the Incharge.
 // "camera" (owner 2026-11-11): photographs the printed test print on a phone and sends the photos to Admin.
-export const ROLES = ["customer", "admin", "incharge", "designer", "checker", ...STAGES, "camera"] as const;
+// "shipment_photos" (owner 2026-11-23): adds the shipment picture and box image to each saved shipment.
+export const ROLES = ["customer", "admin", "incharge", "designer", "checker", ...STAGES, "camera", "shipment_photos"] as const;
 export type Role = (typeof ROLES)[number];
 
 export const DEPARTMENTS = ["mockup", "filing"] as const;
@@ -55,6 +56,7 @@ export function roleName(role: Role, department: Department | null): string {
   }
   if (role === "checker") return "Filing Checker";
   if (role === "camera") return "Camera";
+  if (role === "shipment_photos") return "Shipment Pictures";
   if (role === "admin") return "Admin";
   if (role === "customer") return "Customer";
   return STAGE_NAME[role];
@@ -76,6 +78,11 @@ export function validateRoles({ kind, roles, department }: RoleAssignment): stri
   if (roles.includes("camera")) {
     if (roles.length !== 1) return "Camera has no other role.";
     return department ? "Camera has no department." : null;
+  }
+  // Shipment Pictures works on its own too (owner 2026-11-23).
+  if (roles.includes("shipment_photos")) {
+    if (roles.length !== 1) return "Shipment Pictures has no other role.";
+    return department ? "Shipment Pictures has no department." : null;
   }
   // The Checker works on its own, in the Filing department (owner 2026-11-07).
   if (roles.includes("checker")) {

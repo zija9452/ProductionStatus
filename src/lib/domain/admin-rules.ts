@@ -33,6 +33,8 @@ export const ROLE_OPTIONS: { key: string; roles: Role[]; department: Department 
   // Photographs the printed test print on a phone (owner 2026-11-11).
   { key: "camera", roles: ["camera"], department: null },
   ...STAGES.map((s) => ({ key: s, roles: [s] as Role[], department: null })),
+  // Adds the shipment picture and box image to saved shipments (owner 2026-11-23).
+  { key: "shipment_photos", roles: ["shipment_photos"], department: null },
 ];
 
 export function roleOptionLabel(key: string): string {

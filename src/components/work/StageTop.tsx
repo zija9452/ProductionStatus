@@ -1,7 +1,8 @@
 "use client";
 
 import { PanelResizer } from "@/components/ui/PanelResizer";
-import { createContext, useEffect, useState, useTransition } from "react";
+import { PanelSlot } from "@/components/ui/panel-slot";
+import { useEffect, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
 import { completeOrderStage, dispatchPacked, type StaffDetail } from "@/app/(staff)/app/work-actions";
 import { loadArtwork } from "@/app/(staff)/app/artwork-actions";
@@ -155,8 +156,8 @@ const printTitle = (label: string, d: StaffDetail) => {
 
 const short = (l: string) => { const x = l.replace(/^Complete · /, ""); return x.charAt(0).toUpperCase() + x.slice(1); };
 
-/** A side panel's head bar slot (SidePanel headSlot): a child puts its buttons there with createPortal. */
-export const PanelSlot = createContext<HTMLElement | null>(null);
+/** The side panel head bar slot (SidePanel headSlot); shared with AdminList panels. */
+export { PanelSlot };
 
 export function SidePanel({ label, title, onClose, children, hidden = false, actions, headSlot = false }: {
   label: string; onClose: () => void; children: React.ReactNode; hidden?: boolean;
