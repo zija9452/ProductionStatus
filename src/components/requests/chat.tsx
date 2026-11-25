@@ -16,6 +16,7 @@ import { FileTile } from "./parts";
 import { uploadToTarget } from "./uploads";
 import { dropChatUpload } from "@/app/upload-actions";
 import { dataOf, kindOf } from "@/lib/domain/history-kind";
+import { friendlyError } from "@/lib/domain/errors";
 
 /** Shared conversation pieces (spec: customer and staff conversations look and work the same). */
 
@@ -534,7 +535,7 @@ export function Composer<K extends string>({ label, placeholder, target, actions
       await uploadToTarget(t.data!, file, (progress) => setUps((u) => u.map((x) => (x.tmp === tmp ? { ...x, progress } : x))));
       setUps((u) => u.map((x) => (x.tmp === tmp ? { ...x, progress: 100, done: { id: tmp, provider: t.data!.provider, key: t.data!.key, name: file.name, mime, size: file.size } } : x)));
     } catch (e) {
-      setUps((u) => u.map((x) => (x.tmp === tmp ? { ...x, error: e instanceof Error ? e.message : String(e) } : x)));
+      setUps((u) => u.map((x) => (x.tmp === tmp ? { ...x, error: friendlyError(e) } : x)));
     }
   }
 

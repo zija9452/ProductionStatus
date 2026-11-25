@@ -1,11 +1,13 @@
-import { eq, sql } from "drizzle-orm";
+import { and, eq, isNull, or, sql } from "drizzle-orm";
 import { db, schema, withTx } from "@/lib/db/client";
 import { categorySizes, OLD_DESIGN, orderTitle, validateOrderStep } from "@/lib/domain/order";
 import { ON_HOLD_ACTION, ON_HOLD_LABEL, partCode, splitOrder } from "@/lib/domain/sub-orders";
 import { expandRows, sheetSizes } from "@/lib/domain/sheet";
 import { formatCode } from "@/lib/domain/request";
+import { fabricLabel } from "@/lib/domain/products";
 import { latestTerms } from "@/lib/admin/queries";
 import { approvedMockups } from "@/lib/requests/queries";
+import { productsById } from "@/lib/requests/products";
 import { requestKeyPrefix } from "@/lib/storage/keys";
 import type { OrderSubmit } from "@/lib/requests/schemas";
 import { withKinds } from "@/lib/domain/history-kind";
@@ -34,13 +36,20 @@ export async function createOrder(d: OrderSubmit, by: {
   const mockups = await approvedMockups(by.customer.id);
   const byCode = new Map(mockups.map((m) => [m.code, m]));
   // Old designs (owner 2026-10-28): any offered product, with at least one picture uploaded for this order.
+  // Spec 017: the customer's own catalog; Admin's "+ Add Order" may also use the global one.
+  const own = (col: typeof schema.category.customerId | typeof schema.fabric.customerId) =>
+    by.by === "Admin" ? or(eq(col, by.customer.id), isNull(col)) : eq(col, by.customer.id);
   const products = new Map((await db().select({ id: schema.category.id, name: schema.category.name }).from(schema.category)
-    .where(eq(schema.category.active, true))).map((c) => [c.id, c.name]));
+    .where(and(eq(schema.category.active, true), own(schema.category.customerId)))).map((c) => [c.id, c.name]));
   const prefix = requestKeyPrefix(by.customer.folderSlug, d.id);
+  // Old designs: the product's styles (spec 017: category → article → style).
+  const oldIds = [...new Set(d.picks.filter((x) => x.code === OLD_DESIGN).flatMap((x) => x.categories.flatMap((c) => (c.categoryId ? [c.categoryId] : []))))];
+  const oldStyles = await productsById(oldIds);
   for (const pk of d.picks) {
     if (pk.code === OLD_DESIGN) {
       for (const c of pk.categories) {
         if (!c.categoryId || !products.has(c.categoryId)) return { ok: false, error: "Old design: choose the article again." };
+        if (!c.style || !oldStyles.get(c.categoryId)?.styles.includes(c.style)) return { ok: false, error: `Old design: choose the style for ${products.get(c.categoryId)} (remove it and add it again).` };
         if (!c.team?.trim()) return { ok: false, error: `Old design: write the team name for ${c.categoryName} (remove it and add it again).` };
         if (!c.files?.length) return { ok: false, error: `Old design: add a picture for ${c.categoryName}.` };
         if (c.files.some((f) => !f.key.startsWith(prefix))) return { ok: false, error: "A picture does not belong to this order. Upload it again." };
@@ -65,7 +74,12 @@ export async function createOrder(d: OrderSubmit, by: {
   }
   if (new Set(d.picks.map((x) => x.code)).size !== d.picks.length) return { ok: false, error: "A mockup is chosen twice." };
   if (d.picks.some((pk) => pk.sheets.some((s) => s.original && !s.original.key.startsWith(prefix)))) return { ok: false, error: "An order sheet does not belong to this order. Upload it again." };
-  const active = new Set((await db().select({ name: schema.fabric.name }).from(schema.fabric).where(eq(schema.fabric.active, true))).map((f) => f.name));
+  // Spec 017 (owner 2026-11-24): the line keeps the fabric with its GSM ("Polyzone 160 GSM"), as it was when ordered,
+  // so the job sheet, every stage, shipment and the reports show it. The customer's own fabric wins over a global one.
+  const fabricRows = await db().select({ name: schema.fabric.name, gsm: schema.fabric.gsm, own: schema.fabric.customerId }).from(schema.fabric)
+    .where(and(eq(schema.fabric.active, true), own(schema.fabric.customerId)));
+  // The form sends the label (owner 2026-11-25: "Polyzone" may be 130, 160 and 200 GSM, each its own choice).
+  const active = new Set(fabricRows.map(fabricLabel));
   const badFabric = d.picks.flatMap((x) => x.categories).find((c) => !active.has(c.fabric));
   if (badFabric) return { ok: false, error: `Choose a fabric from the list for ${badFabric.categoryName}.` };
 
@@ -105,7 +119,7 @@ export async function createOrder(d: OrderSubmit, by: {
         const mrItemId = crypto.randomUUID();
         oldLine.set(c.itemId, { mrCode, mrItemId });
         await tx.insert(requestItem).values({
-          id: mrItemId, requestId: mrId, position: k, designKey: k + 1, categoryId: c.categoryId!, categoryName: products.get(c.categoryId!)!,
+          id: mrItemId, requestId: mrId, position: k, designKey: k + 1, categoryId: c.categoryId!, categoryName: products.get(c.categoryId!)!, neckStyle: c.style,
           notes: c.note ?? "", stage: "approved", approvedRev: 1, approvedBy: "customer",
         });
         // The customer's main picture first (owner 2026-11-11: "Make main" in the Old design pop-up).
@@ -138,7 +152,7 @@ export async function createOrder(d: OrderSubmit, by: {
       const itemId = crypto.randomUUID();
       await tx.insert(requestItem).values({
         id: itemId, requestId: partId, position: 0, designKey: 1,
-        categoryName: old ? products.get(c.categoryId!)! : c.categoryName, categoryId: old ? c.categoryId! : undefined,
+        categoryName: old ? products.get(c.categoryId!)! : c.categoryName, categoryId: old ? c.categoryId! : undefined, neckStyle: old ? c.style : undefined,
         fabric: c.fabric, colorType: c.colorType ?? "normal", mockupCode: lineCode, sheetNo: c.sheetNo, sizes: categorySizes(pk, c),
         // 013: the approved mockup article this line makes (its picture), and the customer's name for it. Old design
         // (owner 2026-11-11): the article of the mockup made for it above, which holds the pictures.

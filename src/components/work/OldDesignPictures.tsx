@@ -8,6 +8,7 @@ import { ErrorBox } from "@/components/ui/Field";
 import { useToast } from "@/components/ui/Toast";
 import { articlePictures } from "@/lib/domain/articles";
 import { MAX_FILE_BYTES, MSG, NET_ERROR } from "@/lib/domain/request";
+import { friendlyError } from "@/lib/domain/errors";
 
 type Item = StaffDetail["r"]["items"][number];
 type Pending = { tmp: string; name: string; mime: string; progress: number; error?: string };
@@ -37,7 +38,7 @@ export function OldDesignPictures({ d, it, onDone }: { d: StaffDetail; it: Item;
         done.push({ id: tmp, provider: t.data.provider, key: t.data.key, name: file.name, mime, size: file.size });
         setPending((p) => p.filter((x) => x.tmp !== tmp));
       } catch (e) {
-        setPending((p) => p.map((x) => (x.tmp === tmp ? { ...x, error: e instanceof Error ? e.message : String(e) } : x)));
+        setPending((p) => p.map((x) => (x.tmp === tmp ? { ...x, error: friendlyError(e) } : x)));
       }
     }));
     if (!done.length) return;

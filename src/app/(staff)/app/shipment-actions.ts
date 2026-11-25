@@ -10,6 +10,7 @@ import type { UploadTarget } from "@/lib/storage/provider";
 import { createMasterOrder, MASTER_STEPS, type MasterStep } from "@/lib/requests/master-order";
 import { and, eq, sql } from "drizzle-orm";
 import { db, schema } from "@/lib/db/client";
+import { safe } from "@/lib/safe-action";
 
 const NewShipment = z.object({
   customerId: z.uuid("Choose the client."),
@@ -23,7 +24,7 @@ const NewShipment = z.object({
 });
 
 /** Shipment (or Admin) saves a shipment: the box is dispatched (owner 2026-11-17). */
-export async function saveShipment(input: unknown): Promise<{ ok: true; data?: string } | { ok: false; error: string }> {
+export const saveShipment = safe(async function saveShipment(input: unknown): Promise<{ ok: true; data?: string } | { ok: false; error: string }> {
   const s = await requireStaff();
   if (s.activeRole !== "shipment" && s.activeRole !== "admin") return { ok: false, error: "Only Shipment can add shipments." };
   const p = NewShipment.safeParse(input);
@@ -32,10 +33,10 @@ export async function saveShipment(input: unknown): Promise<{ ok: true; data?: s
   if (!res.ok) return res;
   refresh();
   return { ok: true, data: res.code };
-}
+});
 
 /** Shipment adds a courier company from the form ("+ Create", owner 2026-11-17); Admin manages them under Couriers. */
-export async function addCourier(input: unknown): Promise<{ ok: true; data?: string } | { ok: false; error: string }> {
+export const addCourier = safe(async function addCourier(input: unknown): Promise<{ ok: true; data?: string } | { ok: false; error: string }> {
   const s = await requireStaff();
   if (s.activeRole !== "shipment" && s.activeRole !== "admin") return { ok: false, error: "Only Shipment can add couriers." };
   const p = z.object({ name: z.string().trim().min(1, "Write the courier name.").max(60), active: z.boolean(), sortOrder: z.number().int().min(0).max(9999) }).safeParse(input);
@@ -46,7 +47,7 @@ export async function addCourier(input: unknown): Promise<{ ok: true; data?: str
   await db().insert(courier).values(p.data);
   refresh();
   return { ok: true, data: p.data.name };
-}
+});
 
 /** Pictures up to 20 MB each (like every other upload). */
 const PHOTO_MAX = 20 * 1024 * 1024;
@@ -62,7 +63,7 @@ async function photoUser() {
 }
 
 /** Signed direct-upload target for one shipment picture or box image. */
-export async function createShipmentPhotoUpload(input: unknown): Promise<{ ok: true; data: UploadTarget } | { ok: false; error: string }> {
+export const createShipmentPhotoUpload = safe(async function createShipmentPhotoUpload(input: unknown): Promise<{ ok: true; data: UploadTarget } | { ok: false; error: string }> {
   if (!(await photoUser())) return { ok: false, error: "Only Shipment Pictures can add shipment pictures." };
   const p = z.object({
     shipmentId: z.uuid(), fileName: z.string().min(1).max(200), mime: z.string().max(120),
@@ -74,10 +75,10 @@ export async function createShipmentPhotoUpload(input: unknown): Promise<{ ok: t
   if (!sh) return { ok: false, error: "Shipment not found." };
   const key = `${shipmentPhotoPrefix(sh.code)}${Date.now()}-${safeSegment(p.data.fileName)}`;
   return { ok: true, data: await cloudStorage().createUpload(key, p.data.mime, p.data.size) };
-}
+});
 
 /** Saves a shipment's pictures and box images: off the To photograph list (owner 2026-11-23). */
-export async function saveShipmentPhotos(input: unknown): Promise<{ ok: true; data?: string } | { ok: false; error: string }> {
+export const saveShipmentPhotos = safe(async function saveShipmentPhotos(input: unknown): Promise<{ ok: true; data?: string } | { ok: false; error: string }> {
   const s = await photoUser();
   if (!s) return { ok: false, error: "Only Shipment Pictures can add shipment pictures." };
   const p = z.object({ id: z.uuid(), photos: z.array(PhotoFile).max(20), boxImages: z.array(PhotoFile).max(20) }).safeParse(input);
@@ -86,7 +87,7 @@ export async function saveShipmentPhotos(input: unknown): Promise<{ ok: true; da
   if (!res.ok) return res;
   refresh();
   return { ok: true };
-}
+});
 
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Choose the date.");
 const pick = (what: string) => z.string().trim().min(1, `Choose the ${what}.`).max(80);
@@ -116,7 +117,7 @@ const MasterOrder = z.object({
   .refine((m) => !m.print || !!m.machine, { message: "Choose the print machine (Designing) for the printing details." });
 
 /** Admin enters an order made before, with its steps to Packed (owner 2026-11-17); it lands at Packed. */
-export async function createMasterOrderAction(input: unknown): Promise<{ ok: true; data?: string } | { ok: false; error: string }> {
+export const createMasterOrderAction = safe(async function createMasterOrderAction(input: unknown): Promise<{ ok: true; data?: string } | { ok: false; error: string }> {
   const s = await requireStaff();
   if (s.activeRole !== "admin") return { ok: false, error: "Only Admin can create an order here." };
   const p = MasterOrder.safeParse(input);
@@ -125,13 +126,13 @@ export async function createMasterOrderAction(input: unknown): Promise<{ ok: tru
   if (!res.ok) return res;
   refresh();
   return { ok: true, data: res.id };
-}
+});
 
 /**
  * An order's details from a shipment (owner 2026-11-17: click Order ref): its articles, sizes and every shipment it
  * went in. Shipment and Admin only.
  */
-export async function shipmentOrder(code: string): Promise<{ ok: true; data?: ShipmentOrderInfo } | { ok: false; error: string }> {
+export const shipmentOrder = safe(async function shipmentOrder(code: string): Promise<{ ok: true; data?: ShipmentOrderInfo } | { ok: false; error: string }> {
   const s = await requireStaff();
   if (s.activeRole !== "shipment" && s.activeRole !== "admin") return { ok: false, error: "Not allowed." };
   if (typeof code !== "string" || code.length > 40) return { ok: false, error: "Order not found." };
@@ -145,7 +146,7 @@ export async function shipmentOrder(code: string): Promise<{ ok: true; data?: Sh
   const { id: _id, ...rest } = r;
   void _id;
   return { ok: true, data: { ...rest, items, total, shipments: await dispatchesOf([code]) } };
-}
+});
 export type ShipmentOrderInfo = {
   code: string; title: string; at: string; rush: boolean; customer: string; notes: string; total: number;
   items: { product: string; itemName: string; fabric: string | null; colorType: string; sizes: Record<string, number> }[];

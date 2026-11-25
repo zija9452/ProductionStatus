@@ -137,11 +137,11 @@ export const ADMIN_SECTIONS = [
   // Employees ▾ (owner 2026-11-14 "Departments"; named for what it holds, 2026-11-18): all departments, then each one
   // with its workers.
   { section: "departments", label: "Employees" },
-  // Address = tab name (owner 2026-10-29): /administration/categories, /administration/products.
-  { section: "categories", label: "Categories", group: "Catalog" },
-  { section: "products", label: "Products" },
-  { section: "styles", label: "Styles" },
+  // Spec 017 (owner 2026-11-24), the same as a customer's tabs: Catalog (category → product → style with its panels,
+  // sizes and files, all in the style's form), Fabrics, and Width & Height.
+  { section: "catalog", label: "Catalog", group: "Catalog" },
   { section: "fabrics", label: "Fabrics" },
+  { section: "width-height", label: "Width & Height" },
   // The choices the work forms offer (not departments, owner 2026-11-18).
   { section: "printing", label: "Printing options", group: "Dropdown lists" },
   { section: "transfer", label: "Transfer options" },
@@ -158,10 +158,17 @@ export const ADMIN_SECTIONS = [
 ] as const;
 export type AdminSection = (typeof ADMIN_SECTIONS)[number]["section"];
 
+/** The old Administration addresses (before 2026-11-24): they open Catalog. */
+export const OLD_CATALOG_SECTIONS: readonly string[] = ["categories", "products", "styles"];
+
 /** Tabs on one customer's page in Administration → Customers → <customer>. */
 export const CUSTOMER_TABS = [
   { tab: "details", label: "Details" },
-  { tab: "size-specs", label: "Size specs" },
+  // Spec 017 (owner 2026-11-24): the customer's own catalog, fabrics and widths & heights (the same tabs as
+  // Administration), shown only to them; replaces "Size specs".
+  { tab: "catalog", label: "Catalog" },
+  { tab: "fabrics", label: "Fabrics" },
+  { tab: "width-height", label: "Width & Height" },
   { tab: "price-list", label: "Price list" },
   { tab: "terms", label: "Terms" },
 ] as const;

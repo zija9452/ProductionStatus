@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  CHART_MSG, clearSameAs, designKeys, isEmptyChart, pickDoc, pickDocs, SAME_AS_MSG, validateChart, validateSameAs, type DocRef, type SizeChart,
+  CHART_MSG, clearSameAs, designKeys, fabricLabel, isEmptyChart, pickDoc, pickDocs, SAME_AS_MSG, validateChart, validateSameAs, type DocRef, type SizeChart,
 } from "@/lib/domain/products";
 
 describe("pickDoc", () => {
@@ -90,4 +90,9 @@ describe("pattern by neck style and several size charts", () => {
     expect(pickDocs(charts, "c1", "p").map((x) => x.id)).toEqual(["own1", "own2"]);
     expect(pickDocs(charts, "c2", "p").map((x) => x.id)).toEqual(["co1", "co2"]);
   });
+});
+
+it("fabricLabel shows the GSM after the name (spec 017)", () => {
+  expect(fabricLabel({ name: "Polyzone", gsm: 160 })).toBe("Polyzone 160 GSM");
+  expect(fabricLabel({ name: "Micro mesh", gsm: null })).toBe("Micro mesh");
 });

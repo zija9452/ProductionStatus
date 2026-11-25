@@ -8,6 +8,7 @@ import { ErrorBox, Field, Input } from "@/components/ui/Field";
 import { SecretInput } from "@/components/ui/SecretInput";
 import { NET_ERROR } from "@/lib/domain/request";
 import { folderRoot, pickShareFolder, setFolderRoot } from "@/lib/storage/share-client";
+import { friendlyError } from "@/lib/domain/errors";
 
 type Dir = Awaited<ReturnType<typeof pickShareFolder>>;
 
@@ -53,7 +54,7 @@ export function FolderPicker({ onPicked, onClose }: { onPicked: (dir: Dir) => vo
       if (e instanceof DOMException && e.name === "AbortError") return;
       // Another folder window is still open somewhere on this page: that one counts.
       if (e instanceof Error && /already active/i.test(e.message)) return setError("A folder window is already open. Choose the folder there, or close it and try again.");
-      setError(e instanceof Error && e.message ? e.message : "Couldn't use that folder. Try again.");
+      setError(friendlyError(e));
     } finally {
       opening.current = false; setOpen(false);
     }
@@ -69,7 +70,7 @@ export function FolderPicker({ onPicked, onClose }: { onPicked: (dir: Dir) => vo
       onClose();
     } catch (e) {
       setBusy(false);
-      setError(e instanceof Error && e.message ? e.message : "Couldn't use that folder. Try again.");
+      setError(friendlyError(e));
     }
   }
 

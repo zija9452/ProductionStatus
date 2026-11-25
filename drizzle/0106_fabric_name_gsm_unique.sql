@@ -1,0 +1,2 @@
+ALTER TABLE "fabric" DROP CONSTRAINT "fabric_owner_name_unique";--> statement-breakpoint
+ALTER TABLE "fabric" ADD CONSTRAINT "fabric_owner_name_gsm_unique" UNIQUE NULLS NOT DISTINCT("customer_id","name","gsm");

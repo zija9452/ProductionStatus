@@ -5,9 +5,10 @@ import { RequestTable } from "@/components/requests/RequestTable";
 import { buttonClass } from "@/components/ui/button-class";
 import { listRequestPage } from "@/lib/requests/queries";
 import { Callout } from "@/components/ui/Field";
-import { latestTerms, listPriceRows } from "@/lib/admin/queries";
+import { latestTerms, listPriceRows, ownFabricGsm } from "@/lib/admin/queries";
 import { SizeCharts } from "@/components/ui/SizeCharts";
 import { customerCatalog } from "@/lib/requests/products";
+import { fabricLabel } from "@/lib/domain/products";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { requireCustomer } from "@/lib/auth/guards";
 import { PORTAL_TABS } from "@/lib/domain/nav";
@@ -20,7 +21,7 @@ const td = "border-b border-line p-2.5 align-middle";
 
 /** Prototype price table: Category, Fabric, 1–49 pcs, 50–199, 200+. */
 async function PriceList({ customerId }: { customerId: string }) {
-  const rows = await listPriceRows(customerId);
+  const [rows, gsm] = await Promise.all([listPriceRows(customerId), ownFabricGsm(customerId)]);
   if (rows.length === 0) return <EmptyState icon="list" title="Prices on request" text="Message the admin for your prices." />;
   return (
     <div className="overflow-x-auto">
@@ -29,7 +30,7 @@ async function PriceList({ customerId }: { customerId: string }) {
         <tbody>
           {rows.map((r) => (
             <tr key={r.id}>
-              <td className={td}>{r.category}</td><td className={td}>{r.fabricName}</td>
+              <td className={td}>{r.category}</td><td className={td}>{fabricLabel({ name: r.fabricName, gsm: gsm[r.fabricName] ?? null })}</td>
               <td className={`${td} text-right tabular-nums`}>{rs(r.price1)}</td>
               <td className={`${td} text-right tabular-nums`}>{rs(r.price2)}</td>
               <td className={`${td} text-right tabular-nums`}>{rs(r.price3)}</td>

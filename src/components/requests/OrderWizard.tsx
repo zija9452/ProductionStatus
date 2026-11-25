@@ -10,9 +10,10 @@ import { Button, buttonClass } from "@/components/ui/Button";
 import { ErrorBox, Field, FieldGroup, Input, Note, Select } from "@/components/ui/Field";
 import { FilterChips, SearchBox } from "@/components/ui/ListControls";
 import { OldTag, Pill } from "@/components/ui/Pill";
-import { categorySizes, colorLabel, OLD_DESIGN, ORDER_STEPS, pickName, sheetPerArticle, validateOrderStep, type OldFile, type OrderDraft, type OrderKind, type OriginalFile, type Pick } from "@/lib/domain/order";
+import { categorySizes, colorLabel, OLD_DESIGN, ORDER_STEPS, pickName, sheetPerArticle, validateOrderStep, type OldDesignProduct, type OldFile, type OrderDraft, type OrderKind, type OriginalFile, type Pick } from "@/lib/domain/order";
 import { colorsTable, orderedSizes, sheetSizes, totalPieces, type Sheet as SheetData } from "@/lib/domain/sheet";
 import type { ApprovedMockup } from "@/lib/requests/queries";
+import { fabricLabel, type FabricChoice } from "@/lib/domain/products";
 import { OldDesignDialog } from "./OldDesignDialog";
 import { ImageViewer } from "@/components/ui/ImageViewer";
 import { HoldMark } from "@/components/ui/HoldMark";
@@ -143,15 +144,17 @@ export function SheetPreview({ sheet, max = 10, marks }: {
 
 /** Prototype order wizard: 1 Order type · 2 Choose mockups · 3 Fabric & order sheet · 4 Review. */
 export default function OrderWizard({ customerId, mockups, fabrics, hasTerms, preselect, products = [], lastFabric = "", admin = false }: {
-  customerId: string; mockups: ApprovedMockup[]; fabrics: string[]; hasTerms: boolean; preselect?: string;
+  customerId: string; mockups: ApprovedMockup[]; fabrics: FabricChoice[]; hasTerms: boolean; preselect?: string;
   /** Admin's "+ Add Order" for this customer (owner 2026-11-14): no terms tick, plus deadline and compensation. */
   admin?: boolean;
   /** The customer's last order's fabric (still offered), which every new article starts with (owner 2026-11-10). */
   lastFabric?: string;
-  /** Offered products, for an old design's article (owner 2026-10-28). */
-  products?: { id: string; label: string }[];
+  /** Offered products, for an old design's category → article → style (owner 2026-10-28; style 2026-11-24). */
+  products?: OldDesignProduct[];
 }) {
   const router = useRouter();
+  /** The chosen fabric is its label, "Polyzone 160 GSM" (owner 2026-11-25: one name may have several GSMs). */
+  const fabricText = (label: string) => label;
   const createUpload: typeof createRequestUpload = admin ? (i) => adminOrderUpload(customerId, i) : createRequestUpload;
   const home = admin ? "/app/orders" : "/portal/order";
   const [extra, setExtra] = useState<AdminExtra>({ neededBy: "", compensation: "none", discountType: "percentage", discount: "" });
@@ -184,9 +187,9 @@ export default function OrderWizard({ customerId, mockups, fabrics, hasTerms, pr
   const [viewing, setViewing] = useState<{ src: string; name: string }[] | null>(null);
   const [oldPreviews, setOldPreviews] = useState<Record<string, string>>({});
   const oldPick = d.picks.find((p) => p.code === OLD_DESIGN);
-  function addOld(a: { team: string; categoryId: string; categoryName: string; note: string; files: OldFile[] }, previews: Record<string, string>) {
+  function addOld(a: { team: string; categoryId: string; categoryName: string; style: string; note: string; files: OldFile[] }, previews: Record<string, string>) {
     setOldPreviews((x) => ({ ...x, ...previews }));
-    const cat = { itemId: crypto.randomUUID(), categoryName: a.categoryName, label: a.categoryName, fabric: lastFabric, sheetNo: 1, categoryId: a.categoryId, files: a.files, note: a.note, team: a.team };
+    const cat = { itemId: crypto.randomUUID(), categoryName: a.categoryName, label: `${a.categoryName} · ${a.style}`, fabric: lastFabric, sheetNo: 1, categoryId: a.categoryId, files: a.files, note: a.note, team: a.team, style: a.style };
     setD((x) => (x.picks.some((p) => p.code === OLD_DESIGN)
       ? { ...x, picks: x.picks.map((p) => (p.code === OLD_DESIGN ? { ...p, categories: [...p.categories, cat] } : p)) }
       : { ...x, picks: [...x.picks, { code: OLD_DESIGN, categories: [cat], sheets: [{ no: 1, mode: "sheet", sheet: null }] }] }));
@@ -627,7 +630,8 @@ export default function OrderWizard({ customerId, mockups, fabrics, hasTerms, pr
                             className={articleError(p, c)?.fabric ? "!border-bad" : ""}
                             onChange={(e) => setPick(p.code, (x) => ({ ...x, categories: x.categories.map((y) => (y.itemId === c.itemId ? { ...y, fabric: e.target.value } : y)) }))}>
                             <option value="">Choose fabric</option>
-                            {fabrics.map((f) => <option key={f}>{f}</option>)}
+                            {/* "Polyzone 160 GSM" (owner 2026-11-24); the order keeps the name. */}
+                            {fabrics.map((f) => <option key={fabricLabel(f)} value={fabricLabel(f)}>{fabricLabel(f)}</option>)}
                           </Select>
                         </Field>
                         {articleError(p, c)?.fabric && <span data-field-error className="mt-1 block text-xs font-semibold text-bad">Choose a fabric.</span>}
@@ -730,7 +734,7 @@ export default function OrderWizard({ customerId, mockups, fabrics, hasTerms, pr
                               {rowsOf && <span className="mr-1.5 inline-block w-3 text-muted">{isOpen ? "▾" : "▸"}</span>}
                               {c.label ?? c.categoryName}{isPending(p, c) && <span className="ml-2 text-xs font-semibold text-warn">⏳ On hold</span>}
                             </td>
-                            <td className="border-b border-line p-2.5">{c.fabric} · {colorLabel(c.colorType)}</td>
+                            <td className="border-b border-line p-2.5">{fabricText(c.fabric)} · {colorLabel(c.colorType)}</td>
                             <td className="border-b border-line p-2.5">{sh?.fileName ?? "–"}</td>
                             <td className="max-w-[240px] border-b border-line p-2.5 whitespace-pre-wrap">{c.orderNote?.trim() || "–"}</td>
                             <td className="border-b border-line p-2.5 text-right tabular-nums">{totalPieces(categorySizes(p, c))}</td>

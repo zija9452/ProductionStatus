@@ -5,6 +5,7 @@ import { AddFileTile, FileTile } from "@/components/requests/parts";
 import { uploadToTarget } from "@/components/requests/uploads";
 import { Note } from "@/components/ui/Field";
 import type { UploadTarget } from "@/lib/storage/provider";
+import { friendlyError } from "@/lib/domain/errors";
 
 export type PickedUpload = { provider: UploadTarget["provider"]; key: string; name: string; mime: string; size: number };
 type Res<T> = { ok: true; data?: T } | { ok: false; error: string };
@@ -23,7 +24,7 @@ export async function uploadPicked(
   try {
     await uploadToTarget(t.data!, file, onProgress);
   } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+    return { ok: false, error: friendlyError(e) };
   }
   return { ok: true, data: { provider: t.data!.provider, key: t.data!.key, name: file.name, mime: file.type, size: file.size } };
 }

@@ -49,7 +49,7 @@ export const nextOrder = (rows: { sortOrder: number }[]) => rows.reduce((m, r) =
 
 /** Name + order + active form used by categories and fabrics; `extra` adds more fields. */
 export function NameOrderForm({
-  initial, error, pending, onSave, first, extra, submitLabel, edit = false, extraChanged = false, activeLabel, noOrder = false,
+  initial, error, pending, onSave, first, afterName, extra, submitLabel, edit = false, extraChanged = false, activeLabel, noOrder = false,
 }: {
   /** No Order box (owner 2026-11-14, Departments and Employees): the number comes by itself. */
   noOrder?: boolean;
@@ -59,6 +59,8 @@ export function NameOrderForm({
   onSave: (v: { name: string; sortOrder: number; active: boolean }) => void;
   /** Fields above the name (e.g. an article's Category, chosen first). */
   first?: ReactNode;
+  /** Fields between the name and the Order (a fabric's GSM, owner 2026-11-24). */
+  afterName?: ReactNode;
   extra?: ReactNode;
   submitLabel: string;
   /** Editing a saved row: Save stays off until something changed (owner 2026-10-29); `extraChanged`: fields in `extra`. */
@@ -74,6 +76,7 @@ export function NameOrderForm({
       {error && <ErrorBox>{error}</ErrorBox>}
       {first}
       <Field label="Name"><Input value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} required /></Field>
+      {afterName}
       {!noOrder && <Field label="Order"><Input type="number" min={0} value={v.sortOrder} onChange={(e) => setV({ ...v, sortOrder: Number(e.target.value) })} /></Field>}
       {extra}
       <ActiveBox checked={v.active} onChange={(active) => setV({ ...v, active })} label={activeLabel} />

@@ -5,7 +5,7 @@ import { createMasterOrderAction } from "@/app/(staff)/app/shipment-actions";
 import { Button } from "@/components/ui/Button";
 import { ErrorBox, Field, Input, Note, Select, Textarea } from "@/components/ui/Field";
 import { brandSizes, sizeGsm, SIZE_UNITS } from "@/lib/domain/printing";
-import { MASTER_STEPS, STEP_LABEL, type MasterLists, type MasterStep } from "@/lib/domain/master-order";
+import { masterChoices, MASTER_STEPS, STEP_LABEL, type MasterLists, type MasterStep } from "@/lib/domain/master-order";
 
 const BIG = "h-12 text-[15px]";
 const today = () => {
@@ -56,7 +56,9 @@ export function MasterOrderForm({ customerId, lists, typed, done }: {
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
 
-  const product = lists.products.find((p) => p.id === a.categoryId);
+  // Spec 017: this client's own products and fabrics, then the global ones.
+  const choices = masterChoices(lists, customerId);
+  const product = choices.products.find((p) => p.id === a.categoryId);
   // Cut straight from fabric: no Printing or Transfer.
   const printed = product?.route !== "cutting";
   const steps = MASTER_STEPS.filter((s) => printed || (s !== "printing" && s !== "transfer"));
@@ -120,11 +122,11 @@ export function MasterOrderForm({ customerId, lists, typed, done }: {
       </Section>
 
       <Section title="Article">
-        <Pick label="Product" value={product?.name ?? ""} options={lists.products.map((p) => p.name)}
-          onChange={(v) => setA({ ...a, categoryId: lists.products.find((p) => p.name === v)?.id ?? "" })} />
+        <Pick label="Product" value={product?.name ?? ""} options={choices.products.map((p) => p.name)}
+          onChange={(v) => setA({ ...a, categoryId: choices.products.find((p) => p.name === v)?.id ?? "" })} />
         <Field label="Article name" optional><Input className={BIG} value={a.itemName} maxLength={80} placeholder="e.g. Home" onChange={(e) => setA({ ...a, itemName: e.target.value })} /></Field>
         <div className="grid grid-cols-2 gap-3">
-          <Pick label="Fabric" value={a.fabric} options={lists.fabrics} onChange={(v) => setA({ ...a, fabric: v })} />
+          <Pick label="Fabric" value={a.fabric} options={choices.fabrics} onChange={(v) => setA({ ...a, fabric: v })} />
           <Field label="Colors">
             <Select className={BIG} value={a.colorType} onChange={(e) => setA({ ...a, colorType: e.target.value })}>
               <option value="normal">Normal</option><option value="neon">Neon</option>

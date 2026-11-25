@@ -1,4 +1,4 @@
-import { boolean, date, integer, jsonb, pgEnum, pgTable, primaryKey, text, timestamp, unique, uuid, type AnyPgColumn } from "drizzle-orm/pg-core";
+import { boolean, date, integer, jsonb, numeric, pgEnum, pgTable, primaryKey, text, timestamp, unique, uuid, type AnyPgColumn } from "drizzle-orm/pg-core";
 import { user } from "./auth.ts";
 import { customer } from "./customer.ts";
 
@@ -22,17 +22,21 @@ export const category = pgTable("article", {
   defaultRoute: routeEnum("default_route").notNull().default("printing"),
   /** The Category it is shown under (owner 2026-10-29: one category per article, chosen first). */
   groupId: uuid("category_id").references((): AnyPgColumn => articleGroup.id, { onDelete: "set null" }),
+  /** Spec 017: the customer whose own catalog it is; null = the global (company) catalog. */
+  customerId: uuid("customer_id").references(() => customer.id, { onDelete: "cascade" }),
   ...timestamps,
 }, (t) => [unique("article_category_name_unique").on(t.groupId, t.name).nullsNotDistinct()]);
 
 /** Categories above articles (Baseball, Basketball…), added by the Admin (owner 2026-10-29). Table `category`. */
 export const articleGroup = pgTable("category", {
   id: uuid("id").primaryKey().defaultRandom(),
-  name: text("name").notNull().unique(),
+  name: text("name").notNull(),
   active: boolean("active").notNull().default(true),
   sortOrder: integer("sort_order").notNull().default(0),
+  /** Spec 017: the customer whose own catalog it is; null = global. Names are unique per owner. */
+  customerId: uuid("customer_id").references(() => customer.id, { onDelete: "cascade" }),
   ...timestamps,
-});
+}, (t) => [unique("category_owner_name_unique").on(t.customerId, t.name).nullsNotDistinct()]);
 
 /** No longer used (owner 2026-10-29: patterns are typed on each style, `style.patterns`); kept until the owner clears it. */
 export const part = pgTable("part", {
@@ -45,11 +49,18 @@ export const part = pgTable("part", {
 
 export const fabric = pgTable("fabric", {
   id: uuid("id").primaryKey().defaultRandom(),
-  name: text("name").notNull().unique(),
+  name: text("name").notNull(),
   active: boolean("active").notNull().default(true),
   sortOrder: integer("sort_order").notNull().default(0),
+  /** Spec 017: the fabric's GSM, required on save (older global rows may have none). */
+  gsm: integer("gsm"),
+  /**
+   * Spec 017: the customer whose own fabric it is; null = global. Name + GSM is unique per owner (owner 2026-11-25:
+   * "Polyzone" may be 130, 160 and 200 GSM, each its own fabric).
+   */
+  customerId: uuid("customer_id").references(() => customer.id, { onDelete: "cascade" }),
   ...timestamps,
-});
+}, (t) => [unique("fabric_owner_name_gsm_unique").on(t.customerId, t.name, t.gsm).nullsNotDistinct()]);
 
 /** A print machine (owner 2026-11-12: Admin keeps the list); the designer picks one with an order's files. */
 export const machine = pgTable("machine", {
@@ -144,10 +155,26 @@ export const style = pgTable("style", {
   name: text("name").notNull(),
   /** Its own patterns the customer describes, in order (Front, Back, Neck…; owner 2026-10-29: each style its own). */
   patterns: text("patterns").array().notNull().default([]),
+  /** Spec 017: its sizes (S, M, L…), in order; with the patterns (panels) they make the Width & Height grid. */
+  sizes: text("sizes").array().notNull().default([]),
   active: boolean("active").notNull().default(true),
   sortOrder: integer("sort_order").notNull().default(0),
   ...timestamps,
 }, (t) => [unique("style_article_name_unique").on(t.articleId, t.name)]);
+
+/**
+ * Spec 017: width and height in inches (owner 2026-11-24; meters before) of one panel (a style pattern) in one size, typed by Admin on the Width & Height
+ * tab. Rows of panels or sizes the style no longer has are removed when the style is saved.
+ */
+export const panelSize = pgTable("panel_size", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  styleId: uuid("style_id").notNull().references(() => style.id, { onDelete: "cascade" }),
+  panel: text("panel").notNull(),
+  size: text("size").notNull(),
+  widthIn: numeric("width_in", { precision: 9, scale: 4 }),
+  heightIn: numeric("height_in", { precision: 9, scale: 4 }),
+  ...timestamps,
+}, (t) => [unique("panel_size_style_panel_size_unique").on(t.styleId, t.panel, t.size)]);
 
 // piece_photo: photos of a real made piece of a style, on the customer Real piece tab; product_cover: the picture on a
 // product tile (customer_doc with category_id, no style; owner 2026-11-03).

@@ -85,6 +85,7 @@ export const OrderSubmit = z.object({
       // Old design articles: the product, the customer's pictures and a note.
       orderNote: z.string().trim().max(2000).optional(),
       categoryId: id.optional(), note: z.string().trim().max(2000).optional(), team: z.string().trim().max(120).optional(), files: z.array(DraftFile).max(20).optional(),
+      style: z.string().trim().max(40).optional(),
     })).min(1).max(50),
     // Names & numbers only (owner 2026-10-28: no "Sizes only"): an uploaded file or the wizard's form.
     sheets: z.array(z.object({

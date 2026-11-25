@@ -19,6 +19,7 @@ import { requestKeyPrefix, safeSegment } from "@/lib/storage/keys";
 import { sweepPendingUploads } from "@/lib/storage/pending";
 import type { UploadTarget } from "@/lib/storage/provider";
 import type { FlowResult } from "@/lib/requests/workflow";
+import { safe } from "@/lib/safe-action";
 
 async function cfUser(): Promise<CfUser> {
   const { user, activeRole } = await requireStaff();
@@ -35,7 +36,7 @@ async function raisable(me: CfUser, code: string): Promise<{ r: typeof schema.re
 }
 
 /** A picture for the question: uploaded like a chat file (pending until the confirmation is sent, 2026-11-19). */
-export async function createConfirmationUpload(input: unknown): Promise<{ ok: true; data: UploadTarget } | { ok: false; error: string }> {
+export const createConfirmationUpload = safe(async function createConfirmationUpload(input: unknown): Promise<{ ok: true; data: UploadTarget } | { ok: false; error: string }> {
   const u = await cfUser();
   const p = z.object({
     code: z.string().min(1).max(20), fileName: z.string().min(1).max(200), mime: z.string().max(120),
@@ -48,7 +49,7 @@ export async function createConfirmationUpload(input: unknown): Promise<{ ok: tr
   const key = `${requestKeyPrefix(c!.folderSlug, x.r.id)}replies/${Date.now()}-${safeSegment(p.data.fileName)}`;
   after(() => sweepPendingUploads().catch(() => undefined));
   return { ok: true, data: await cloudStorage().createUpload(key, p.data.mime, p.data.size, { pending: true }) };
-}
+});
 
 const RaiseInput = z.object({
   code: z.string().min(1).max(20), scope: z.enum(["whole", "pieces"]),
@@ -62,7 +63,7 @@ const RaiseInput = z.object({
 });
 
 /** "+ Create confirmation" → Send (the designer; an Incharge who designs asks as the designer of their own part). */
-export async function raiseConfirmationAction(input: z.input<typeof RaiseInput>): Promise<RaiseResult> {
+export const raiseConfirmationAction = safe(async function raiseConfirmationAction(input: z.input<typeof RaiseInput>): Promise<RaiseResult> {
   const me = await cfUser();
   const u = me.roles.includes("designer") ? { ...me, role: "designer" } : me;
   const p = RaiseInput.safeParse(input);
@@ -70,7 +71,7 @@ export async function raiseConfirmationAction(input: z.input<typeof RaiseInput>)
   const res = await raiseConfirmation(u, p.data);
   if (res.ok) refresh();
   return res;
-}
+});
 
 const MoveInput = z.object({
   id: z.string().uuid(), action: z.enum(["answer", "pass_up", "pass_down", "reask"]), note: z.string().max(2000).default(""),
@@ -81,7 +82,7 @@ const MoveInput = z.object({
 });
 
 /** Admin's "↪ Ask customer": the words, the pictures kept, and new ones (owner 2026-11-21). */
-export async function askCustomerAction(input: unknown): Promise<FlowResult> {
+export const askCustomerAction = safe(async function askCustomerAction(input: unknown): Promise<FlowResult> {
   const u = await cfUser();
   const p = z.object({
     id: z.string().uuid(), text: z.string().max(4000), keepFileIds: z.array(z.string().uuid()).max(40).default([]), add: z.array(DraftFile).max(20).default([]),
@@ -90,10 +91,10 @@ export async function askCustomerAction(input: unknown): Promise<FlowResult> {
   const res = await askCustomer(u, p.data);
   if (res.ok) refresh();
   return res;
-}
+});
 
 /** A picture Admin or the Filing Incharge adds while the confirmation is with them (pending until sent). */
-export async function createCfPictureUpload(input: unknown): Promise<{ ok: true; data: UploadTarget } | { ok: false; error: string }> {
+export const createCfPictureUpload = safe(async function createCfPictureUpload(input: unknown): Promise<{ ok: true; data: UploadTarget } | { ok: false; error: string }> {
   const u = await cfUser();
   const p = z.object({
     id: z.string().uuid(), fileName: z.string().min(1).max(200), mime: z.string().max(120),
@@ -105,17 +106,17 @@ export async function createCfPictureUpload(input: unknown): Promise<{ ok: true;
   if (!prefix) return { ok: false, error: "This confirmation is not with you now. Refresh the list." };
   after(() => sweepPendingUploads().catch(() => undefined));
   return { ok: true, data: await cloudStorage().createUpload(`${prefix}${Date.now()}-${safeSegment(p.data.fileName)}`, p.data.mime, p.data.size, { pending: true }) };
-}
+});
 
 /** A step on a confirmation card: Answer, Send to Admin, Send to designer, or Admin's Cancel. */
-export async function moveConfirmationAction(input: z.input<typeof MoveInput>): Promise<FlowResult> {
+export const moveConfirmationAction = safe(async function moveConfirmationAction(input: z.input<typeof MoveInput>): Promise<FlowResult> {
   const u = await cfUser();
   const p = MoveInput.safeParse(input);
   if (!p.success) return { ok: false, error: p.error.issues[0].message };
   const res = await moveConfirmation(u, p.data);
   if (res.ok) refresh();
   return res;
-}
+});
 
 // ── The Confirmations page (owner 2026-11-19) ─────────────────────────────────────────────────────────────────────
 
@@ -163,11 +164,11 @@ export async function confirmationPieces(code: unknown) {
 }
 
 /** Reply on a ticket without closing it (owner 2026-11-19): more detail, or a question back. */
-export async function replyConfirmationAction(input: unknown): Promise<FlowResult> {
+export const replyConfirmationAction = safe(async function replyConfirmationAction(input: unknown): Promise<FlowResult> {
   const u = await cfUser();
   const p = z.object({ id: z.string().uuid(), text: z.string().max(2000), channel: z.enum(["incharge_designer", "admin_incharge", "admin_designer"]).nullish() }).safeParse(input);
   if (!p.success) return { ok: false, error: p.error.issues[0].message };
   const res = await replyConfirmation(u, p.data);
   if (res.ok) refresh();
   return res;
-}
+});

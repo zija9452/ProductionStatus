@@ -1,4 +1,4 @@
-import { ADMIN_SECTIONS, CUSTOMER_TABS, navFor, PORTAL_TABS } from "./nav";
+import { ADMIN_SECTIONS, CUSTOMER_TABS, navFor, OLD_CATALOG_SECTIONS, PORTAL_TABS } from "./nav";
 import type { Department, Role, UserKind } from "./roles";
 
 export type AccessUser = {
@@ -37,6 +37,7 @@ export function canAccess(user: AccessUser, activeRole: Role, path: string): boo
     if (navFor(activeRole, user.department).some((n) => n.page === page)) return true;
     if (activeRole === "admin" && page.startsWith("administration/")) {
       if (ADMIN_SECTIONS.some((s) => `administration/${s.section}` === page)) return true;
+      if (OLD_CATALOG_SECTIONS.some((s) => `administration/${s}` === page)) return true;
       const m = /^administration\/customers\/([0-9a-f-]{36})\/([a-z-]+)$/.exec(page);
       return !!m && CUSTOMER_TABS.some((t) => t.tab === m[2]);
     }

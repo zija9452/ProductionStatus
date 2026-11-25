@@ -8,6 +8,7 @@ import {
   readShareFile, requestShareAccess, shareStatus, shareSupported, writeShareFile,
 } from "@/lib/storage/share-client";
 import { FolderPicker } from "@/components/work/FolderPicker";
+import { friendlyError } from "@/lib/domain/errors";
 
 const CHECK = ["_portal-check"];
 
@@ -41,7 +42,7 @@ export function OfficeFolderCheck() {
     setError("");
     setFolder(dir.name);
     setState("connected");
-    await test(dir).catch((e) => setError(e instanceof Error ? e.message : String(e)));
+    await test(dir).catch((e) => setError(friendlyError(e)));
   }
 
   async function allow() {

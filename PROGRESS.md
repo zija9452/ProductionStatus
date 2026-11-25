@@ -1,8 +1,53 @@
 # J&S Production Status Portal: kaam kahan tak pohncha
 
-Last update: 2026-11-23 · Branch: `main` (kuch kaam commit nahi hua, neeche dekhein; migrations 0101 tak Neon par lagi hain) · **Kal yahan se: neeche "2026-11-23" wala hissa**
+Last update: 2026-11-25 · Branch: `main` (**kuch bhi commit nahi hua**; migrations 0106 tak Neon par lagi hain) · **Kal yahan se: neeche "2026-11-25" wala hissa, phir "2026-11-24" ka Pending**
 
 Poora flow: `SESSION_HISTORY_AND_SPEC.md` · Prototype: `prototype/prototype.html` · Har feature ki spec/tasks: `specs/NNN-*/`
+
+## 2026-11-25: Fabric GSM, error messages, Make main
+
+PHRs 0730–0733. Commit nahi hua.
+
+### Ho gaya
+- **Fabric naam + GSM:** ek naam ke kai GSM ho sakte hain (Polyzone 130 / 160 / 200). Same naam + same GSM par "Polyzone 160 GSM already exists." Global aur customer dono ke fabrics. Migration `0106_fabric_name_gsm_unique` Neon par lag gayi. Order wizard, Admin "+ Add Order", master order aur price list mein fabric ab "Polyzone 160 GSM" label se chuna jata hai.
+- **Error messages poori app mein:** SQL / technical error ab screen par nahi aata. DB rule par saaf message, baqi par "Something went wrong… (Ref: XXXXX)", poora error server log mein usi Ref ke saath. `src/lib/domain/errors.ts`, `src/lib/safe-action.ts` (86 actions wrapped), tests `tests/unit/errors.test.ts`.
+- **Make main:** designer ke upload box mein Submit ki loading ke dauraan chuni hui picture hi Main dikhti hai (pehle 1st par chali jaati thi).
+
+### Pending / kal dekhna
+1. **Browser mein check:** (a) Polyzone 130 / 200 save karna, aur same GSM dobara par error; (b) order form mein teeno Polyzone alag dikhein aur order par sahi GSM jaye; (c) Make main → Submit, loading mein main na hile; (d) koi ghalat save karke naya error message dekhna.
+2. **Global Polyzone ki GSM khali hai:** Admin → Fabrics (global) mein GSM daalna.
+3. **Purani price rows** mein sirf fabric naam hai: edit karte waqt sahi GSM wala fabric chunna.
+4. **`npm run build`** (dev server band kar ke): `safe()` wale "use server" exports build mein confirm karna.
+5. Login / complete-profile forms ka error handling abhi purana hai (baad mein).
+6. `src/components/ui/ListControls.tsx` mein ek purana lint error (setState in effect).
+
+## 2026-11-24: Customer catalog (spec 017) aur Fabric use
+
+Spec: `specs/017-customer-catalog/spec.md` · PHRs 0683–0728 (`history/prompts/general/` aur `history/prompts/017-customer-catalog/`).
+
+### Ho gaya (commit nahi hua)
+
+- **Pending order report (PDF/Excel):** Shortfall Dept / Shortfall Dept Qty columns, Balance column, fonts 5.5 / 6pt, date din pehle (dd/mm/yyyy), pehle 4 columns centre. Test data delete ho chuka.
+- **Customer ka apna catalog:** wahi tables, `customer_id` ke saath (khali = global). Purane orders, filing, production, shipment par koi asar nahi.
+  - Admin sidebar → Catalog group: **Catalog · Fabrics · Width & Height** (purane Categories/Products/Styles links Catalog par khulte hain).
+  - Customer page tabs: Details · **Catalog · Fabrics · Width & Height** · Price list · Terms ("Size specs" tab hata).
+  - Catalog = styles list; category aur product style ke form mein hi select/create. Style mein **Sizes** naye.
+  - Fabric: **GSM zaroori**, form mein Name → GSM → Order.
+  - Width & Height: style ke panels × sizes ka grid, **inches**, 4 decimal tak, sirf number likhe ja sakte hain, upar likha "All widths and heights are in inches".
+- **Kaun kya dekhta hai:** customer portal mein sirf apna catalog/fabrics (na ho to mockup nahi). Admin Add Order aur Shipment ka master order: customer ka apna pehle, phir global "(Global)". Price list: sirf customer ka apna catalog/fabrics (fabric dropdown, GSM ke saath).
+- **Fabric GSM ke saath:** customer ko "Polyzone 160 GSM"; naye order par fabric isi text ke saath save hota hai, is liye PD, designing, production, shipment, reports sab mein GSM aata hai.
+- **Old design:** Team name → Category → Article → Style (catalog se).
+- **Overview → Fabric use (Admin):** fabric kitna lagega / laga, kg mein.
+  - Formula: har panel (W + margin) × (H + margin) in² → × pcs → m² = in² × 0.00064516 → kg = m² × GSM ÷ 1000.
+  - **Estimate** = Admin se Transfer tak ke orders; **Consumed** = Transfer (ya seedha Cutting) se guzre orders + Transfer ke baad wale shortfall jo dobara Transfer/Cutting se guzre (sirf us part ke panels).
+  - Sizes match: S = Small, XL = X-Large, 2XL = XXL.
+  - UI: heading ke saath Estimate | Consumed switch; **All filters** (AppSheet jaisa panel, table ke upar): Fabric, Customer, Order #, Order date, Cutting margin; andar Clear sirf us filter ka, list par Clear all. Fabric tiles ek line mein ‹ › ke saath; table; order par click → size-wise hisaab. "Not measured" se customer ka Width & Height tab khulta hai.
+- **Migrations:** 0102 customer catalog, 0103/0104 width-height meters → inches, 0105 4 decimals. Sab Neon par lag chuki.
+- **Incident:** 0103 ne ss sports ki meter wali values mita di thin; Small ki values dobara daal di (PHR 0701).
+
+### Test data abhi DB mein
+
+- DUMMY Lions FC: Football → Jersey (Crew Neck Jersey) + Shorts, fabrics Interlock 160 / Dri-fit Mesh 140, kuch width/height. Kal dekh kar delete karna.
 
 ## 2026-11-23: Vercel deploy, phone fixes, Shipment Pictures user
 
@@ -43,6 +88,13 @@ Live: https://jnsproduction.vercel.app (Vercel project `jnsproduction`, region i
    - Vercel account par 2FA lagana.
 6. `.env.local` ke aakhir mein Firebase ka faltu snippet hai, hata dena.
 7. Vercel ke **Preview** env vars purane hain (`BETTER_AUTH_URL` lamba alias). Sirf Production theek hai.
+8. **Testing mein dekhna (017):** naya order bana kar check karna ke fabric har jagah "Polyzone 160 GSM" aata hai (order form, job sheet/PD, designing, production stages, shipment, reports, Excel). Code ho gaya hai, asal order se check nahi kiya.
+9. **Kal dekhna (017):** Overview → **Fabric use** owner dekhegi (UI, filters panel, tiles). Consumed asal Transfer wale order + shortfall par check karna. Customer wise total / date range: owner ne abhi nahi lagwaya.
+10. **Paper (meter) ka hisaab hold par hai** (owner 2026-11-24). AMIR 64 / SEEING 60 inch rolls; formula: m² ÷ roll width (m).
+11. **Customers ke catalog banane hain:** abhi kisi asal customer ka apna catalog nahi (sirf ss sports ka thora). Deploy ke baad bina catalog wale customers mockup nahi de sakenge.
+12. **Product cover picture / category-product ka naam badalna / delete:** alag lists hatne se UI mein jagah nahi; owner se poochna (style form mein "Edit" daalein?).
+13. **Terms fallback:** customer ki apni terms na hon to company ki dikhti hain; rakhna ya hatana, owner ka faisla baaki.
+14. **Commit + deploy** (17 aur pending report ka saara kaam, `vercel.json` sin1 region bhi).
 
 ## Mukammal features (commit ho chuke)
 

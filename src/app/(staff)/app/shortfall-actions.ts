@@ -25,6 +25,7 @@ import {
 } from "@/lib/requests/shortfalls";
 import { filingDesigners, filingTeam } from "@/lib/requests/workflow";
 import type { FlowResult } from "@/lib/requests/workflow";
+import { safe } from "@/lib/safe-action";
 
 export type ShortfallFormData = {
   code: string;
@@ -113,14 +114,14 @@ const ReportInput = z.object({
 });
 
 /** A stage user reports a shortfall on an order, or on a shortfall at their stage. */
-export async function reportShortfallAction(input: z.input<typeof ReportInput>): Promise<FlowResult & { code?: string }> {
+export const reportShortfallAction = safe(async function reportShortfallAction(input: z.input<typeof ReportInput>): Promise<FlowResult & { code?: string }> {
   const s = await requireStaff();
   const p = ReportInput.safeParse(input);
   if (!p.success) return { ok: false, error: "Check the shortfall details and try again." };
   const res = await reportShortfall({ ...p.data, sendTo: p.data.sendTo as SendTo | "", role: s.activeRole, actorId: s.user.id });
   if (res.ok) refresh();
   return res;
-}
+});
 
 export type ShortfallDetail = {
   sf: SfRow;
@@ -262,7 +263,7 @@ const MoveInput = z.object({
 });
 
 /** One move of a shortfall by the signed-in user (assign / fix / approve / back / next / cancel). */
-export async function moveShortfallAction(input: z.input<typeof MoveInput>): Promise<FlowResult> {
+export const moveShortfallAction = safe(async function moveShortfallAction(input: z.input<typeof MoveInput>): Promise<FlowResult> {
   const s = await requireStaff();
   const p = MoveInput.safeParse(input);
   if (!p.success) return { ok: false, error: "Check the details and try again." };
@@ -284,4 +285,4 @@ export async function moveShortfallAction(input: z.input<typeof MoveInput>): Pro
   const res = await moveShortfall({ ...move, print, transfer, actor: { role: s.activeRole, department: s.user.department, userId: s.user.id } });
   if (res.ok) refresh();
   return res;
-}
+});

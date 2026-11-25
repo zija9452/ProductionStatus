@@ -8,6 +8,7 @@ import { DataTable, DetailPanel, type Column } from "@/components/ui/DataTable";
 import { FilterChips, SearchChips, SearchRow, SearchToggle, Toolbar, TopSearch } from "@/components/ui/ListControls";
 import { useToast } from "@/components/ui/Toast";
 import { PanelSlot } from "@/components/ui/panel-slot";
+import { friendlyError } from "@/lib/domain/errors";
 
 /**
  * "S.No" column: the row's place in the list as shown, sorted by Order (owner 2026-10-27); after a search it counts the
@@ -38,7 +39,7 @@ export function useRun() {
     start(async () => {
       setError("");
       // A failed call (server error, lost connection) shows as an error, never as nothing happening (owner 2026-10-29).
-      const r = await fn().catch((e: unknown): Result<T> => ({ ok: false, error: e instanceof Error && e.message ? e.message : "Could not save. Check the internet and try again." }));
+      const r = await fn().catch((e: unknown): Result<T> => ({ ok: false, error: friendlyError(e) }));
       if (!r.ok) return setError(r.error);
       if (okMessage) toast(okMessage);
       if (before) list?.reloading(before);

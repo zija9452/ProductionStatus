@@ -22,6 +22,11 @@ const columns: Column<StyleRow>[] = [
     key: "parts", header: "Patterns", className: "max-w-[220px] truncate",
     cell: (r) => r.patterns.join(", ") || <span className="text-muted">–</span>,
   },
+  // Spec 017: the style's sizes (they make the Width & Height grid with the panels).
+  {
+    key: "sizes", header: "Sizes", className: "max-w-[160px] truncate",
+    cell: (r) => r.sizes.join(", ") || <span className="text-muted">–</span>,
+  },
   { key: "mockups", header: "Mockups", className: "tabular-nums", cell: (r) => r.mockups.length || <span className="text-bad">0</span> },
   { key: "specs", header: "Size specs", className: "tabular-nums", cell: (r) => r.specs.length || <span className="text-bad">0</span> },
   { key: "active", header: "Status", cell: (r) => (r.active ? <Pill tone="ok">Shown</Pill> : <Pill tone="bad">Hidden</Pill>) },
@@ -76,19 +81,20 @@ const filesKey = (x: Item[]) => x.map((f) => `${f.id ?? f.key}:${f.isMain ? 1 : 
  * A style (owner 2026-10-29): category → product (both can be made here with "+ Create"), style name, its parts, its
  * mockup patterns and size specs (one main each), order and status. The product is fixed once saved.
  */
-function StyleForm({ row, rows, groups, products, close }: {
-  row: StyleRow | null; rows: StyleRow[]; groups: NamedRow[]; products: ProductRow[]; close: () => void;
+function StyleForm({ row, rows, groups, products, close, customerId }: {
+  row: StyleRow | null; rows: StyleRow[]; groups: NamedRow[]; products: ProductRow[]; close: () => void; customerId: string | null;
 }) {
   const { run, error, pending } = useRun();
   const [groupId, setGroupId] = useState(row?.groupId ?? "");
   const [v, setV] = useState({ categoryId: row?.categoryId ?? "", name: row?.name ?? "", sortOrder: row?.sortOrder ?? 0, active: row?.active ?? true });
   const [patterns, setPatterns] = useState<string[]>(row?.patterns ?? []);
+  const [sizes, setSizes] = useState<string[]>(row?.sizes ?? []);
   const [mockups, setMockups] = useState<Item[]>(() => row?.mockups.map(fromSaved) ?? []);
   const [specs, setSpecs] = useState<Item[]>(() => row?.specs.map(fromSaved) ?? []);
   const [photos, setPhotos] = useState<Item[]>(() => row?.photos.map(fromSaved) ?? []);
   const [uploading, setUploading] = useState(false);
 
-  const changed = !row || v.name.trim() !== row.name || v.sortOrder !== row.sortOrder || v.active !== row.active || patterns.join("|") !== row.patterns.join("|")
+  const changed = !row || v.name.trim() !== row.name || v.sortOrder !== row.sortOrder || v.active !== row.active || patterns.join("|") !== row.patterns.join("|") || sizes.join("|") !== row.sizes.join("|")
     || filesKey(mockups) !== filesKey(row.mockups.map(fromSaved)) || filesKey(specs) !== filesKey(row.specs.map(fromSaved))
     || filesKey(photos) !== filesKey(row.photos.map(fromSaved));
 
@@ -99,7 +105,7 @@ function StyleForm({ row, rows, groups, products, close }: {
       if (!it.picked || it.uploaded) continue;
       const put = (patch: Partial<Item>) => { cur = cur.map((x) => (x.key === it.key ? { ...x, ...patch } : x)); set(cur); };
       put({ progress: 0 });
-      const u = await uploadPicked(it.picked, (f) => createDocUpload({ customerId: null, kind, ...f }), (progress) => put({ progress }));
+      const u = await uploadPicked(it.picked, (f) => createDocUpload({ customerId, kind, ...f }), (progress) => put({ progress }));
       if (!u.ok) { put({ progress: undefined }); return { ok: false as const, error: u.error }; }
       put({ progress: undefined, uploaded: u.data! });
     }
@@ -119,14 +125,14 @@ function StyleForm({ row, rows, groups, products, close }: {
         if (!c.ok) return c;
         if (!ph.ok) return ph;
         const out = (x: Item[]) => x.map((f) => (f.id ? { id: f.id, isMain: f.isMain } : { file: f.uploaded, isMain: f.isMain }));
-        return saveStyle({ id: row?.key, ...v, patterns, mockups: out(m.items), specs: out(c.items), photos: out(ph.items) });
+        return saveStyle({ id: row?.key, ...v, patterns, sizes, mockups: out(m.items), specs: out(c.items), photos: out(ph.items) });
       }, "Style saved", close);
     }}>
       {row ? (
         <Note><b>{row.productLabel}</b></Note>
       ) : (
         <>
-          <CategorySelect groups={groups} value={groupId} onChange={(id) => { setGroupId(id); setV({ ...v, categoryId: "" }); }} />
+          <CategorySelect groups={groups} customerId={customerId} value={groupId} onChange={(id) => { setGroupId(id); setV({ ...v, categoryId: "" }); }} />
           <SelectOrCreate label="Product" value={v.categoryId} disabled={!groupId} createLabel="Create product"
             placeholder={groupId ? "Choose a product" : "Choose the category first"}
             options={products.filter((p) => p.groupId === groupId && p.active).map((p) => ({ id: p.id, name: p.name }))}
@@ -140,8 +146,11 @@ function StyleForm({ row, rows, groups, products, close }: {
       )}
       <Field label="Style"><Input value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} required maxLength={40} placeholder="e.g. Round neck" /></Field>
       {/* The style's own patterns (owner 2026-10-29: each style has its own); the first is always open for the customer. */}
-      <NamesEditor label="Patterns" value={patterns} onChange={setPatterns} what="pattern" placeholder="Pattern name, e.g. Front"
+      <NamesEditor label="Patterns (panels)" value={patterns} onChange={setPatterns} what="pattern" placeholder="Pattern name, e.g. Front"
         hint="What the customer describes: Front, Back, Neck…" />
+      {/* Spec 017: with the panels, the sizes make the Width & Height grid. */}
+      <NamesEditor label="Sizes" value={sizes} onChange={setSizes} what="size" placeholder="Size, e.g. M" max={20}
+        hint="S, M, L, XL… Their panel widths and heights go on the Width & Height tab." />
       <FileList label="Mockup patterns" hint="One is main: customers see it first." accept={DOC_ACCEPT.mockup_pattern} items={mockups} onChange={setMockups} busy={uploading} />
       <FileList label="Size specs" hint="One is main." accept={DOC_ACCEPT.size_chart} items={specs} onChange={setSpecs} busy={uploading} />
       <FileList label="Real piece photos (optional)" hint="Photos of a real made piece. Customers see them on a Real piece tab; main first."
@@ -156,9 +165,12 @@ function StyleForm({ row, rows, groups, products, close }: {
   );
 }
 
-/** Administration → Styles (owner 2026-10-29): every style of every product with its parts and files. */
-export function StylesAdmin({ rows, groups, products }: {
-  rows: StyleRow[]; groups: NamedRow[]; products: ProductRow[];
+/**
+ * Administration → Styles (owner 2026-10-29): every style of every product with its parts and files. Spec 017: the
+ * same list is a customer's Catalog tab (`customerId`), with that customer's own categories, products and styles.
+ */
+export function StylesAdmin({ rows, groups, products, customerId = null }: {
+  rows: StyleRow[]; groups: NamedRow[]; products: ProductRow[]; customerId?: string | null;
 }) {
   const used = products.filter((p) => rows.some((r) => r.categoryId === p.id));
   return (
@@ -175,10 +187,11 @@ export function StylesAdmin({ rows, groups, products }: {
       filterLabel="Product"
       nameLabel="Style name"
       newLabel="Style"
-      empty="No styles yet. Add one: choose or create the category and product, then the style."
+      empty={customerId ? "No catalog yet. Add a style: choose or create the category and product, then the style. Until then this customer can't send a mockup request."
+        : "No styles yet. Add one: choose or create the category and product, then the style."}
       panel={(r, close) => (
         <>
-          <StyleForm row={r} rows={rows} groups={groups} products={products} close={close} />
+          <StyleForm row={r} rows={rows} groups={groups} products={products} close={close} customerId={customerId} />
         </>
       )}
     />

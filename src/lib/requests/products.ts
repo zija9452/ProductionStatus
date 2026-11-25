@@ -1,9 +1,9 @@
-import { and, asc, eq, inArray, isNull, or } from "drizzle-orm";
-import { activeStyles, byOrder, docUrl, listGroups } from "@/lib/admin/queries";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, or } from "drizzle-orm";
+import { activeStyles, byOrder, docUrl } from "@/lib/admin/queries";
 import { db, schema } from "@/lib/db/client";
 import { pickDoc, pickDocs, type SizeChart } from "@/lib/domain/products";
 
-const { category, customerDoc } = schema;
+const { category, articleGroup, customerDoc } = schema;
 type Doc = typeof customerDoc.$inferSelect;
 
 /** Size charts or mockup patterns that can apply to this customer: their own and the company defaults. */
@@ -20,6 +20,8 @@ export type CatalogChart = CatalogDoc & { chart: SizeChart | null };
 export type CatalogProduct = {
   /** `styles`: the product's style names (every offered product has at least one, owner 2026-10-27). */
   id: string; name: string; label: string; styles: string[];
+  /** Spec 017: from the global catalog (only in Admin's "+ Add Order"), not the customer's own. */
+  global: boolean;
   /** By style: the customer's own size charts for it, else the company ones (see pickDocs). */
   sizeCharts: Record<string, CatalogChart[]>;
   /**
@@ -55,17 +57,23 @@ const view = async (d: Doc): Promise<CatalogDoc> => ({ id: d.id, name: d.name, u
 
 /**
  * Active products that have a style, for the mockup wizard, each with the mockup picture and size charts this
- * customer sees per style.
+ * customer sees per style. Spec 017: only the customer's own catalog; `withGlobal` (Admin's "+ Add Order" only) adds
+ * the global products after them. A customer never sees another customer's catalog.
  */
-export async function customerCatalog(customerId: string): Promise<CatalogProduct[]> {
+export async function customerCatalog(customerId: string, opts: { withGlobal?: boolean } = {}): Promise<CatalogProduct[]> {
+  const mine = eq(category.customerId, customerId);
+  const owners = opts.withGlobal ? or(mine, isNull(category.customerId)) : mine;
   const [rows, styles, charts, patterns, photos, covers, groups] = await Promise.all([
-    db().select().from(category).where(eq(category.active, true)).orderBy(...byOrder(category.sortOrder), asc(category.name)),
+    db().select().from(category).where(and(eq(category.active, true), owners))
+      .orderBy(desc(isNotNull(category.customerId)), ...byOrder(category.sortOrder), asc(category.name)),
     stylesWithParts(),
     docsFor(customerId, "size_chart"),
     docsFor(customerId, "mockup_pattern"),
     docsFor(customerId, "piece_photo"),
     docsFor(customerId, "product_cover"),
-    listGroups().then((g) => g.filter((x) => x.active).map((x, rank) => ({ id: x.id, name: x.name, rank }))),
+    db().select().from(articleGroup).where(and(eq(articleGroup.active, true), opts.withGlobal ? or(eq(articleGroup.customerId, customerId), isNull(articleGroup.customerId)) : eq(articleGroup.customerId, customerId)))
+      .orderBy(desc(isNotNull(articleGroup.customerId)), ...byOrder(articleGroup.sortOrder), asc(articleGroup.name))
+      .then((g) => g.map((x, rank) => ({ id: x.id, name: x.name, rank }))),
   ]);
   return Promise.all(rows.filter((c) => styles.has(c.id)).map(async (c) => {
     const { styles: names, parts } = styles.get(c.id)!;
@@ -79,7 +87,7 @@ export async function customerCatalog(customerId: string): Promise<CatalogProduc
       return { s, pattern: d ? await view(d) : null, extras: await Promise.all(extras.map(view)), photos: await Promise.all(real.map(view)), charts: cs };
     }));
     return {
-      id: c.id, name: c.name, label: c.name, styles: names,
+      id: c.id, name: c.name, label: c.name, styles: names, global: c.customerId === null,
       sizeCharts: Object.fromEntries(perStyle.map((x) => [x.s, x.charts])),
       mockupPatterns: Object.fromEntries(perStyle.flatMap((x) => (x.pattern ? [[x.s, x.pattern]] : []))),
       mockupExtras: Object.fromEntries(perStyle.map((x) => [x.s, x.extras])),
@@ -91,14 +99,17 @@ export async function customerCatalog(customerId: string): Promise<CatalogProduc
   }));
 }
 
-/** Products with their label, style names and each style's part names (submit checks). */
+/**
+ * Products with their label, style names, each style's part names and whose catalog they are in (`customerId`, null =
+ * global; spec 017), for submit checks.
+ */
 export async function productsById(ids: string[]) {
-  if (!ids.length) return new Map<string, { label: string; styles: string[]; parts: Record<string, string[]> }>();
+  if (!ids.length) return new Map<string, { label: string; customerId: string | null; styles: string[]; parts: Record<string, string[]> }>();
   const [rows, styles] = await Promise.all([
-    db().select({ id: category.id, name: category.name }).from(category).where(inArray(category.id, ids)),
+    db().select({ id: category.id, name: category.name, customerId: category.customerId }).from(category).where(inArray(category.id, ids)),
     stylesWithParts(ids),
   ]);
-  return new Map(rows.map((r) => [r.id, { label: r.name, styles: styles.get(r.id)?.styles ?? [], parts: styles.get(r.id)?.parts ?? {} }]));
+  return new Map(rows.map((r) => [r.id, { label: r.name, customerId: r.customerId, styles: styles.get(r.id)?.styles ?? [], parts: styles.get(r.id)?.parts ?? {} }]));
 }
 
 /** The size charts and the mockup pattern of its style each item was sent with; kept on the item. */

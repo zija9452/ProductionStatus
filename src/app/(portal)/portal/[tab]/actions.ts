@@ -20,13 +20,14 @@ import { sweepPendingUploads } from "@/lib/storage/pending";
 import { requestFileKey, requestKeyPrefix, safeSegment } from "@/lib/storage/keys";
 import type { UploadTarget } from "@/lib/storage/provider";
 import { withKinds } from "@/lib/domain/history-kind";
+import { safe } from "@/lib/safe-action";
 
 export type Result<T = undefined> = { ok: true; data?: T } | { ok: false; error: string };
 
 const { request, requestDesign, requestItem, requestFile, requestHistory } = schema;
 
 /** Signed direct-upload target for a design or category file of the customer's own draft request. */
-export async function createRequestUpload(input: unknown): Promise<Result<UploadTarget>> {
+export const createRequestUpload = safe(async function createRequestUpload(input: unknown): Promise<Result<UploadTarget>> {
   const { customer } = await requireCustomer();
   const p = RequestUpload.safeParse(input);
   if (!p.success) return { ok: false, error: p.error.issues[0].message };
@@ -34,7 +35,7 @@ export async function createRequestUpload(input: unknown): Promise<Result<Upload
   if (existing) return { ok: false, error: "This request is already submitted and locked." };
   const key = requestFileKey(customer.folderSlug, p.data.requestId, p.data.folder, p.data.fileName);
   return { ok: true, data: await cloudStorage().createUpload(key, p.data.mime, p.data.size) };
-}
+});
 
 /**
  * The checks every mockup article goes through on submit (a new MR or "Add article"): the rules, the files are this
@@ -54,7 +55,8 @@ async function checkMockupItems(d: MockupSubmit, customer: { id: string; folderS
 
   const categoryIds = [...new Set(items.map((i) => i.categoryId))];
   const [products, shown] = await Promise.all([productsById(categoryIds), docsShown(customer.id, items)]);
-  if (items.some((i) => !products.has(i.categoryId))) return { error: "An article no longer exists. Remove it and add it again." };
+  // Spec 017: only the customer's own catalog is offered to them.
+  if (items.some((i) => products.get(i.categoryId)?.customerId !== customer.id)) return { error: "An article no longer exists. Remove it and add it again." };
   // Every product has styles (owner 2026-10-27): each item names one of its product's styles.
   const badStyle = items.find((i) => !products.get(i.categoryId)!.styles.includes(i.neckStyle));
   if (badStyle) return { error: `Choose a style for ${products.get(badStyle.categoryId)!.label} from the list.` };
@@ -74,7 +76,7 @@ async function checkMockupItems(d: MockupSubmit, customer: { id: string; folderS
  * own design, the items (style, descriptions, the size chart and pattern that applied), the files with their side
  * and the first history row in one atomic batch. Idempotent on the draft id (a double click returns the same request).
  */
-export async function submitMockupRequest(input: unknown): Promise<Result<{ code: string }>> {
+export const submitMockupRequest = safe(async function submitMockupRequest(input: unknown): Promise<Result<{ code: string }>> {
   const { user, customer } = await requireCustomer();
   const p = MockupSubmit.safeParse(input);
   if (!p.success) return { ok: false, error: p.error.issues[0].message };
@@ -119,14 +121,14 @@ export async function submitMockupRequest(input: unknown): Promise<Result<{ code
   ]);
   after(() => signal("admin"));
   return { ok: true, data: { code } };
-}
+});
 
 /**
  * "+ Add article" (owner 2026-11-06): the customer adds articles to one of their own article-wise mockups, e.g. a
  * short for a team whose jerseys are approved. They go through the same checks as a new MR, get the next article
  * numbers and start with Admin like a new request; the other articles are not touched. Idempotent on the item ids.
  */
-export async function addMockupArticles(input: unknown): Promise<Result<{ code: string }>> {
+export const addMockupArticles = safe(async function addMockupArticles(input: unknown): Promise<Result<{ code: string }>> {
   const { user, customer } = await requireCustomer();
   const p = MockupAdd.safeParse(input);
   if (!p.success) return { ok: false, error: p.error.issues[0].message };
@@ -172,7 +174,7 @@ export async function addMockupArticles(input: unknown): Promise<Result<{ code: 
   });
   after(() => signal("admin"));
   return { ok: true, data: { code: r.code } };
-}
+});
 
 const CustomerAction = z.object({
   code: z.string().min(1).max(20),
@@ -182,7 +184,7 @@ const CustomerAction = z.object({
 });
 
 /** Customer approves the mockup, asks for changes, or answers Admin's question (spec 004 US3/US4). */
-export async function customerAction(input: unknown): Promise<Result> {
+export const customerAction = safe(async function customerAction(input: unknown): Promise<Result> {
   const { user, customer } = await requireCustomer();
   const p = CustomerAction.safeParse(input);
   if (!p.success) return { ok: false, error: p.error.issues[0].message };
@@ -198,7 +200,7 @@ export async function customerAction(input: unknown): Promise<Result> {
     : await applyMockupAction({ ...common, action: p.data.action });
   if (res.ok) refresh();
   return res;
-}
+});
 
 /** Customer writes to Admin about a locked request. */
 const MessageInput = z.object({
@@ -207,7 +209,7 @@ const MessageInput = z.object({
 });
 
 /** Customer writes to Admin about their request, with optional files (they show inside the message). */
-export async function messageAdmin(input: z.input<typeof MessageInput>): Promise<Result> {
+export const messageAdmin = safe(async function messageAdmin(input: z.input<typeof MessageInput>): Promise<Result> {
   const { user, customer } = await requireCustomer();
   const p = MessageInput.safeParse(input);
   if (!p.success) return { ok: false, error: p.error.issues[0].message };
@@ -218,10 +220,10 @@ export async function messageAdmin(input: z.input<typeof MessageInput>): Promise
   const res = await customerMessage(r.id, user.id, p.data.text, r.rev, p.data.files, p.data.replyTo ?? null);
   if (res.ok) refresh();
   return res;
-}
+});
 
 /** Signed upload target for a file attached to a customer's message or reply on their own request. */
-export async function createReplyUpload(input: unknown): Promise<Result<UploadTarget>> {
+export const createReplyUpload = safe(async function createReplyUpload(input: unknown): Promise<Result<UploadTarget>> {
   const { customer } = await requireCustomer();
   const p = z.object({ code: z.string().min(1).max(20), fileName: z.string().min(1).max(200), mime: z.string().max(120), size: z.number().int().positive().max(MAX_FILE_BYTES, MSG.fileSize) }).safeParse(input);
   if (!p.success) return { ok: false, error: p.error.issues[0].message };
@@ -231,14 +233,14 @@ export async function createReplyUpload(input: unknown): Promise<Result<UploadTa
   // Pending until a message has it (owner 2026-11-19); the sweep clears the ones never sent.
   after(() => sweepPendingUploads().catch(() => undefined));
   return { ok: true, data: await cloudStorage().createUpload(key, p.data.mime, p.data.size, { pending: true }) };
-}
+});
 
 /**
  * Submits an order (spec 005): re-checks every mockup is this customer's approved mockup (delivered, for add-ons),
  * fabrics are active, categories match the mockups, and counts pieces from the sheets; then writes the order,
  * items, sheets with rows and history in one transaction. Idempotent on the draft id.
  */
-export async function submitOrderRequest(input: unknown): Promise<Result<{ code: string }>> {
+export const submitOrderRequest = safe(async function submitOrderRequest(input: unknown): Promise<Result<{ code: string }>> {
   const { user, customer } = await requireCustomer();
   const p = OrderSubmit.safeParse(input);
   if (!p.success) return { ok: false, error: p.error.issues[0].message };
@@ -252,7 +254,7 @@ export async function submitOrderRequest(input: unknown): Promise<Result<{ code:
   if (!made.ok) return made;
   after(() => signal("admin"));
   return { ok: true, data: { code: made.code } };
-}
+});
 
 /** The next page of the customer's own requests (all, or only mockups / orders) as they scroll. */
 export async function moreMyRequests(input: unknown): Promise<RequestPage | null> {
@@ -274,7 +276,7 @@ const ArticleDecisionInput = z.object({
 });
 
 /** Customer approves one or several articles sent to them, or asks changes on them (spec 013, each on its own). */
-export async function decideArticle(input: unknown): Promise<Result> {
+export const decideArticle = safe(async function decideArticle(input: unknown): Promise<Result> {
   const { user, customer } = await requireCustomer();
   const p = ArticleDecisionInput.safeParse(input);
   if (!p.success) return { ok: false, error: p.error.issues[0].message };
@@ -285,10 +287,10 @@ export async function decideArticle(input: unknown): Promise<Result> {
     : await applyStageDecision({ ...rest, who: "customer", actorId: user.id, customerId: customer.id });
   if (res.ok) refresh();
   return res;
-}
+});
 
 /** A change request on an approved article (owner 2026-11-05): approve another Rev, or changes on one. Admin decides. */
-export async function askArticleChange(input: unknown): Promise<Result> {
+export const askArticleChange = safe(async function askArticleChange(input: unknown): Promise<Result> {
   const { user, customer } = await requireCustomer();
   const p = z.object({
     code: z.string().min(1).max(20), itemId: z.string().uuid(), rev: z.number().int().min(1),
@@ -298,13 +300,13 @@ export async function askArticleChange(input: unknown): Promise<Result> {
   const res = await requestArticleChange({ ...p.data, actorId: user.id, customerId: customer.id });
   if (res.ok) refresh();
   return res;
-}
+});
 
 /**
  * The customer's test print after-approval answers (owner 2026-11-06), like a mockup's: approve any TP Rev they were
  * sent, or ask for a change on the approved one (Admin decides).
  */
-export async function answerTestPrint(input: unknown): Promise<Result> {
+export const answerTestPrint = safe(async function answerTestPrint(input: unknown): Promise<Result> {
   const { user, customer } = await requireCustomer();
   const p = z.object({
     code: z.string().min(1).max(30), kind: z.enum(["approve", "change", "ask_approve"]), rev: z.number().int().min(1).max(999).optional(), note: z.string().max(2000).default(""),
@@ -316,4 +318,4 @@ export async function answerTestPrint(input: unknown): Promise<Result> {
       kind: p.data.kind === "ask_approve" ? "approve" : "changes" }) : { ok: false as const, error: "Choose the test print." };
   if (res.ok) refresh();
   return res;
-}
+});

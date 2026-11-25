@@ -1,21 +1,20 @@
 import { ListSkeleton } from "@/components/ui/Loaders";
-import { CategoriesAdmin } from "@/components/admin/CategoriesAdmin";
 import { StylesAdmin } from "@/components/admin/StylesAdmin";
-import { CustomersAdmin } from "@/components/admin/CustomersAdmin";
 import { FabricsAdmin } from "@/components/admin/FabricsAdmin";
+import { PanelSizesAdmin } from "@/components/admin/PanelSizesAdmin";
+import { CustomersAdmin } from "@/components/admin/CustomersAdmin";
 import { MachinesAdmin } from "@/components/admin/MachinesAdmin";
 import { CouriersAdmin } from "@/components/admin/CouriersAdmin";
 import { EmployeesAdmin, PrintingAdmin } from "@/components/admin/ProductionAdmin";
 import { PRINT_KINDS } from "@/lib/domain/printing";
 import { TRANSFER_KINDS } from "@/lib/domain/transfer";
-import { NamedAdmin } from "@/components/admin/NamedAdmin";
 import { TermsAdmin } from "@/components/admin/TermsAdmin";
 import { UsersAdmin } from "@/components/admin/UsersAdmin";
 import { Suspense } from "react";
 import * as Q from "@/lib/admin/queries";
 import { requireAdmin } from "@/lib/auth/guards";
-import { ADMIN_SECTIONS, type AdminSection } from "@/lib/domain/nav";
-import { notFound } from "next/navigation";
+import { ADMIN_SECTIONS, OLD_CATALOG_SECTIONS, type AdminSection } from "@/lib/domain/nav";
+import { notFound, redirect } from "next/navigation";
 import { DepartmentsAdmin } from "@/components/admin/DepartmentsAdmin";
 import { SettingsAdmin } from "@/components/admin/SettingsAdmin";
 import { InstructionsAdmin } from "@/components/admin/InstructionsAdmin";
@@ -28,18 +27,13 @@ async function Body({ section, meId, dept }: { section: AdminSection; meId: stri
   switch (section) {
     case "users": return <UsersAdmin rows={await Q.listStaff()} meId={meId} />;
     case "customers": return <CustomersAdmin rows={await Q.listCustomers()} />;
-    case "categories": {
-      return <NamedAdmin kind="group" rows={await Q.listGroups()} />;
-    }
-    case "products": {
-      const [rows, groups] = await Promise.all([Q.listCategories(), Q.listGroups()]);
-      return <CategoriesAdmin rows={rows} groups={groups} />;
-    }
-    case "styles": {
+    // The global catalog (spec 017): category → product → style; the category and product are picked or created in the style's form.
+    case "catalog": {
       const [rows, groups, products] = await Promise.all([Q.listStyles(), Q.listGroups(), Q.listCategories()]);
       return <StylesAdmin rows={rows} groups={groups} products={products} />;
     }
     case "fabrics": return <FabricsAdmin rows={await Q.listFabrics()} />;
+    case "width-height": return <PanelSizesAdmin rows={await Q.listPanelSizes()} />;
     case "machines": return <MachinesAdmin rows={await Q.listMachines()} />;
     case "couriers": return <CouriersAdmin rows={await Q.listCouriers()} />;
     case "shortfall-reasons": return <ShortfallReasonsAdmin rows={await listShortfallReasons()} />;
@@ -65,9 +59,11 @@ async function Body({ section, meId, dept }: { section: AdminSection; meId: stri
 async function Section({ params, searchParams }: PageProps<"/app/administration/[section]">) {
   const { section } = await params;
   // Departments: one department's workers at a time, picked in the sidebar (owner 2026-11-14).
-  const d = (await searchParams).dept;
-  const dept = typeof d === "string" ? d : "";
+  const sp = await searchParams;
+  const dept = typeof sp.dept === "string" ? sp.dept : "";
   const { user } = await requireAdmin(`/app/administration/${section}`);
+  // The old Categories / Products / Styles addresses open Catalog (owner 2026-11-24).
+  if (OLD_CATALOG_SECTIONS.includes(section)) redirect("/app/administration/catalog");
   if (!ADMIN_SECTIONS.some((s) => s.section === section)) notFound();
   return (
     <>

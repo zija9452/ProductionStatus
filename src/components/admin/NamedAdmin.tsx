@@ -11,7 +11,7 @@ type Kind = "group" | "part";
 // Parts are called Patterns in Admin (owner 2026-10-29).
 const WORD: Record<Kind, { one: string; title: string }> = { group: { one: "category", title: "Category" }, part: { one: "pattern", title: "Pattern" } };
 
-function NamedForm({ kind, row, next, close }: { kind: Kind; row: NamedRow | null; next: number; close: () => void }) {
+function NamedForm({ kind, row, next, close, customerId }: { kind: Kind; row: NamedRow | null; next: number; close: () => void; customerId: string | null }) {
   const { run, error, pending } = useRun();
   return (
     <div className="flex flex-col gap-5">
@@ -21,7 +21,7 @@ function NamedForm({ kind, row, next, close }: { kind: Kind; row: NamedRow | nul
       pending={pending}
       submitLabel={row ? "Save" : `Add ${WORD[kind].one}`}
       edit={!!row}
-      onSave={(v) => run(() => saveNamed(kind, { id: row?.id, ...v }), `${WORD[kind].title} saved`, close)}
+      onSave={(v) => run(() => saveNamed(kind, { id: row?.id, ...v, customerId }), `${WORD[kind].title} saved`, close)}
     />
     {row && <DeleteButton what={row.name} pending={pending}
       action={() => deleteNamed(kind, row.id)} onDeleted={close} />}
@@ -33,7 +33,7 @@ function NamedForm({ kind, row, next, close }: { kind: Kind; row: NamedRow | nul
  * Categories above articles (Baseball, Basketball…) or Parts of articles (Front, Back, Neck…), added by the Admin
  * (owner 2026-10-29). Which articles get them is chosen on each article.
  */
-export function NamedAdmin({ kind, rows }: { kind: Kind; rows: NamedRow[]; }) {
+export function NamedAdmin({ kind, rows, customerId = null }: { kind: Kind; rows: NamedRow[]; customerId?: string | null }) {
   const columns: Column<NamedRow>[] = [
     { key: "order", header: "Order", cell: (r) => r.sortOrder, className: "tabular-nums" },
     { key: "name", header: WORD[kind].title, cell: (r) => r.name },
@@ -50,7 +50,7 @@ export function NamedAdmin({ kind, rows }: { kind: Kind; rows: NamedRow[]; }) {
       empty={kind === "group" ? "No categories." : "No patterns."}
       panel={(r, close) => (
         <>
-          <NamedForm kind={kind} row={r} next={nextOrder(rows)} close={close} />
+          <NamedForm kind={kind} row={r} next={nextOrder(rows)} close={close} customerId={customerId} />
         </>
       )}
     />

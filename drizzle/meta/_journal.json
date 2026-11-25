@@ -715,6 +715,41 @@
       "when": 1795447264988,
       "tag": "0101_shipment_pictures",
       "breakpoints": true
+    },
+    {
+      "idx": 102,
+      "version": "7",
+      "when": 1795506734081,
+      "tag": "0102_customer_catalog",
+      "breakpoints": true
+    },
+    {
+      "idx": 103,
+      "version": "7",
+      "when": 1795513274288,
+      "tag": "0103_panel_size_drop_meters",
+      "breakpoints": true
+    },
+    {
+      "idx": 104,
+      "version": "7",
+      "when": 1795513280098,
+      "tag": "0104_panel_size_inches",
+      "breakpoints": true
+    },
+    {
+      "idx": 105,
+      "version": "7",
+      "when": 1795513677377,
+      "tag": "0105_panel_size_four_decimals",
+      "breakpoints": true
+    },
+    {
+      "idx": 106,
+      "version": "7",
+      "when": 1795581217024,
+      "tag": "0106_fabric_name_gsm_unique",
+      "breakpoints": true
     }
   ]
 }

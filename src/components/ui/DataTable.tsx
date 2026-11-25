@@ -117,8 +117,10 @@ const iconBtn = "inline-flex size-8 cursor-pointer items-center justify-center r
 
 /** Prototype `.dpanel`: header with ‹ › ⤢ ✕; Esc closes. */
 export function DetailPanel({
-  title, titleExtra, children, onPrev, onNext, onClose, full, onToggleFull, wide = false,
+  title, titleExtra, children, onPrev, onNext, onClose, full, onToggleFull, browse = true, wide = false, narrow = false,
 }: {
+  /** 340px, no resize, over the page (owner 2026-11-24: a filters panel; the list keeps its width). */
+  narrow?: boolean;
   /** Wider (owner 2026-11-17: the Shipment form). */
   wide?: boolean;
   title: string;
@@ -129,7 +131,10 @@ export function DetailPanel({
   onNext?: () => void;
   onClose: () => void;
   full: boolean;
-  onToggleFull: () => void;
+  /** Without it there is no Expand button (owner 2026-11-25: a filters panel has nothing to expand). */
+  onToggleFull?: () => void;
+  /** false: no ‹ › (owner 2026-11-25: a filters panel is not a row of the list). */
+  browse?: boolean;
 }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -142,10 +147,10 @@ export function DetailPanel({
     // the bottom of the screen (the
     // list keeps that width free); its head stays put and only the inside scrolls (owner 2026-10-29).
     <aside className={`flex min-w-0 flex-col bg-surface ${full ? "rounded-lg border border-line" : `panel-in max-h-[max(680px,calc(100dvh-260px))] border-t border-line
-      min-[1001px]:fixed min-[1001px]:top-12 min-[1001px]:right-0 min-[1001px]:bottom-0 min-[1001px]:z-20 ${wide ? "min-[1001px]:w-[var(--panel-wide-w,max(560px,56vw))]" : "min-[1001px]:w-[var(--panel-w,max(360px,40vw))]"} min-[1001px]:max-h-none
+      min-[1001px]:fixed min-[1001px]:top-12 min-[1001px]:right-0 min-[1001px]:bottom-0 min-[1001px]:z-20 ${narrow ? "min-[1001px]:w-[340px]" : wide ? "min-[1001px]:w-[var(--panel-wide-w,max(560px,56vw))]" : "min-[1001px]:w-[var(--panel-w,max(360px,40vw))]"} min-[1001px]:max-h-none
       min-[1001px]:border-t-0 min-[1001px]:border-l min-[1001px]:shadow-[-4px_0_14px_rgba(0,0,0,0.06)]`}`}>
       {/* <||> on the left edge: drag to resize (owner 2026-11-17, whole app). */}
-      {!full && <PanelResizer cssVar={wide ? "--panel-wide-w" : "--panel-w"} />}
+      {!full && !narrow && <PanelResizer cssVar={wide ? "--panel-wide-w" : "--panel-w"} />}
       <div className="flex shrink-0 items-center gap-0.5 border-b border-line py-3 pr-2.5 pl-4">
         {titleExtra ? (
           // One line (owner 2026-11-03): a long team name is cut with "…" (full name on hover). The button sits fixed on
@@ -155,9 +160,11 @@ export function DetailPanel({
             <span className="mr-1.5 flex shrink-0 items-center gap-2">{titleExtra}</span>
           </div>
         ) : <b className="min-w-0 flex-1 truncate text-[17px]">{title}</b>}
-        <button className={iconBtn} title="Previous" aria-label="Previous" disabled={!onPrev} onClick={onPrev}>‹</button>
-        <button className={iconBtn} title="Next" aria-label="Next" disabled={!onNext} onClick={onNext}>›</button>
-        <button className={iconBtn} title={full ? "Collapse" : "Expand"} aria-label={full ? "Collapse" : "Expand"} onClick={onToggleFull}>{full ? "⤡" : "⤢"}</button>
+        {browse && <>
+          <button className={iconBtn} title="Previous" aria-label="Previous" disabled={!onPrev} onClick={onPrev}>‹</button>
+          <button className={iconBtn} title="Next" aria-label="Next" disabled={!onNext} onClick={onNext}>›</button>
+        </>}
+        {onToggleFull && <button className={iconBtn} title={full ? "Collapse" : "Expand"} aria-label={full ? "Collapse" : "Expand"} onClick={onToggleFull}>{full ? "⤡" : "⤢"}</button>}
         <button className={iconBtn} title="Close" aria-label="Close" onClick={onClose}>✕</button>
       </div>
       {/* Roomy inside (owner 2026-10-29): more space at the top and bottom and between the parts. */}

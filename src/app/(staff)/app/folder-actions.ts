@@ -8,6 +8,7 @@ import { z } from "zod";
 import { logAdmin } from "@/lib/admin/log";
 import { requireAdmin, requireStaff } from "@/lib/auth/guards";
 import { db, schema } from "@/lib/db/client";
+import { safe } from "@/lib/safe-action";
 
 /**
  * The print-files folder PIN (owner 2026-11-16): a PC's folder (the server, or a USB when the server is down) is picked
@@ -27,7 +28,7 @@ export async function folderPinNeeded(): Promise<boolean> {
 }
 
 /** Checks the PIN before the folder window opens. */
-export async function checkFolderPin(pin: unknown): Promise<{ ok: true } | { ok: false; error: string }> {
+export const checkFolderPin = safe(async function checkFolderPin(pin: unknown): Promise<{ ok: true } | { ok: false; error: string }> {
   await requireStaff();
   const row = await pinRow();
   if (!row) return { ok: true };
@@ -39,7 +40,7 @@ export async function checkFolderPin(pin: unknown): Promise<{ ok: true } | { ok:
     return { ok: false, error: "Wrong PIN." };
   }
   return { ok: true };
-}
+});
 
 /** The PIN, when it was set and by whom (Administration → Settings). `pin` is null for an old hashed one. */
 export async function folderPinInfo(): Promise<{ set: boolean; pin: string | null; at: string | null; by: string | null }> {
@@ -51,7 +52,7 @@ export async function folderPinInfo(): Promise<{ set: boolean; pin: string | nul
 }
 
 /** Admin sets or changes the PIN (4 to 12 digits). */
-export async function setFolderPin(pin: unknown): Promise<{ ok: true } | { ok: false; error: string }> {
+export const setFolderPin = safe(async function setFolderPin(pin: unknown): Promise<{ ok: true } | { ok: false; error: string }> {
   const { user } = await requireAdmin();
   const p = z.string().regex(/^\d{4,12}$/, "Use 4 to 12 digits.").safeParse(pin);
   if (!p.success) return { ok: false, error: p.error.issues[0].message };
@@ -61,4 +62,4 @@ export async function setFolderPin(pin: unknown): Promise<{ ok: true } | { ok: f
   await logAdmin(user.id, "setting", KEY, "set");
   refresh();
   return { ok: true };
-}
+});

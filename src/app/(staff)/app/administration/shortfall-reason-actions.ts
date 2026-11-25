@@ -7,6 +7,7 @@ import { logAdmin } from "@/lib/admin/log";
 import { requireAdmin } from "@/lib/auth/guards";
 import { db, schema } from "@/lib/db/client";
 import { DEPTS } from "@/lib/domain/shortfall";
+import { safe } from "@/lib/safe-action";
 
 /**
  * Administration → Shortfall reasons (owner 2026-11-18): ready reasons for each mistake department (Designing to
@@ -29,7 +30,7 @@ const Input = z.object({
   active: z.boolean(),
 });
 
-export async function saveShortfallReason(input: unknown): Promise<Result> {
+export const saveShortfallReason = safe(async function saveShortfallReason(input: unknown): Promise<Result> {
   const { user } = await requireAdmin();
   const p = Input.safeParse(input);
   if (!p.success) return { ok: false, error: p.error.issues[0].message };
@@ -45,10 +46,10 @@ export async function saveShortfallReason(input: unknown): Promise<Result> {
   await logAdmin(user.id, "shortfall_reason", row.id, id ? "Updated" : "Created", data);
   refresh();
   return { ok: true };
-}
+});
 
 /** Shortfalls that used it keep its text. */
-export async function deleteShortfallReason(id: string): Promise<Result> {
+export const deleteShortfallReason = safe(async function deleteShortfallReason(id: string): Promise<Result> {
   const { user } = await requireAdmin();
   if (!z.uuid().safeParse(id).success) return { ok: false, error: "Reason not found." };
   const [row] = await db().delete(shortfallReason).where(eq(shortfallReason.id, id)).returning({ id: shortfallReason.id });
@@ -56,4 +57,4 @@ export async function deleteShortfallReason(id: string): Promise<Result> {
   await logAdmin(user.id, "shortfall_reason", row.id, "Deleted");
   refresh();
   return { ok: true };
-}
+});

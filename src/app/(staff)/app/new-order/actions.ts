@@ -7,6 +7,7 @@ import { db, schema } from "@/lib/db/client";
 import { createOrder } from "@/lib/requests/create-order";
 import { AdminOrderSubmit, RequestUpload } from "@/lib/requests/schemas";
 import { signal } from "@/lib/realtime/signal";
+import { safe } from "@/lib/safe-action";
 import { cloudStorage } from "@/lib/storage";
 import { requestFileKey } from "@/lib/storage/keys";
 import type { UploadTarget } from "@/lib/storage/provider";
@@ -16,7 +17,7 @@ type Result<T = undefined> = { ok: true; data?: T } | { ok: false; error: string
 const customerOf = (id: string) => db().query.customer.findFirst({ where: eq(schema.customer.id, id), columns: { id: true, folderSlug: true } });
 
 /** Admin's "+ Add Order" (owner 2026-11-14): an upload into the chosen customer's folder, for an order not sent yet. */
-export async function adminOrderUpload(customerId: string, input: unknown): Promise<Result<UploadTarget>> {
+export const adminOrderUpload = safe(async function adminOrderUpload(customerId: string, input: unknown): Promise<Result<UploadTarget>> {
   await requireAdmin();
   const p = RequestUpload.safeParse(input);
   if (!p.success) return { ok: false, error: p.error.issues[0].message };
@@ -25,13 +26,13 @@ export async function adminOrderUpload(customerId: string, input: unknown): Prom
   if (await db().query.request.findFirst({ where: eq(schema.request.id, p.data.requestId) })) return { ok: false, error: "This order is already saved." };
   const key = requestFileKey(c.folderSlug, p.data.requestId, p.data.folder, p.data.fileName);
   return { ok: true, data: await cloudStorage().createUpload(key, p.data.mime, p.data.size) };
-}
+});
 
 /**
  * Admin adds an order for a customer (owner 2026-11-14): the customer's own order rules, no terms tick, plus the
  * deadline, and the compensation (None, Redo, Missing, or Discounted with its discount). Idempotent on the draft id.
  */
-export async function adminSubmitOrder(input: unknown): Promise<Result<{ code: string }>> {
+export const adminSubmitOrder = safe(async function adminSubmitOrder(input: unknown): Promise<Result<{ code: string }>> {
   const { user } = await requireAdmin();
   const p = AdminOrderSubmit.safeParse(input);
   if (!p.success) return { ok: false, error: p.error.issues[0].message };
@@ -48,4 +49,4 @@ export async function adminSubmitOrder(input: unknown): Promise<Result<{ code: s
   if (!made.ok) return made;
   after(() => signal("admin"));
   return { ok: true, data: { code: made.code } };
-}
+});

@@ -19,6 +19,7 @@ import {
 import type { CatalogDoc, CatalogProduct } from "@/lib/requests/products";
 import { AddFileTile, CatCard, FileTile, LockNote, Panel, Stepper } from "./parts";
 import { uploadToTarget } from "./uploads";
+import { friendlyError } from "@/lib/domain/errors";
 
 /** Where a file belongs: one side or Admin-defined part of one product card. */
 type Owner = { itemId: string; side: FileSide; part?: string };
@@ -343,7 +344,7 @@ export default function MockupWizard({ customerId, catalog, hasTerms, addTo }: {
       }] }));
       setPending((p) => p.filter((x) => x.tmp !== tmp));
     } catch (e) {
-      setPending((p) => p.map((x) => (x.tmp === tmp ? { ...x, error: e instanceof Error ? e.message : String(e) } : x)));
+      setPending((p) => p.map((x) => (x.tmp === tmp ? { ...x, error: friendlyError(e) } : x)));
     }
   }
 

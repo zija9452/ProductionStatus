@@ -18,6 +18,7 @@ import { ListSkeleton } from "@/components/ui/Loaders";
 import { PartsBar, SelectedPreview, TickAll } from "./PartsBar";
 import { SidePanel } from "./StageTop";
 import { SendIcon } from "./QuickForward";
+import { friendlyError } from "@/lib/domain/errors";
 
 type Pieces = Awaited<ReturnType<typeof confirmationPieces>>;
 /**
@@ -123,7 +124,7 @@ export function ConfirmationForm({ code, adminOnly, incharge, onClose, onDone, o
       await uploadToTarget(t.data, file, (progress) => set({ progress }));
       set({ progress: 100, done: { id: tmp, provider: t.data.provider, key: t.data.key, name: file.name, mime, size: file.size } });
     } catch (e) {
-      set({ error: e instanceof Error ? e.message : String(e) });
+      set({ error: friendlyError(e) });
     }
   }
 

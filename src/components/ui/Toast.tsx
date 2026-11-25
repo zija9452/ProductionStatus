@@ -1,14 +1,10 @@
 "use client";
 
 import { createContext, use, useCallback, useEffect, useState, type ReactNode } from "react";
+import { isConnectionError } from "@/lib/domain/errors";
 import { NET_ERROR } from "@/lib/domain/request";
 
-/** A network failure, not a bug: an Event thrown as an error (a socket or image), or the browser's failed fetch. */
-export function isConnectionError(reason: unknown): boolean {
-  if (typeof Event !== "undefined" && reason instanceof Event) return true;
-  const msg = reason instanceof Error ? reason.message : typeof reason === "string" ? reason : "";
-  return /failed to fetch|networkerror|load failed|fetch failed|network request failed|connection (closed|lost|refused)|websocket/i.test(msg);
-}
+export { isConnectionError };
 
 const ToastContext = createContext<(text: string) => void>(() => {});
 

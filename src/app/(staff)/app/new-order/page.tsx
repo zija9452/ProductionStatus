@@ -5,8 +5,9 @@ import { OrderWizardClient } from "@/components/requests/OrderWizardClient";
 import { ListSkeleton } from "@/components/ui/Loaders";
 import { requireAdmin } from "@/lib/auth/guards";
 import { db, schema } from "@/lib/db/client";
-import { byOrder, latestTerms } from "@/lib/admin/queries";
+import { latestTerms, orderFabrics } from "@/lib/admin/queries";
 import { customerCatalog } from "@/lib/requests/products";
+import { fabricLabel } from "@/lib/domain/products";
 import { approvedMockups, lastOrderFabric } from "@/lib/requests/queries";
 import { CustomerPick } from "./customer-pick";
 
@@ -23,8 +24,9 @@ async function NewOrderBody({ searchParams }: { searchParams: PageProps<"/app/ne
   if (!c) return <CustomerPick customers={customers} />;
   const [mockups, fabrics, catalog, last, terms] = await Promise.all([
     approvedMockups(c.id),
-    db().select({ name: schema.fabric.name }).from(schema.fabric).where(eq(schema.fabric.active, true)).orderBy(...byOrder(schema.fabric.sortOrder), asc(schema.fabric.name)),
-    customerCatalog(c.id),
+    // Spec 017: the customer's own products and fabrics first, then the global ones (only here, never in the portal).
+    orderFabrics(c.id, true),
+    customerCatalog(c.id, { withGlobal: true }),
     lastOrderFabric(c.id),
     latestTerms(c.id),
   ]);
@@ -35,8 +37,8 @@ async function NewOrderBody({ searchParams }: { searchParams: PageProps<"/app/ne
         <b>{c.name}</b>
         <Link href="/app/new-order" className="text-[13px] font-semibold text-accent">Change</Link>
       </div>
-      <OrderWizardClient key={c.id} admin customerId={c.id} mockups={mockups} fabrics={fabrics.map((f) => f.name)} hasTerms={!!terms}
-        lastFabric={last && fabrics.some((f) => f.name === last) ? last : undefined} products={catalog.map((x) => ({ id: x.id, label: x.label }))} />
+      <OrderWizardClient key={c.id} admin customerId={c.id} mockups={mockups} fabrics={fabrics} hasTerms={!!terms}
+        lastFabric={((f) => (f ? fabricLabel(f) : undefined))(fabrics.find((f) => fabricLabel(f) === last) ?? fabrics.find((f) => f.name === last))} products={catalog.map((x) => ({ id: x.id, label: x.label, group: `${x.groups[0]?.name ?? "Other"}${x.global ? " (Global)" : ""}`, styles: x.styles }))} />
     </>
   );
 }

@@ -25,6 +25,7 @@ import { MAX_FILE_BYTES, MSG, NET_ERROR } from "@/lib/domain/request";
 import { ampm } from "@/lib/domain/time";
 import { ConfirmationForm } from "./ConfirmationTop";
 import { SidePanel } from "./StageTop";
+import { friendlyError } from "@/lib/domain/errors";
 
 type Flt = "open" | "confirmed" | "all";
 const when = (s: string) => ampm(new Date(s).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true }));
@@ -316,7 +317,7 @@ function Party({ d, channel, messages, pill, buttons, intro, onDone, draft, peer
       await uploadToTarget(t.data, file, (progress) => set({ progress }));
       set({ progress: 100, done: { id: tmp, provider: t.data.provider, key: t.data.key, name: file.name, mime, size: file.size } });
     } catch (e) {
-      set({ error: e instanceof Error ? e.message : String(e) });
+      set({ error: friendlyError(e) });
     }
   }
   function drop(u: Up) {

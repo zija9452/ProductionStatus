@@ -19,7 +19,12 @@ export type PickCategory = {
   orderNote?: string;
   /** Old design: the team it was made for (owner 2026-11-11), the order's title. */
   team?: string;
+  /** Old design: the product's style (owner 2026-11-24: category → article → style, from the catalog). */
+  style?: string;
 };
+
+/** An article an old design can be (spec 017): from the catalog, with its category and styles. */
+export type OldDesignProduct = { id: string; label: string; group: string; styles: string[] };
 /** The customer's uploaded Excel itself (owner 2026-11-06), kept with the order as they sent it. */
 export type OriginalFile = { id: string; provider: "cloudinary" | "r2" | "dev-local"; key: string; name: string; mime: string; size: number };
 export type Pick = { code: string; categories: PickCategory[]; sheets: (SheetInput & { no: number; fileName?: string; original?: OriginalFile })[] };

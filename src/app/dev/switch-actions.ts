@@ -8,6 +8,7 @@ import { ACTIVE_ROLE_COOKIE } from "@/lib/auth/guards";
 import { db, schema } from "@/lib/db/client";
 import { defaultPage } from "@/lib/domain/nav";
 import { roleName } from "@/lib/domain/roles";
+import { safe } from "@/lib/safe-action";
 
 export type DevAccount = { id: string; name: string; label: string; group: string };
 
@@ -33,7 +34,7 @@ export async function devAccounts(): Promise<{ me: string | null; list: DevAccou
 }
 
 /** DEVELOPMENT ONLY: signs in as this user (no password) and returns their start page. */
-export async function devSwitch(userId: string): Promise<{ ok: true; to: string } | { ok: false; error: string }> {
+export const devSwitch = safe(async function devSwitch(userId: string): Promise<{ ok: true; to: string } | { ok: false; error: string }> {
   if (!(await devAllowed())) return { ok: false, error: "Development only." };
   const u = await db().query.user.findFirst({ where: eq(schema.user.id, userId) });
   if (!u || u.status !== "active") return { ok: false, error: "Account not found or disabled." };
@@ -47,4 +48,4 @@ export async function devSwitch(userId: string): Promise<{ ok: true; to: string 
   });
   jar.delete(ACTIVE_ROLE_COOKIE);
   return { ok: true, to: u.kind === "customer" ? "/portal/status" : defaultPage(u.roles[0], u.department) };
-}
+});

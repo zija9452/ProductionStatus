@@ -125,3 +125,8 @@ export const PART_SIDES = ["front", "back", "right", "left", "other"] as const;
 export type PartSide = (typeof PART_SIDES)[number];
 /** The description field of each part. */
 export const PART_FIELD = { front: "frontDesc", back: "backDesc", right: "rightDesc", left: "leftDesc", other: "otherDesc" } as const;
+
+/** An order form's fabric (spec 017): its name (what the order keeps) and GSM. */
+export type FabricChoice = { name: string; gsm: number | null };
+/** How a fabric is shown to customers and staff (owner 2026-11-24): "Polyzone 160 GSM"; just the name without a GSM. */
+export const fabricLabel = (f: FabricChoice) => (f.gsm ? `${f.name} ${f.gsm} GSM` : f.name);

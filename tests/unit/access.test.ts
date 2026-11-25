@@ -66,7 +66,7 @@ describe("canAccess", () => {
     expect(canAccess(staff(["admin"]), "admin", "/app/administration/users")).toBe(true);
     expect(canAccess(staff(["admin"]), "admin", "/app/administration/fabrics")).toBe(true);
     const cust = "/app/administration/customers/8d5c8d4e-8a7b-4c1e-9d2f-0a1b2c3d4e5f";
-    expect(canAccess(staff(["admin"]), "admin", `${cust}/size-specs`)).toBe(true);
+    expect(canAccess(staff(["admin"]), "admin", `${cust}/catalog`)).toBe(true);
     expect(canAccess(staff(["admin"]), "admin", `${cust}/nope`)).toBe(false);
     expect(canAccess(staff(["admin"]), "admin", "/app/administration/customers/abc/pattern")).toBe(false);
     expect(canAccess(staff(["incharge"], "filing"), "incharge", `${cust}/details`)).toBe(false);
@@ -79,5 +79,13 @@ describe("canAccess", () => {
   it("office folder page only for admin, incharge, designer", () => {
     expect(canAccess(staff(["incharge"], "filing"), "incharge", "/app/office-folder")).toBe(true);
     expect(canAccess(staff(["cutting"]), "cutting", "/app/office-folder")).toBe(false);
+  });
+});
+
+describe("Spec 017: Catalog, Fabrics, Width & Height", () => {
+  const admin = staff(["admin"]);
+  it("open for Admin; the old Categories / Products / Styles addresses still open (they go to Catalog)", () => {
+    for (const s of ["catalog", "fabrics", "width-height", "categories", "products", "styles"]) expect(canAccess(admin, "admin", `/app/administration/${s}`)).toBe(true);
+    expect(canAccess(admin, "admin", "/app/administration/customers/8d5c8d4e-8a7b-4c1e-9d2f-0a1b2c3d4e5f/width-height")).toBe(true);
   });
 });

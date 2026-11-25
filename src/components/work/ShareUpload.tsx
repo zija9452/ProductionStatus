@@ -9,6 +9,7 @@ import type { DraftFile } from "@/lib/domain/request";
 import { downloadFolder, folderRoot, makeShareFolder, readShareFiles, removeShareFolder, requestShareAccess, shareStatus, shareSupported, writeShareFile } from "@/lib/storage/share-client";
 import { commonFolder, PORTAL_DIR, PRINT_FILES_DIR, safeSegment, shareFolder, shareUnc, type ShareRequest } from "@/lib/storage/share-paths";
 import { FolderPicker } from "./FolderPicker";
+import { friendlyError } from "@/lib/domain/errors";
 
 type State = "loading" | "unsupported" | "none" | "prompt" | "connected";
 
@@ -42,7 +43,7 @@ function whyNot(e: unknown, f: File): string {
   if (e instanceof DOMException && (e.name === "NotFoundError" || e.name === "NotReadableError")) {
     return f.size === 0 ? "empty or not on this PC" : "cannot read it on this PC (moved, or OneDrive online-only)";
   }
-  return e instanceof Error ? e.message : String(e);
+  return friendlyError(e);
 }
 
 
@@ -218,7 +219,7 @@ export function ShareUpload({ req, rev, files, onChange, disabled = false, folde
       out.push(...saved.filter((x): x is DraftFile => x !== null));
       if (stop !== null) throw stop;
     } catch (e) {
-      lost = `Saving to the folder stopped after ${out.length} of ${todo.length} files (${e instanceof Error ? e.message : String(e)}). Check the network or the USB and pick them again; saved files are replaced.`;
+      lost = `Saving to the folder stopped after ${out.length} of ${todo.length} files (${friendlyError(e)}). Check the network or the USB and pick them again; saved files are replaced.`;
     } finally {
       setError([lost, skipped.length ? `Not saved (${skipped.length}): ${skipped.join(", ")}. Fix them and pick again; saved files are replaced.` : ""].filter(Boolean).join(" "));
       setBusy(null);
@@ -631,7 +632,7 @@ function ShareDownload({ files, folder }: { files: { key: string; name: string; 
       if (e instanceof DOMException && e.name === "AbortError") return;
       fail(copying && e instanceof DOMException && e.name === "NotFoundError"
         ? "A file is not on the local server any more. Ask the designer to upload the print files again."
-        : copying ? `Could not download the files: ${e instanceof Error ? e.message : String(e)}` : notConnected);
+        : copying ? `Could not download the files: ${friendlyError(e)}` : notConnected);
     } finally {
       setBusy(null);
     }

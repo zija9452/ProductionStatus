@@ -6,6 +6,7 @@ import { z } from "zod";
 import { logAdmin } from "@/lib/admin/log";
 import { requireAdmin, requireStaff } from "@/lib/auth/guards";
 import { db, schema } from "@/lib/db/client";
+import { safe } from "@/lib/safe-action";
 
 /**
  * Administration → Instructions (owner 2026-11-16): the instructions Admin keeps ready, one list for every order; the
@@ -36,7 +37,7 @@ const Input = z.object({
   active: z.boolean(),
 });
 
-export async function saveInstruction(input: unknown): Promise<Result> {
+export const saveInstruction = safe(async function saveInstruction(input: unknown): Promise<Result> {
   const { user } = await requireAdmin();
   const p = Input.safeParse(input);
   if (!p.success) return { ok: false, error: p.error.issues[0].message };
@@ -52,14 +53,14 @@ export async function saveInstruction(input: unknown): Promise<Result> {
   await logAdmin(user.id, "instruction", row.id, id ? "Updated" : "Created", data);
   refresh();
   return { ok: true };
-}
+});
 
 /** Orders that picked it keep its text on their artwork. */
-export async function deleteInstruction(id: string): Promise<Result> {
+export const deleteInstruction = safe(async function deleteInstruction(id: string): Promise<Result> {
   const { user } = await requireAdmin();
   const [row] = await db().delete(instructionOption).where(eq(instructionOption.id, String(id))).returning({ id: instructionOption.id });
   if (!row) return { ok: false, error: "Instruction not found." };
   await logAdmin(user.id, "instruction", row.id, "Deleted");
   refresh();
   return { ok: true };
-}
+});

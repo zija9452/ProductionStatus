@@ -7,6 +7,7 @@ import type { Column } from "@/components/ui/DataTable";
 import { ErrorBox, Field, Input, Select } from "@/components/ui/Field";
 import type { ProductRow } from "@/lib/admin/queries";
 import type { schema } from "@/lib/db/client";
+import { fabricLabel } from "@/lib/domain/products";
 import { AdminList, useRun } from "./AdminList";
 import { nextOrder } from "./CatalogForms";
 
@@ -40,9 +41,14 @@ function PriceForm({ customerId, row, next, categories, fabrics, close }: { cust
           {categories.filter((c) => c.active || c.id === row?.categoryId).map((c) => <option key={c.id} value={c.id}>{c.label}{c.active ? "" : " (hidden)"}</option>)}
         </Select>
       </Field>
+      {/* Spec 017 (owner 2026-11-24): a dropdown of this customer's own fabrics (Fabrics tab), not free text. */}
       <Field label="Fabric">
-        <Input list="fabric-names" value={v.fabricName} onChange={(e) => setV({ ...v, fabricName: e.target.value })} required />
-        <datalist id="fabric-names">{fabrics.map((f) => <option key={f.id} value={f.name} />)}</datalist>
+        <Select value={v.fabricName} onChange={(e) => setV({ ...v, fabricName: e.target.value })} required>
+          <option value="">{fabrics.length ? "Choose a fabric" : "No fabrics yet: add them on the Fabrics tab"}</option>
+          {/* The price keeps the label, "Polyzone 160 GSM" (owner 2026-11-25: one name may have several GSMs). */}
+          {fabrics.filter((f) => f.active || fabricLabel(f) === row?.fabricName).map((f) => <option key={f.id} value={fabricLabel(f)}>{fabricLabel(f)}{f.active ? "" : " (hidden)"}</option>)}
+          {row && !fabrics.some((f) => fabricLabel(f) === row.fabricName) && <option value={row.fabricName}>{row.fabricName}</option>}
+        </Select>
       </Field>
       <div className="grid grid-cols-3 gap-2">
         <Field label="1–49 pcs (Rs)"><Input type="number" min={0} step={1} value={v.price1} onChange={num("price1")} /></Field>

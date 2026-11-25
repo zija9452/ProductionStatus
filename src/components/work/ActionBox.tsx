@@ -30,6 +30,7 @@ import { DesignerOptions } from "./AssignDialog";
 import { SendIcon } from "./QuickForward";
 import { PanelSlot } from "./StageTop";
 import { kindOf } from "@/lib/domain/history-kind";
+import { friendlyError } from "@/lib/domain/errors";
 
 /**
  * `preview`: a local object URL so the designer can see what they picked before submitting. `itemId`: the article the
@@ -173,7 +174,7 @@ export function ActionBox({ d, onDone, plain = false, onCancel }: { d: StaffDeta
       // files (owner 2026-11-13: the Checker prints it for production). Only when this PC is connected to the server.
       if (isO) await copyArtwork(file);
     } catch (e) {
-      const why = e instanceof Error ? e.message : String(e);
+      const why = friendlyError(e);
       setUps((u) => u.map((x) => (x.tmp === tmp ? { ...x, error: why } : x)));
       // Say why, not only "Failed" on the picture.
       setError(`${file.name}: ${why}`);
@@ -205,7 +206,7 @@ export function ActionBox({ d, onDone, plain = false, onCancel }: { d: StaffDeta
       setUps((x) => x.map((y) => (y.tmp === u.tmp ? { ...y, sending: false, progress: 100, done, draftId: saved.id, picked: undefined } : y)));
       return saved.id;
     } catch (e) {
-      const why = e instanceof Error ? e.message : String(e);
+      const why = friendlyError(e);
       setUps((x) => x.map((y) => (y.tmp === u.tmp ? { ...y, sending: false, error: why } : y)));
       throw new Error(`${file.name}: ${why}`);
     }
@@ -245,7 +246,7 @@ export function ActionBox({ d, onDone, plain = false, onCancel }: { d: StaffDeta
           const todo = ups.filter((u) => u.picked && ready.some((it) => it.id === u.itemId));
           for (const u of todo) ids[u.tmp] = await sendPicked(u);
         } catch (e) {
-          return setError(e instanceof Error ? e.message : NET_ERROR);
+          return setError(friendlyError(e));
         }
       }
       const res = await runStaffAction({
@@ -287,13 +288,15 @@ export function ActionBox({ d, onDone, plain = false, onCancel }: { d: StaffDeta
   const isMine = (it: (typeof r.items)[number]) => it.stage === "designer" && (it.designerId ?? r.designerId) === d.meId;
   const mineNow = byArticle ? r.items.filter(isMine) : [];
   const kept = (id: string) => articlePictures(r.files, id, r.rev);
-  /**
-   * Picture ids an article's new revision will have (owner 2026-11-04: new uploads only, the designer does not see
-   * the last revision) and its main one: the pick, else the first.
-   */
-  const picIds = (id: string) => ups.filter((u) => u.itemId === id && (!u.error || u.picked)).map((u) => u.draftId ?? u.tmp);
-  const mainOf = (id: string) => { const ids = picIds(id); return ids.find((x) => x === mainPick[id]) ?? ids[0]; };
-  const makeMain = (itemId: string, id: string) => setMainPick((m) => ({ ...m, [itemId]: id }));
+  // An article's new revision has only the new uploads (owner 2026-11-04: the designer does not see the last one); its
+  // main one is the pick, else the first. The pick is kept by the picture's `tmp` (it gets a draft id only when Submit uploads it), so it stays main on the
+  // screen while Submit uploads; the first picture only when none was picked (owner 2026-11-25).
+  const mainOf = (id: string) => {
+    const mine = ups.filter((u) => u.itemId === id && (!u.error || u.picked));
+    const m = mine.find((u) => mainPick[id] === u.tmp || mainPick[id] === u.draftId) ?? mine[0];
+    return m && (m.draftId ?? m.tmp);
+  };
+  const makeMain = (itemId: string, tmp: string) => setMainPick((m) => ({ ...m, [itemId]: tmp }));
   // Articles with a new picture go on Submit; the designer's others stay with them (owner 2026-10-28).
   // Article-wise: an article with a new picture (picked or saved) goes on Submit.
   // A picked one that failed to upload is tried again on the next Submit.
@@ -401,7 +404,7 @@ export function ActionBox({ d, onDone, plain = false, onCancel }: { d: StaffDeta
                     <FileTile key={u.tmp} name={u.name} mime={u.mime} url={u.preview} href={u.preview}
                       progress={u.done || (u.picked && !u.sending) ? undefined : u.progress} error={u.error}
                       onRemove={pending ? undefined : () => { dropUp(u); }}
-                      main={mainOf(it.id) === (u.draftId ?? u.tmp)} onMain={pending ? undefined : () => makeMain(it.id, u.draftId ?? u.tmp)} />
+                      main={mainOf(it.id) === (u.draftId ?? u.tmp)} onMain={pending ? undefined : () => makeMain(it.id, u.tmp)} />
                   ))}
                   <AddFileTile label="Upload" onPick={(fs) => fs.forEach((f) => upload(f, it.id))} />
                 </div>

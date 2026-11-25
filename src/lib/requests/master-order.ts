@@ -1,7 +1,8 @@
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, isNull, or, sql } from "drizzle-orm";
 import { db, schema, withTx } from "@/lib/db/client";
-import { listCategories, printLists, transferLists } from "@/lib/admin/queries";
+import { printLists, transferLists } from "@/lib/admin/queries";
 import { formatCode } from "@/lib/domain/request";
+import { fabricLabel } from "@/lib/domain/products";
 import { partCode } from "@/lib/domain/sub-orders";
 import { printRunText } from "@/lib/domain/printing";
 import { transferRunText } from "@/lib/domain/transfer";
@@ -29,8 +30,13 @@ export type MasterOrder = {
 export async function masterLists() {
   const [clients, products, fabrics, designers, print, transfer] = await Promise.all([
     db().select({ id: customer.id, name: customer.clubName }).from(customer).orderBy(asc(customer.clubName)),
-    listCategories(),
-    db().select({ name: fabric.name }).from(fabric).where(eq(fabric.active, true)).orderBy(asc(fabric.sortOrder), asc(fabric.name)),
+    // Spec 017: the global catalog and every client's own; the form shows the chosen client's own and the global ones.
+    db().select().from(schema.category).where(eq(schema.category.active, true)).orderBy(asc(schema.category.sortOrder), asc(schema.category.name))
+      .then(async (rows) => {
+        const groups = new Map((await db().select({ id: schema.articleGroup.id, name: schema.articleGroup.name }).from(schema.articleGroup)).map((g) => [g.id, g.name]));
+        return rows.map((p) => ({ ...p, label: p.groupId && groups.get(p.groupId) ? `${groups.get(p.groupId)} · ${p.name}` : p.name }));
+      }),
+    db().select({ name: fabric.name, gsm: fabric.gsm, customerId: fabric.customerId }).from(fabric).where(eq(fabric.active, true)).orderBy(asc(fabric.sortOrder), asc(fabric.name)),
     db().select({ id: user.id, name: user.name }).from(user)
       .where(and(eq(user.kind, "staff"), eq(user.status, "active"), eq(user.department, "filing"), sql`'designer'::role = any(${user.roles})`)).orderBy(user.name),
     printLists(),
@@ -38,8 +44,8 @@ export async function masterLists() {
   ]);
   return {
     clients,
-    products: products.filter((p) => p.active).map((p) => ({ id: p.id, name: p.label, route: p.defaultRoute })),
-    fabrics: fabrics.map((f) => f.name), designers, print, transfer,
+    products: products.map((p) => ({ id: p.id, name: p.label, route: p.defaultRoute, customerId: p.customerId })),
+    fabrics, designers, print, transfer,
   };
 }
 
@@ -47,9 +53,10 @@ export async function masterLists() {
 export async function createMasterOrder(m: MasterOrder, actorId: string): Promise<{ ok: true; id: string; code: string } | { ok: false; error: string }> {
   const [cust] = await db().select({ id: customer.id }).from(customer).where(eq(customer.id, m.customerId));
   if (!cust) return { ok: false, error: "Choose the client." };
-  const [product] = await db().select({ id: schema.category.id, name: schema.category.name, route: schema.category.defaultRoute }).from(schema.category)
+  const [product] = await db().select({ id: schema.category.id, name: schema.category.name, route: schema.category.defaultRoute, customerId: schema.category.customerId }).from(schema.category)
     .where(eq(schema.category.id, m.categoryId));
-  if (!product) return { ok: false, error: "Choose the product." };
+  // Spec 017: the client's own product or a global one, never another client's.
+  if (!product || (product.customerId !== null && product.customerId !== m.customerId)) return { ok: false, error: "Choose the product." };
   // A product cut straight from fabric skips Printing and Transfer (route "cutting").
   const steps = MASTER_STEPS.filter((s) => product.route === "printing" || (s !== "printing" && s !== "transfer"));
   const today = new Date().toISOString().slice(0, 10);
@@ -59,6 +66,13 @@ export async function createMasterOrder(m: MasterOrder, actorId: string): Promis
   if (pieces < 1) return { ok: false, error: "Add the sizes and their qty." };
   const designer = m.designerId ? (await db().select({ name: user.name }).from(user).where(eq(user.id, m.designerId)))[0] : null;
   if (m.designerId && !designer) return { ok: false, error: "Choose the designer again." };
+  // Spec 017: the form sends the label, "Polyzone 160 GSM" (owner 2026-11-25: one name may have several GSMs), which
+  // the line keeps; a bare name (older form) takes the client's own fabric first, then a global one of that name.
+  const fabricRows = await db().select({ name: fabric.name, gsm: fabric.gsm, own: fabric.customerId }).from(fabric)
+    .where(or(eq(fabric.customerId, m.customerId), isNull(fabric.customerId)));
+  const byName = fabricRows.filter((x) => x.name === m.fabric);
+  const f = fabricRows.find((x) => fabricLabel(x) === m.fabric) ?? byName.find((x) => x.own) ?? byName[0];
+  const fabricText = f ? fabricLabel(f) : m.fabric;
 
   const at = (d: string) => new Date(`${d}T12:00:00`);
   return withTx(async (tx) => {
@@ -76,7 +90,7 @@ export async function createMasterOrder(m: MasterOrder, actorId: string): Promis
     await tx.insert(requestDesign).values({ requestId: id, key: 1, label: m.title });
     await tx.insert(requestItem).values({
       id: crypto.randomUUID(), requestId: id, position: 0, designKey: 1, categoryId: product.id, categoryName: product.name,
-      itemName: m.itemName, fabric: m.fabric, colorType: m.colorType, sizes: m.sizes, route: product.route,
+      itemName: m.itemName, fabric: fabricText, colorType: m.colorType, sizes: m.sizes, route: product.route,
     });
     if (m.print && m.machine && steps.includes("printing")) {
       await tx.insert(printRun).values({ requestId: id, machine: m.machine, ...m.print, printSize: m.print.printSize || null, actorId, at: at(m.dates.printing) });

@@ -37,6 +37,8 @@ export function ArtworkSheet({ a, edit }: { a: Pick<ArtworkView, "header" | "par
   };
   const block = "grid min-w-0 grid-cols-[auto_minmax(0,1fr)] content-start gap-x-1.5 gap-y-0.5";
   const { top, hero, rest } = layout(a.parts);
+  // The Front's width on the page: the neck is never wider (owner 2026-11-25: a long thin neck filled the whole width).
+  const [heroW, setHeroW] = useState<number>();
   const ins = a.instructions ?? [];
   const spots = a.notesLayout ?? {};
   const depts = (["general", "finishing"] as const).filter((d) => ins.some((x) => x.dept === d));
@@ -69,8 +71,8 @@ export function ArtworkSheet({ a, edit }: { a: Pick<ArtworkView, "header" | "par
           {/* eslint-disable-next-line @next/next/no-img-element -- a static logo, also printed */}
           <img src="/logo.png" alt="" aria-hidden className="pointer-events-none absolute top-1/2 left-1/2 h-[80%] w-auto -translate-x-1/2 -translate-y-1/2 opacity-[.07]" />
           {/* The neck above Front and Back, in the middle (owner 2026-11-17), smaller than them. */}
-          {top.length > 0 && <Row parts={top} grow={!hero.length ? 1 : rest.length ? 0.8 : 0.45} at={(p) => a.parts.indexOf(p)} edit={edit} />}
-          {hero.length > 0 && <Row parts={hero} grow={rest.length ? 2.4 : 1} at={(p) => a.parts.indexOf(p)} edit={edit} />}
+          {top.length > 0 && <Row parts={top} grow={!hero.length ? 1 : rest.length ? 0.8 : 0.45} at={(p) => a.parts.indexOf(p)} edit={edit} maxW={hero.length ? heroW : undefined} />}
+          {hero.length > 0 && <Row parts={hero} grow={rest.length ? 2.4 : 1} at={(p) => a.parts.indexOf(p)} edit={edit} onWidth={top.length ? setHeroW : undefined} />}
           {rest.map((row, i) => <Row key={i} parts={row} grow={1} at={(p) => a.parts.indexOf(p)} edit={edit} />)}
         </div>
       )}
@@ -180,7 +182,22 @@ export function ArtworkPage({ children }: { children: React.ReactNode }) {
  * the row takes `grow` shares of the height. Each part is only as wide as its picture at the row's height (owner
  * 2026-11-17: no empty space around it), the next part right after; a full row shrinks all of them alike.
  */
-function Row<P extends { name: string; url: string | null; shareKey?: string | null; shareRoot?: string | null; scale?: number; rotate?: number; x?: number; y?: number }>({ parts, grow, at, edit }: { parts: P[]; grow: number; at: (p: P) => number; edit?: SheetEdit }) {
+function Row<P extends { name: string; url: string | null; shareKey?: string | null; shareRoot?: string | null; scale?: number; rotate?: number; x?: number; y?: number }>({ parts, grow, at, edit, maxW, onWidth }: {
+  parts: P[]; grow: number; at: (p: P) => number; edit?: SheetEdit;
+  /** The widest a part may be (page pixels): the neck row gets the Front's width (owner 2026-11-25). */
+  maxW?: number;
+  /** Told the first part's width (page pixels) whenever it changes: the Front's, for the neck row. */
+  onWidth?: (w: number) => void;
+}) {
+  const first = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const el = first.current;
+    if (!onWidth || !el) return;
+    // offsetWidth: the page's own pixels, not the on-screen scaled ones (the same as maxW is used in).
+    const ro = new ResizeObserver(() => onWidth(el.offsetWidth));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [onWidth]);
   // Each picture's width ÷ height, known once it loads (a square until then, and with no picture).
   const [shape, setShape] = useState<Record<string, number>>({});
   // A picture being moved (owner 2026-11-17: put anywhere): it moves once the pointer goes 5px, so a click still
@@ -207,8 +224,8 @@ function Row<P extends { name: string; url: string | null; shareKey?: string | n
         const off = { x: p.x ?? 0, y: p.y ?? 0 };
         const shifted = off.x !== 0 || off.y !== 0;
         return (
-          <figure key={i} className={`group relative m-0 flex min-h-0 min-w-0 flex-col ${shifted ? "z-10" : ""}`}
-            style={{ flex: "0 1 auto", width: `calc(${ar} * (100cqh - 1rem))`, translate: shifted ? `${off.x}px ${off.y}px` : undefined }}>
+          <figure key={i} ref={i === at(parts[0]) ? first : undefined} className={`group relative m-0 flex min-h-0 min-w-0 flex-col ${shifted ? "z-10" : ""}`}
+            style={{ flex: "0 1 auto", width: `calc(${ar} * (100cqh - 1rem))`, maxWidth: maxW ? `${maxW}px` : undefined, translate: shifted ? `${off.x}px ${off.y}px` : undefined }}>
             {/* The whole picture, never cut. Editing: drag it anywhere on the page (owner 2026-11-17). */}
             <div className={`relative min-h-0 flex-1 ${edit ? "cursor-move touch-none select-none" : ""}`}
               {...(edit ? {
@@ -245,7 +262,7 @@ function Row<P extends { name: string; url: string | null; shareKey?: string | n
                 </>
                 : src ? (
                   // eslint-disable-next-line @next/next/no-img-element -- server / storage pictures
-                  <img src={src} alt={p.name} onLoad={loaded(pic ?? src)} ref={(el) => { if (el?.complete && el.naturalWidth) loaded(pic ?? src)({ currentTarget: el } as React.SyntheticEvent<HTMLImageElement>); }} className="absolute inset-0 block h-full w-full object-contain" />
+                  <img src={src} alt={p.name} onLoad={loaded(pic ?? src)} ref={(el) => { if (el?.complete && el.naturalWidth) loaded(pic ?? src)({ currentTarget: el } as React.SyntheticEvent<HTMLImageElement>); }} className="absolute inset-0 block h-full w-full object-contain object-bottom" />
                 ) : <span className="absolute inset-0 grid place-items-center p-1 text-center text-black/35">{missing ?? "No picture"}</span>}
               </PartSrc>
               </div>
@@ -378,7 +395,7 @@ function PicSlot({ part, url, missing, onLoad, onPicked }: { part: string; url: 
       <button type="button" onClick={() => input.current?.click()} title={url ? "Click to replace the picture" : "Click to add a picture"}
         className={`group/pic absolute inset-0 cursor-pointer ${url ? "hover:outline hover:outline-1 hover:outline-dashed hover:outline-brand" : "outline outline-1 outline-dashed outline-bad"}`}>
         {/* eslint-disable-next-line @next/next/no-img-element -- signed storage URLs */}
-        {url ? <img src={url} alt={part} onLoad={onLoad} draggable={false} className="absolute inset-0 block h-full w-full object-contain" />
+        {url ? <img src={url} alt={part} onLoad={onLoad} draggable={false} className="absolute inset-0 block h-full w-full object-contain object-bottom" />
           : <span className="absolute inset-0 grid place-items-center p-1 text-center text-black/45">{missing ?? "+ Add picture"}</span>}
         {url && <span className="absolute inset-x-0 bottom-0 hidden bg-black/70 py-0.5 text-center text-[10px] font-semibold text-white group-hover/pic:block">Replace picture</span>}
         {error && <span className="absolute inset-x-0 bottom-0 bg-bad/90 px-1 py-0.5 text-center text-[10px] text-white">{error}</span>}

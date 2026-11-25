@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Category, CustomerDoc, PriceRow, StaffCreate, StaffUpdate, Terms, UploadRequest, Style } from "@/lib/admin/schemas";
+import { Category, CustomerDoc, Fabric, Named, PanelSizes, PriceRow, StaffCreate, StaffUpdate, Terms, UploadRequest, Style } from "@/lib/admin/schemas";
 
 describe("StaffCreate", () => {
   const ok = { name: "Bilal", username: " Bilal ", email: "", role: "filing-designer", password: "12345678" };
@@ -40,6 +40,10 @@ it("Style needs a product, a name, and one main mockup pattern and size spec", (
   expect(Style.safeParse({ ...s, categoryId: "" }).success).toBe(false);
   expect(Style.safeParse({ ...s, mockups: [] }).success).toBe(false);
   expect(Style.safeParse({ ...s, patterns: ["Front", "front"] }).success).toBe(false);
+  // Spec 017: sizes in order, no repeats; left out = none.
+  expect(Style.parse(s).sizes).toEqual([]);
+  expect(Style.parse({ ...s, sizes: [" S ", "M"] }).sizes).toEqual(["S", "M"]);
+  expect(Style.safeParse({ ...s, sizes: ["M", "m"] }).success).toBe(false);
   expect(Style.safeParse({ ...s, specs: [{ file: png, isMain: false }] }).success).toBe(false);
   expect(Style.safeParse({ ...s, mockups: [{ file: png, isMain: true }, { file: png, isMain: true }] }).success).toBe(false);
   expect(Style.safeParse({ ...s, mockups: [{ file: { ...png, name: "r.zip", mime: "application/zip" }, isMain: true }] }).success).toBe(true);
@@ -90,3 +94,31 @@ it("PriceRow prices are whole non-negative rupees", () => {
 });
 
 it("Terms cannot be empty", () => expect(Terms.safeParse({ customerId: CUST, body: "   " }).success).toBe(false));
+
+describe("Spec 017: customer catalog", () => {
+  const STYLE = "2d5c8d4e-8a7b-4c1e-9d2f-0a1b2c3d4e5f";
+  it("Named and Fabric are global unless a customer is given", () => {
+    expect(Named.parse({ name: "Baseball", active: true, sortOrder: 0 }).customerId).toBeNull();
+    expect(Named.parse({ name: "Baseball", active: true, sortOrder: 0, customerId: CUST }).customerId).toBe(CUST);
+    expect(Named.safeParse({ name: "Baseball", active: true, sortOrder: 0, customerId: "x" }).success).toBe(false);
+  });
+  it("Fabric needs a whole GSM from 1 to 2000", () => {
+    const f = { name: "Interlock", active: true, sortOrder: 0 };
+    expect(Fabric.safeParse(f).success).toBe(false);
+    expect(Fabric.safeParse({ ...f, gsm: 0 }).success).toBe(false);
+    expect(Fabric.safeParse({ ...f, gsm: 160.5 }).success).toBe(false);
+    expect(Fabric.safeParse({ ...f, gsm: 2001 }).success).toBe(false);
+    expect(Fabric.parse({ ...f, gsm: 160, customerId: CUST })).toMatchObject({ gsm: 160, customerId: CUST });
+  });
+  it("PanelSizes takes inches (empty = not given) with up to 4 decimals, no small limit", () => {
+    const cell = (width: string, height: string) => ({ styleId: STYLE, cells: [{ panel: "Front", size: "M", width, height }] });
+    expect(PanelSizes.parse(cell("18.5", "")).cells[0]).toMatchObject({ width: "18.5", height: null });
+    expect(PanelSizes.parse(cell(" 20.125 ", "28")).cells[0]).toMatchObject({ width: "20.125", height: "28" });
+    expect(PanelSizes.parse(cell("120", "3600")).cells[0]).toMatchObject({ width: "120", height: "3600" });
+    expect(PanelSizes.parse(cell("22.1727", "31.5556")).cells[0]).toMatchObject({ width: "22.1727", height: "31.5556" });
+    expect(PanelSizes.safeParse(cell("18.12345", "1")).success).toBe(false);
+    expect(PanelSizes.safeParse(cell("100000", "1")).success).toBe(false);
+    expect(PanelSizes.safeParse(cell("-1", "1")).success).toBe(false);
+    expect(PanelSizes.safeParse(cell("18in", "1")).success).toBe(false);
+  });
+});

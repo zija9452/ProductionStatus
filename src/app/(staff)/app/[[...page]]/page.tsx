@@ -16,6 +16,8 @@ import { ConfirmationList } from "@/components/work/ConfirmationList";
 import { inboxConfirmations, listConfirmations } from "@/lib/requests/confirmations";
 import { listRequestPage, type ListFilter } from "@/lib/requests/queries";
 import { overviewTiles } from "@/lib/requests/page-counts";
+import { estimateOrders } from "@/lib/requests/fabric-use";
+import { FabricUse } from "@/components/work/FabricUse";
 import { ProductionBoard, StraightToCutting } from "@/components/work/Production";
 import { defaultPage, navFor } from "@/lib/domain/nav";
 import { roleName, type Stage } from "@/lib/domain/roles";
@@ -142,13 +144,15 @@ async function StaffPageBody({ params }: { params: PageProps<"/app/[[...page]]">
   return (
     <>
       {/* The page name is in the top bar (owner 2026-10-29); the role and what the page is for stay here. */}
-      {/* Not on Admin's Shortfalls page (owner 2026-11-21). */}
-      {!(activeRole === "admin" && page === "shortfalls") && (
+      {/* Not on Admin's Shortfalls page (owner 2026-11-21) or Overview (owner 2026-11-25). */}
+      {!(activeRole === "admin" && (page === "shortfalls" || page === "overview")) && (
         <p className="m-0 text-xs text-muted"><span className="font-mono uppercase tracking-[.1em]">{eyebrow}</span>{item.subtitle && <> · {item.subtitle}</>}</p>
       )}
       {page === "overview" && (
         <Tiles items={await overviewTiles(user.id)} />
       )}
+      {/* Fabric use (spec 017, owner 2026-11-24): how much fabric orders take or took. */}
+      {page === "overview" && activeRole === "admin" && <FabricUse orders={await estimateOrders()} />}
       {activeRole === "cutting" && page === "queue" && <StraightToCutting />}
       {activeRole === "admin" && page === "shortfalls" && <FaultBars />}
       {/* With customers (owner 2026-11-03): recording a customer's answer sits above the list. */}

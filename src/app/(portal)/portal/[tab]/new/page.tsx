@@ -1,12 +1,13 @@
 import { Suspense } from "react";
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { MockupWizardClient } from "@/components/requests/MockupWizardClient";
 import { OrderWizardClient } from "@/components/requests/OrderWizardClient";
 import { requireCustomer } from "@/lib/auth/guards";
 import { db, schema } from "@/lib/db/client";
-import { byOrder, latestTerms } from "@/lib/admin/queries";
+import { latestTerms, orderFabrics } from "@/lib/admin/queries";
 import { customerCatalog } from "@/lib/requests/products";
+import { fabricLabel } from "@/lib/domain/products";
 import { approvedMockups, lastOrderFabric } from "@/lib/requests/queries";
 
 /** New request wizard: mockup or order. `?from=MR-…` starts an order from that approved mockup. */
@@ -19,13 +20,13 @@ async function NewRequestBody({ params, searchParams }: { params: PageProps<"/po
     const from = (await searchParams).from;
     const [mockups, fabrics, catalog, last] = await Promise.all([
       approvedMockups(customer.id),
-      db().select({ name: schema.fabric.name }).from(schema.fabric).where(eq(schema.fabric.active, true)).orderBy(...byOrder(schema.fabric.sortOrder), asc(schema.fabric.name)),
+      orderFabrics(customer.id),
       customerCatalog(customer.id),
       lastOrderFabric(customer.id),
     ]);
-    return <OrderWizardClient customerId={customer.id} mockups={mockups} fabrics={fabrics.map((f) => f.name)} hasTerms={terms.n > 0}
-      lastFabric={last && fabrics.some((f) => f.name === last) ? last : undefined}
-      preselect={typeof from === "string" ? from : undefined} products={catalog.map((x) => ({ id: x.id, label: x.label }))} />;
+    return <OrderWizardClient customerId={customer.id} mockups={mockups} fabrics={fabrics} hasTerms={terms.n > 0}
+      lastFabric={((f) => (f ? fabricLabel(f) : undefined))(fabrics.find((f) => fabricLabel(f) === last) ?? fabrics.find((f) => f.name === last))}
+      preselect={typeof from === "string" ? from : undefined} products={catalog.map((x) => ({ id: x.id, label: x.label, group: x.groups[0]?.name ?? "Other", styles: x.styles }))} />;
   }
   // "+ Add article" (owner 2026-11-06): ?to=MR-… adds articles to the customer's own article-wise mockup.
   const to = (await searchParams).to;

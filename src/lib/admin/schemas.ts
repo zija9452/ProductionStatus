@@ -6,6 +6,8 @@ import { CHART_MAX_BYTES, docFileOk, normalizeUsername, priceOk, ROLE_OPTIONS, t
 import { USERNAME_RE } from "@/lib/domain/auth-rules";
 import { isEmptyChart, validateChart } from "@/lib/domain/products";
 
+/** Spec 017: whose catalog a row is in; null or left out = the global one. */
+const owner = z.string().uuid("Choose a customer.").nullable().default(null);
 const name = (max: number, what: string) => z.string().trim().min(1, `Enter a ${what}.`).max(max, `${what} is too long.`);
 const optionalEmail = z.string().trim().toLowerCase()
   .transform((v) => v || null)
@@ -62,13 +64,17 @@ export const Named = z.object({
   name: name(60, "name"),
   active: z.boolean(),
   sortOrder: z.number().int().min(0).max(9999),
+  customerId: owner,
 });
 
+/** Spec 017: GSM is required (weight is worked out from it later). */
 export const Fabric = z.object({
   id: z.string().uuid().optional(),
   name: name(60, "fabric name"),
   active: z.boolean(),
   sortOrder: z.number().int().min(0).max(9999),
+  gsm: z.number({ error: "Enter the GSM." }).int("GSM is a whole number.").min(1, "GSM: 1 to 2000.").max(2000, "GSM: 1 to 2000."),
+  customerId: owner,
 });
 
 export const Machine = z.object({
@@ -198,6 +204,9 @@ export const Style = z.object({
   /** The style's own patterns (Front, Back, Neck…), in order, no repeats. */
   patterns: z.array(z.string().trim().min(1, "A pattern needs a name.").max(60)).max(30)
     .refine((x) => new Set(x.map((n) => n.toLowerCase())).size === x.length, { message: "Two patterns have the same name." }),
+  /** Spec 017: its sizes (S, M, L…), in order, no repeats. */
+  sizes: z.array(z.string().trim().min(1, "A size needs a name.").max(20, "Use 20 letters or fewer for a size.")).max(40).default([])
+    .refine((x) => new Set(x.map((n) => n.toLowerCase())).size === x.length, { message: "Two sizes have the same name." }),
   mockups: z.array(StyleFileIn).min(1, "Add the main mockup pattern.").max(20),
   specs: z.array(StyleFileIn).min(1, "Add the main size spec.").max(20),
   /** Photos of a real made piece (optional, owner 2026-11-03): pictures only, one main when there are any. */
@@ -209,20 +218,25 @@ export const Style = z.object({
   .refine((d) => d.mockups.every((f) => !f.file || docFileOk("mockup_pattern", f.file.name, f.file.mime)), { message: "Mockup patterns: PDF or image.", path: ["mockups"] })
   .refine((d) => d.specs.every((f) => !f.file || docFileOk("size_chart", f.file.name, f.file.mime)), { message: "Size specs: PDF or image.", path: ["specs"] });
 
-/** A customer's own size chart for one company style (owner 2026-10-27: only size charts differ per customer). */
-export const CustomerChart = z.object({
-  customerId,
-  categoryId: z.string().uuid("Choose the article."),
-  style: z.string().trim().min(1).max(40),
-  file: StoredFile.nullable().default(null),
-}).refine((d) => !d.file || docFileOk("size_chart", d.file.name, d.file.mime), { message: "Size chart: PDF or image.", path: ["file"] });
+/**
+ * Inches (owner 2026-11-24; meters before): empty = not given yet; else a number with up to 4 decimals (owner's
+ * measurements come like 22.1727). No upper limit of our own (a flag can be big); the column holds up to 99999.9999 in.
+ */
+const inches = z.union([z.literal(""), z.string().trim().regex(/^\d{1,5}(\.\d{1,4})?$/, "Width and height: inches, like 18.5 (up to 4 decimals).")])
+  .transform((v) => (v === "" ? null : v));
+
+/** Spec 017: one style's Width & Height grid (each panel in each size). */
+export const PanelSizes = z.object({
+  styleId: z.string().uuid(),
+  cells: z.array(z.object({ panel: z.string().min(1).max(60), size: z.string().min(1).max(20), width: inches, height: inches })).max(1200),
+});
 
 const price = z.number().refine(priceOk, "Prices are whole rupees, 0 or more.");
 export const PriceRow = z.object({
   id: z.string().uuid().optional(),
   customerId,
   categoryId: z.string().uuid("Choose a category."),
-  fabricName: name(60, "fabric"),
+  fabricName: name(80, "fabric"), // "Polyzone 160 GSM" (the fabric name is up to 60)
   price1: price,
   price2: price,
   price3: price,

@@ -1,14 +1,23 @@
-import { and, asc, desc, eq, inArray, isNotNull, isNull, sql, type AnyColumn } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, or, sql, type AnyColumn } from "drizzle-orm";
 import { db, schema } from "@/lib/db/client";
 import { storageFor } from "@/lib/storage";
 import type { ProviderName } from "@/lib/storage/provider";
 
 import type { PrintLists } from "@/lib/domain/printing";
+import { fabricLabel, type FabricChoice } from "@/lib/domain/products";
 import type { TransferLists } from "@/lib/domain/transfer";
-const { user, account, customer, category, articleGroup, part, style, fabric, machine, courier, employee, department, printOption, paperSize, paperGsm, customerDoc, priceRow, termsVersion, companyTerms, adminLog } = schema;
+const { user, account, customer, category, articleGroup, part, style, panelSize, fabric, machine, courier, employee, department, printOption, paperSize, paperGsm, customerDoc, priceRow, termsVersion, companyTerms, adminLog } = schema;
 
 /** Order 1, 2, 3… first; an Order left at 0 (not set) goes last (owner 2026-10-27). */
 export const byOrder = (col: AnyColumn) => [sql`${col} = 0`, asc(col)];
+
+/**
+ * Whose catalog (spec 017): null = the global (company) one, else that customer's own. Admin's lists and forms work in
+ * one scope at a time.
+ */
+export type CatalogOwner = string | null;
+/** Rows of one owner: `customer_id is null` for global, else that customer's. */
+export const ownedBy = (col: AnyColumn, owner: CatalogOwner) => (owner ? eq(col, owner) : isNull(col));
 
 export type StaffRow = Awaited<ReturnType<typeof listStaff>>[number];
 export type CustomerRow = Awaited<ReturnType<typeof listCustomers>>[number];
@@ -61,11 +70,11 @@ export const activeStyles = (categoryIds?: string[]) => db().select().from(style
  * Articles in their order with their style names. `label` is "Category · Article" (owner 2026-10-29: Baseball and
  * Basketball both have a Jersey), used across Administration.
  */
-export async function listCategories() {
+export async function listCategories(owner: CatalogOwner = null) {
   const [rows, styles, groups, covers] = await Promise.all([
-    db().select().from(category).orderBy(...byOrder(category.sortOrder), asc(category.name)),
+    db().select().from(category).where(ownedBy(category.customerId, owner)).orderBy(...byOrder(category.sortOrder), asc(category.name)),
     stylesByProduct(),
-    listGroups(),
+    listGroups(owner),
     db().select().from(customerDoc).where(and(eq(customerDoc.kind, "product_cover"), isNull(customerDoc.customerId))),
   ]);
   const groupName = new Map(groups.map((g) => [g.id, g.name]));
@@ -79,12 +88,34 @@ export async function listCategories() {
 }
 export type ProductRow = Awaited<ReturnType<typeof listCategories>>[number];
 
-/** Categories above articles and the parts of articles (owner 2026-10-29), in their order. */
-export const listGroups = () => db().select().from(articleGroup).orderBy(...byOrder(articleGroup.sortOrder), asc(articleGroup.name));
+/** Categories above articles (owner 2026-10-29) of one owner (spec 017), in their order. */
+export const listGroups = (owner: CatalogOwner = null) => db().select().from(articleGroup).where(ownedBy(articleGroup.customerId, owner))
+  .orderBy(...byOrder(articleGroup.sortOrder), asc(articleGroup.name));
 export const listParts = () => db().select().from(part).orderBy(...byOrder(part.sortOrder), asc(part.name));
 export type NamedRow = Awaited<ReturnType<typeof listParts>>[number];
 
-export const listFabrics = () => db().select().from(fabric).orderBy(...byOrder(fabric.sortOrder), asc(fabric.name));
+/** Fabrics of one owner (spec 017: global or a customer's own), in Admin's order. */
+export const listFabrics = (owner: CatalogOwner = null) => db().select().from(fabric).where(ownedBy(fabric.customerId, owner))
+  .orderBy(...byOrder(fabric.sortOrder), asc(fabric.name));
+
+/**
+ * Fabric names an order form offers (spec 017): the customer's own active fabrics; with `withGlobal` (Admin's
+ * "+ Add Order" only) the active global ones after them.
+ */
+export async function orderFabrics(customerId: string, withGlobal = false): Promise<FabricChoice[]> {
+  const rows = await db().select({ name: fabric.name, gsm: fabric.gsm }).from(fabric)
+    .where(and(eq(fabric.active, true), withGlobal ? or(eq(fabric.customerId, customerId), isNull(fabric.customerId)) : eq(fabric.customerId, customerId)))
+    .orderBy(desc(sql`${fabric.customerId} is not null`), ...byOrder(fabric.sortOrder), asc(fabric.name));
+  // One entry per "Polyzone 160 GSM" (owner 2026-11-25: a name may have several GSMs); the customer's own comes first.
+  const seen = new Set<string>();
+  return rows.filter((r) => !seen.has(fabricLabel(r)) && !!seen.add(fabricLabel(r)));
+}
+
+/** The GSM of each of a customer's own fabrics by name (spec 017), to show "Polyzone 160 GSM". */
+export async function ownFabricGsm(customerId: string): Promise<Record<string, number>> {
+  const rows = await db().select({ name: fabric.name, gsm: fabric.gsm }).from(fabric).where(eq(fabric.customerId, customerId));
+  return Object.fromEntries(rows.flatMap((r) => (r.gsm ? [[r.name, r.gsm]] : [])));
+}
 export const listCouriers = () => db().select().from(courier).orderBy(...byOrder(courier.sortOrder), asc(courier.name));
 export const listMachines = () => db().select().from(machine).orderBy(...byOrder(machine.sortOrder), asc(machine.name));
 /** Departments for Employees (owner 2026-11-14), in Admin's order, with how many employees each has. */
@@ -194,12 +225,14 @@ export type StyleFile = { id: string; name: string; fileName: string | null; mim
  * Administration → Styles (owner 2026-10-29): one row per product + style with its parts, mockup patterns and size specs
  * (main first). `pattern` / `chart` are the main ones.
  */
-export async function listStyles() {
+export async function listStyles(owner: CatalogOwner = null) {
   const [rows, files] = await Promise.all([
     db().select({ s: style, product: category.name, group: articleGroup.name, groupId: category.groupId }).from(style)
       .innerJoin(category, eq(category.id, style.articleId))
       .leftJoin(articleGroup, eq(articleGroup.id, category.groupId))
+      .where(ownedBy(category.customerId, owner))
       .orderBy(...byOrder(category.sortOrder), asc(category.name), ...byOrder(style.sortOrder), asc(style.name)),
+    // A style's own files (the owner is the style's product's; they are saved without a customer).
     db().select().from(customerDoc).where(and(isNull(customerDoc.customerId), isNotNull(customerDoc.styleId)))
       .orderBy(desc(customerDoc.isMain), asc(customerDoc.sortOrder), asc(customerDoc.createdAt)),
   ]);
@@ -213,30 +246,31 @@ export async function listStyles() {
     return {
       key: s.id, categoryId: s.articleId, groupId, groupName: group, productName: product,
       productLabel: group ? `${group} · ${product}` : product, name: s.name, active: s.active, sortOrder: s.sortOrder,
-      patterns: s.patterns, mockups, specs, photos, pattern: mockups[0] ?? null, chart: specs[0] ?? null,
+      patterns: s.patterns, sizes: s.sizes, mockups, specs, photos, pattern: mockups[0] ?? null, chart: specs[0] ?? null,
     };
   }));
 }
 export type StyleRow = Awaited<ReturnType<typeof listStyles>>[number];
 
 /**
- * A customer's Size specs: every company style with its company chart and this customer's own chart, if any
- * (matched by article and style name).
+ * Width & Height (spec 017): each style of one owner with its panels × sizes and the inches saved for them, in the
+ * Styles order. Only the style's current panels and sizes are returned.
  */
-export async function listCustomerSpecs(customerId: string) {
-  const [styles, own] = await Promise.all([
-    listStyles(),
-    db().select().from(customerDoc).where(and(eq(customerDoc.customerId, customerId), eq(customerDoc.kind, "size_chart"), isNotNull(customerDoc.neckStyle))),
-  ]);
-  return Promise.all(styles.map(async (s) => {
-    const d = own.find((x) => x.categoryId === s.categoryId && x.neckStyle!.toLowerCase() === s.name.toLowerCase());
-    return {
-      key: s.key, categoryId: s.categoryId, productLabel: s.productLabel, name: s.name, companyChart: s.chart,
-      own: d ? { id: d.id, name: d.name, fileName: d.fileName, mime: d.mime, url: await docUrl(d) } : null,
-    };
+export async function listPanelSizes(owner: CatalogOwner = null) {
+  const styles = await db().select({ s: style, product: category.name, group: articleGroup.name }).from(style)
+    .innerJoin(category, eq(category.id, style.articleId))
+    .leftJoin(articleGroup, eq(articleGroup.id, category.groupId))
+    .where(ownedBy(category.customerId, owner))
+    .orderBy(...byOrder(category.sortOrder), asc(category.name), ...byOrder(style.sortOrder), asc(style.name));
+  const ids = styles.map((r) => r.s.id);
+  const cells = ids.length ? await db().select().from(panelSize).where(inArray(panelSize.styleId, ids)) : [];
+  return styles.map(({ s, product, group }) => ({
+    styleId: s.id, label: `${group ? `${group} · ` : ""}${product} · ${s.name}`, active: s.active, panels: s.patterns, sizes: s.sizes,
+    cells: cells.filter((c) => c.styleId === s.id && s.patterns.includes(c.panel) && s.sizes.includes(c.size))
+      .map((c) => ({ panel: c.panel, size: c.size, width: c.widthIn, height: c.heightIn })),
   }));
 }
-export type CustomerSpecRow = Awaited<ReturnType<typeof listCustomerSpecs>>[number];
+export type PanelSizeStyle = Awaited<ReturnType<typeof listPanelSizes>>[number];
 
 /** A customer's price rows; `category` is the product name. */
 export async function listPriceRows(customerId: string) {
