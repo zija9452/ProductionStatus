@@ -11,7 +11,7 @@ async function Form() {
 
 export default function LoginPage() {
   return (
-    <AuthFrame>
+    <AuthFrame split>
       <Suspense>
         <Form />
       </Suspense>

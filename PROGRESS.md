@@ -20,6 +20,7 @@ PHRs 0730–0733. Commit nahi hua.
 4. **`npm run build`** (dev server band kar ke): `safe()` wale "use server" exports build mein confirm karna.
 5. Login / complete-profile forms ka error handling abhi purana hai (baad mein).
 6. `src/components/ui/ListControls.tsx` mein ek purana lint error (setState in effect).
+7. **Courier tracking API (pending, owner ka faisla: app mein live tracking dikhani hai):** abhi shipment par sirf courier + tracking number save hota hai. Live tracking (In transit / Delivered) ke liye kaunse couriers (TCS, Leopards, DHL…) aur unki API keys chahiye.
 
 ## 2026-11-24: Customer catalog (spec 017) aur Fabric use
 

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
-import { AuthFrame } from "@/components/auth/AuthFrame";
+import { AuthFrame, AuthHeading } from "@/components/auth/AuthFrame";
 import { Button } from "@/components/ui/Button";
 import { Callout, ErrorBox, Field, Input, Note } from "@/components/ui/Field";
 import { authClient } from "@/lib/auth/auth-client";
@@ -31,7 +31,7 @@ function ResetPassword() {
 
   return (
     <>
-      <h3 className="text-center">Reset password</h3>
+      <AuthHeading title={token ? "Choose a new password" : "Reset password"} text={token ? undefined : "We will email you a link to set a new password."} />
       {error && <ErrorBox>{error}</ErrorBox>}
       {token && !error ? (
         <form action={setPassword} className="flex flex-col gap-3.5">
@@ -53,7 +53,7 @@ function ResetPassword() {
 
 export default function ResetPasswordPage() {
   return (
-    <AuthFrame>
+    <AuthFrame split>
       <Suspense>
         <ResetPassword />
       </Suspense>

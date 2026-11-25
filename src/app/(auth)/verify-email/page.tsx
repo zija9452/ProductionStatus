@@ -16,7 +16,7 @@ async function Body() {
 
 export default function VerifyEmailPage() {
   return (
-    <AuthFrame>
+    <AuthFrame split>
       <Suspense>
         <Body />
       </Suspense>

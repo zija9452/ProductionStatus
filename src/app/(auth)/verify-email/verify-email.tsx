@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
+import { AuthHeading } from "@/components/auth/AuthFrame";
 import { Button } from "@/components/ui/Button";
 import { Callout, ErrorBox, Note } from "@/components/ui/Field";
 import { authClient } from "@/lib/auth/auth-client";
@@ -28,7 +29,7 @@ export function VerifyEmail({ email }: { email: string }) {
 
   return (
     <>
-      <h3 className="text-center">Check your email</h3>
+      <AuthHeading title="Check your email" />
       {linkError && <ErrorBox>This verification link has expired or was already used. Send a new one below.</ErrorBox>}
       <Callout>We sent a verification link to <b>{email || "your email"}</b>. Click it to open your portal.</Callout>
       {error && <ErrorBox>{error}</ErrorBox>}
