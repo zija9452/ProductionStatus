@@ -61,7 +61,7 @@ export function ArtworkSheet({ a, edit }: { a: Pick<ArtworkView, "header" | "par
       <div className="grid flex-none grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-x-4 border-b-2 border-black pb-1.5 text-[13.5px] leading-snug">
         <div className={block}>{item("date")}{item("customer")}{item("fabric")}</div>
         {/* eslint-disable-next-line @next/next/no-img-element -- a small static logo, also printed */}
-        <img src="/logo.png" alt="J&S" className="block h-20 w-auto" />
+        <img src="/jns_logo.svg" alt="J&S" className="block h-28 w-auto" />
         {/* Pushed to the right edge (owner 2026-11-16), so the logo sits in the middle of the page. */}
         <div className={`${block} max-w-full justify-self-end`}>{item("orderNo")}{item("orderName")}{item("style")}{item("machine")}</div>
       </div>
@@ -69,7 +69,7 @@ export function ArtworkSheet({ a, edit }: { a: Pick<ArtworkView, "header" | "par
         <div className="relative flex min-h-0 flex-1 flex-col gap-1.5">
           {/* A light J&S logo behind the parts, as a watermark (owner 2026-11-16); an <img>, so it prints too. */}
           {/* eslint-disable-next-line @next/next/no-img-element -- a static logo, also printed */}
-          <img src="/logo.png" alt="" aria-hidden className="pointer-events-none absolute top-1/2 left-1/2 h-[80%] w-auto -translate-x-1/2 -translate-y-1/2 opacity-[.07]" />
+          <img src="/jns_logo.svg" alt="" aria-hidden className="pointer-events-none absolute top-1/2 left-1/2 h-[80%] w-auto -translate-x-1/2 -translate-y-1/2 opacity-[.07]" />
           {/* The neck above Front and Back, in the middle (owner 2026-11-17), smaller than them. */}
           {top.length > 0 && <Row parts={top} grow={!hero.length ? 1 : rest.length ? 0.8 : 0.45} at={(p) => a.parts.indexOf(p)} edit={edit} maxW={hero.length ? heroW : undefined} />}
           {hero.length > 0 && <Row parts={hero} grow={rest.length ? 2.4 : 1} at={(p) => a.parts.indexOf(p)} edit={edit} onWidth={top.length ? setHeroW : undefined} />}

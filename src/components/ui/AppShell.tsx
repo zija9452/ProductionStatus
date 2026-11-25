@@ -221,7 +221,8 @@ function SideContent({ brand, user, action, items, logoutTo, mode, onToggle, onP
           centred in the 52px sidebar ((52 − 36) / 2); open: the sidebar's 12px padding pulled back 4px. */}
       <div className={`flex items-center gap-2 ${mode === "full" ? "-ml-1" : by(mode, { compact: "flex-col", auto: "-ml-1 rail:ml-0 rail:flex-col" })}`}>
         {/* Not on the closed (icons-only) sidebar (owner 2026-11-17): only ☰ there. */}
-        <Image style={{ width: 36, height: "auto" }} src="/logo.png" alt="J&S Sportswear" width={36} height={36} className={`flex-none ${hide}`} />
+        {/* Bigger (owner 2026-11-25: the J&S SVG logo), closer to the name (4px apart). */}
+        <Image style={{ width: 52, height: "auto" }} src="/jns_logo.svg" alt="J&S Sportswear" unoptimized width={52} height={52} className={`-mr-1 flex-none ${hide}`} />
         <div className={`min-w-0 ${hide}`}>
           <b className="block truncate font-display text-[18px] uppercase tracking-[.03em]">{brand.title}</b>
           <span className="block truncate text-[11px] text-sbmuted">{brand.subtitle}</span>
@@ -363,16 +364,20 @@ export function AppShell({ brand, user, action, items, logoutTo, top, topOverlay
         <SideContent {...side} mode={mode} onToggle={toggle} sideTop={topInSidebar ? top : undefined} />
       </aside>
 
-      {/* Phones: top bar with the menu button. */}
-      <header className="sticky top-0 z-30 hidden items-center gap-2.5 bg-sb px-3 py-2 text-sbfg phone:flex print:hidden">
+      {/* Phones: top bar with the menu button on the left, the logo and name in the middle (owner 2026-11-25), and
+          `top` on the right. Both sides take the same width, so the middle stays centred. */}
+      <header className="sticky top-0 z-30 hidden grid-cols-[1fr_minmax(0,auto)_1fr] items-center gap-2.5 bg-sb px-3 py-2 text-sbfg phone:grid print:hidden">
         <button type="button" aria-label="Open menu" aria-expanded={open} onClick={() => setOpen(true)}
-          className="relative grid size-10 cursor-pointer place-items-center rounded-md hover:bg-sb2">
+          className="relative grid size-10 cursor-pointer place-items-center justify-self-start rounded-md hover:bg-sb2">
           <Svg d={MENU} className="size-6" />
           {waiting > 0 && <span className="keep-round absolute top-1 right-1 size-2.5 rounded-full bg-brand" />}
         </button>
-        <Image style={{ width: 30, height: "auto" }} src="/logo.png" alt="J&S Sportswear" width={30} height={30} className="flex-none" />
-        <b className="min-w-0 flex-1 truncate font-display text-[17px] uppercase tracking-[.03em]">{brand.title}</b>
-        {top && <div className="text-ink">{top}</div>}
+        {/* As before on phones (owner 2026-11-25), 4px from the name like the sidebar's. */}
+        <div className="flex min-w-0 items-center gap-1">
+          <Image style={{ width: 30, height: "auto" }} src="/jns_logo.svg" alt="J&S Sportswear" unoptimized width={30} height={30} className="flex-none" />
+          <b className="min-w-0 truncate font-display text-[17px] uppercase tracking-[.03em]">{brand.title}</b>
+        </div>
+        <div className="justify-self-end text-ink">{top}</div>
       </header>
       {open && (
         <div className="fixed inset-0 z-50 hidden phone:block" role="dialog" aria-modal="true" aria-label="Menu">

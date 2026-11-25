@@ -6,7 +6,7 @@ export function AuthFrame({ brand = "Sportswear", children }: { brand?: string; 
   return (
     <main className="min-h-screen bg-surface p-6 max-sm:p-4">
       <div className="mx-auto my-5 flex max-w-[380px] flex-col gap-3.5">
-        <Image style={{ width: 110, height: "auto" }} src="/logo.png" alt="J&S Sportswear" width={110} height={110} className="self-center" priority />
+        <Image style={{ width: 160, height: "auto" }} src="/jns_logo.svg" alt="J&S Sportswear" unoptimized width={160} height={160} className="self-center" priority />
         <div className="text-center font-display text-[30px] font-extrabold uppercase tracking-[.03em]">
           J&amp;S <em className="text-accent not-italic">{brand}</em>
         </div>

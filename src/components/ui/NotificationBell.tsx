@@ -138,7 +138,8 @@ export function NotificationBell({ list, read: markRead, signalId, showCustomer 
   }, []);
 
   return (
-    // The bell and its list keep their rounding (owner 2026-11-06); the rest of the app is square.
+    // The bell and its list keep their rounding (owner 2026-11-06); the rest of the app is square. Smaller on phones
+    // (owner 2026-11-25): 32px, the bell 16px.
     <div ref={box} className="keep-round relative">
       <button ref={trigger} type="button" title="Notifications" aria-label={`Notifications${unread ? `, ${unread} unread` : ""}`}
         aria-expanded={open} aria-haspopup="dialog" onClick={() => {
@@ -147,8 +148,8 @@ export function NotificationBell({ list, read: markRead, signalId, showCustomer 
           if (!open) { const b = trigger.current!.getBoundingClientRect(); setAt(openRight ? { left: b.right + 10, top: 8 } : window.innerWidth > 520 ? { right: 0, top: b.bottom + 4 } : null); }
           setOpen(!open); if (!open) load();
         }}
-        className={`relative grid size-10 cursor-pointer place-items-center rounded-full border bg-surface text-ink transition-colors hover:border-brand hover:bg-sunken ${open ? "border-brand bg-sunken" : "border-line"}`}>
-        <Icon name="bell" className={`size-5 fill-none stroke-current stroke-2 ${fresh ? "animate-[bell-ring_.8s_ease-in-out_2]" : ""}`} />
+        className={`relative grid size-10 cursor-pointer place-items-center rounded-full border phone:size-8 bg-surface text-ink transition-colors hover:border-brand hover:bg-sunken ${open ? "border-brand bg-sunken" : "border-line"}`}>
+        <Icon name="bell" className={`size-5 phone:size-4 fill-none stroke-current stroke-2 ${fresh ? "animate-[bell-ring_.8s_ease-in-out_2]" : ""}`} />
         {unread > 0 && (
           <span className="absolute -top-1 -right-1 grid h-5 min-w-5 place-items-center rounded-full border-2 border-surface bg-bad px-1 font-mono text-[10px] font-bold leading-none text-surface">
             {unread > 99 ? "99+" : unread}

@@ -76,7 +76,7 @@ export function JobSheet({ r, art, charts = {} }: { r: RequestDetail; art: Artwo
         <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-stretch border-2 border-black">
           <div className="grid place-items-center border-r-2 border-black px-3 py-2">
             {/* eslint-disable-next-line @next/next/no-img-element -- a static logo, also printed */}
-            <img src="/logo.png" alt="J&S" className="block h-14 w-auto" />
+            <img src="/jns_logo.svg" alt="J&S" className="block h-20 w-auto" />
           </div>
           <div className="flex min-w-0 flex-col items-center justify-center gap-0.5 px-4 py-2 text-center">
             <b className="font-mono text-[26px] leading-none tracking-[.06em]">{r.code}</b>

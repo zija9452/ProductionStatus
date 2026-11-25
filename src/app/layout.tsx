@@ -19,6 +19,8 @@ const plexMono = IBM_Plex_Mono({
 export const metadata: Metadata = {
   title: "J&S Sportswear Portal",
   description: "Mockups, orders and production status for J&S Sportswear.",
+  // The J&S logo in the browser tab (owner 2026-11-25).
+  icons: { icon: { url: "/jns_logo.svg", type: "image/svg+xml" } },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
