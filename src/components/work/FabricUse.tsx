@@ -12,6 +12,8 @@ import { SearchChips } from "@/components/ui/ListControls";
 import { loadConsumed } from "@/app/(staff)/app/fabric-use-actions";
 import { codeMatches, codeTokens, fabricRows, fabricTiles, last30Days, type FabricRow, type FabricTile, type Margin } from "@/lib/domain/fabric-use";
 import { friendlyError } from "@/lib/domain/errors";
+import { paperRow, paperTotal, type PaperTotal } from "@/lib/domain/paper-layout";
+import { PaperLayout } from "@/components/work/PaperLayout";
 import { todayPk } from "@/lib/domain/report-range";
 import { isStage, STAGE_NAME } from "@/lib/domain/roles";
 import type { ConsumedPage, FabricUseOrder } from "@/lib/requests/fabric-use";
@@ -29,6 +31,11 @@ type Step = "fabric" | "customer" | "code" | "date" | "margin";
 const round2 = (n: number) => Math.round(n * 100) / 100;
 const kg = (n: number) => `${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} kg`;
 const day = (iso: string) => iso.slice(0, 10);
+/** Paper metres, "–" when there is no figure. */
+const metres = (n: number | null | undefined) => (n === null || n === undefined ? "–" : `${n.toFixed(2)} m`);
+/** Used − estimate: more paper than the estimate in red, less in green (owner 2026-11-25: the difference as it is). */
+const Diff = ({ n }: { n: number | null }) => (n === null ? <span className="text-muted">–</span>
+  : <span className={n > 0 ? "text-bad" : n < 0 ? "text-ok" : ""}>{n > 0 ? "+" : ""}{n.toFixed(2)} m</span>);
 const dmy = (iso: string) => day(iso).split("-").reverse().join("/");
 const AT: Record<string, string> = { admin: "Admin", incharge: "Filing Incharge", designer: "Filing Designer", checker: "Checker", camera: "Camera", done: "Dispatched" };
 const atName = (at: string) => AT[at] ?? (isStage(at) ? STAGE_NAME[at] : at);
@@ -67,8 +74,11 @@ function CodeBoxes({ value, onChange }: { value: string; onChange: (v: string) =
   );
 }
 
-/** Tiles on one line; ‹ › appear when they do not all fit (owner 2026-11-24: many fabrics). */
-function TileStrip({ children, count }: { children: ReactNode; count: number }) {
+/**
+ * Tiles on one line; ‹ › when they do not all fit (owner 2026-11-24: many fabrics). The arrows sit on the heading's line,
+ * on the right, not over the cards (owner 2026-11-26: on a phone they hid the figures).
+ */
+function TileStrip({ children, count, label }: { children: ReactNode; count: number; label: string }) {
   const box = useRef<HTMLDivElement>(null);
   const [edge, setEdge] = useState({ left: false, right: false });
   useEffect(() => {
@@ -81,13 +91,27 @@ function TileStrip({ children, count }: { children: ReactNode; count: number }) 
     ro.observe(el);
     return () => { el.removeEventListener("scroll", check); ro.disconnect(); };
   }, [count]);
-  const go = (d: number) => box.current?.scrollBy({ left: d * (box.current.clientWidth - 80), behavior: "smooth" });
-  const arrow = "keep-round absolute top-1/2 z-[1] grid size-9 -translate-y-1/2 cursor-pointer place-items-center rounded-full border border-line bg-surface text-lg font-bold text-ink shadow-[0_2px_8px_rgba(0,0,0,.15)] hover:border-ink";
+  // One card a click (owner 2026-11-25): its width and the gap between cards.
+  const go = (d: number) => {
+    const el = box.current;
+    const card = el?.firstElementChild as HTMLElement | null;
+    if (!el || !card) return;
+    el.scrollBy({ left: d * (card.offsetWidth + parseFloat(getComputedStyle(el).columnGap || "0")), behavior: "smooth" });
+  };
+  // Small ‹ › on the sides, each in its own gutter beside the cards, so they never cover a card (owner 2026-11-26).
+  const arrow = "keep-round absolute top-1/2 z-[1] grid size-6 -translate-y-1/2 cursor-pointer place-items-center rounded-full border border-line bg-surface text-ink shadow-[0_1px_4px_rgba(0,0,0,.12)] hover:border-ink sm:size-7 disabled:cursor-default disabled:opacity-30 disabled:shadow-none disabled:hover:border-line";
+  const arrows = edge.left || edge.right;
   return (
-    <div className="relative">
-      {edge.left && <button type="button" aria-label="Previous fabrics" onClick={() => go(-1)} className={`${arrow} -left-3`}><FiChevronLeft aria-hidden size={18} /></button>}
-      <div ref={box} className="flex snap-x gap-2.5 overflow-x-auto scroll-smooth [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">{children}</div>
-      {edge.right && <button type="button" aria-label="More fabrics" onClick={() => go(1)} className={`${arrow} -right-3`}><FiChevronRight aria-hidden size={18} /></button>}
+    <div className="flex flex-col gap-2">
+      <span className="text-[11px] font-semibold tracking-[.06em] text-muted uppercase">{label}</span>
+      {/* The gutters are there only while the cards do not all fit. */}
+      {/* Half the arrow's width (owner 2026-11-26): each arrow sits half outside, half on the card's own padding (14px
+          phone, 20px wider), so it never reaches the text. */}
+      <div className={`relative ${arrows ? "px-3 sm:px-3.5" : ""}`}>
+        {arrows && <button type="button" aria-label="Previous fabrics" disabled={!edge.left} onClick={() => go(-1)} className={`${arrow} left-0`}><FiChevronLeft aria-hidden size={15} /></button>}
+        <div ref={box} className="flex snap-x snap-mandatory gap-2.5 overflow-x-auto scroll-smooth [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">{children}</div>
+        {arrows && <button type="button" aria-label="More fabrics" disabled={!edge.right} onClick={() => go(1)} className={`${arrow} right-0`}><FiChevronRight aria-hidden size={15} /></button>}
+      </div>
     </div>
   );
 }
@@ -161,10 +185,17 @@ export function FabricUse({ orders }: { orders: FabricUseOrder[] }) {
     void fetchConsumed(consKey, consNow.rows.length).finally(() => { more.current = false; });
   };
 
+  // The paper rolls (owner 2026-11-25): the widths of Administration → Printing's paper sizes (60", 64").
+  const widths = useMemo(() => [...new Set(orders.flatMap((o) => Object.keys(o.paper.est).map(Number)))].sort((a, b) => a - b), [orders]);
+  const paperOf = (x: Row) => paperRow(x.o.paper, x.sf?.code, view);
+
   const rows: Row[] = view === "estimate" ? (f.fabric ? estBase.filter((x) => x.o.fabric === f.fabric) : estBase) : consNow?.rows ?? [];
   // By fabric (owner 2026-11-24, as in garment ERPs): each fabric's own total, never added across GSMs; a click shows
   // only its orders. Consumed: of the whole range, not only the rows loaded.
   const tiles: FabricTile[] = view === "estimate" ? fabricTiles(estBase) : consNow?.tiles ?? [];
+  // One printing paper total for every fabric shown (owner 2026-11-25: the paper is one, not per fabric). Consumed:
+  // the whole range, from the server.
+  const paperSum: PaperTotal | null = view === "estimate" ? paperTotal(rows.map(paperOf)) : consNow?.paper ?? null;
   // Customers for the filter (every filter but the customer), with their order count.
   const byCustomer = view === "estimate"
     ? [...estOf(false).filter((x) => !f.fabric || x.o.fabric === f.fabric).reduce((acc, x) =>
@@ -185,17 +216,29 @@ export function FabricUse({ orders }: { orders: FabricUseOrder[] }) {
   const columns: Column<Row>[] = [
     // A waiting shortfall shows its own code and where it is (owner 2026-11-25).
     { key: "code", header: view === "estimate" ? "Order / Shortfall" : "Order", code: true, cell: ({ o, sf }) => sf?.code ?? o.code },
-    // Estimate: the order date; Consumed: the day its fabric was used (through Transfer), owner 2026-11-25.
+    // Estimate: the order date; Consumed: the day it went through Transfer, or Printing if not yet (owner 2026-11-25).
     { key: "date", header: view === "estimate" ? "Order date" : "Used on", className: "tabular-nums whitespace-nowrap",
-      cell: ({ o }) => dmy(view === "consumed" && o.usedAt ? o.usedAt : o.date) },
+      cell: ({ o }) => dmy(view === "consumed" ? o.usedAt ?? o.printedAt ?? o.date : o.date) },
     { key: "customer", header: "Customer", cell: ({ o }) => o.customer },
     { key: "style", header: "Style", cell: ({ o }) => o.style || <span className="text-muted">–</span> },
     { key: "fabric", header: "Fabric", cell: ({ o }) => o.fabric || <span className="text-muted">–</span> },
     { key: "pcs", header: "Pcs", className: "tabular-nums text-right whitespace-nowrap", cell: ({ pcs, sf }) => (sf ? `${pcs} · ${sf.size} · ${sf.part}` : pcs) },
     { key: "kg", header: view === "estimate" ? "Fabric needed" : "Fabric used", className: "tabular-nums text-right whitespace-nowrap",
-      cell: (x) => <b>{kg(x.kg)}</b> },
+      // Through Printing only (owner 2026-11-25): its paper is used, its fabric is counted at Transfer.
+      cell: (x) => (view === "consumed" && !x.o.consumed ? <span className="text-muted">At Transfer</span> : <b>{kg(x.kg)}</b>) },
     ...(view === "consumed" ? [{ key: "redo", header: "Of it shortfalls", className: "tabular-nums text-right whitespace-nowrap",
       cell: (x: Row) => (x.shortfallKg ? kg(x.shortfallKg) : <span className="text-muted">–</span>) }] : []),
+    // Printing paper (owner 2026-11-25). Estimate: on each roll. Consumed: the estimate on the roll Printing used, what it
+    // wrote it used (shortfalls printed again added, test prints left out), and the difference.
+    ...(view === "estimate"
+      ? widths.map((w): Column<Row> => ({ key: `paper${w}`, header: `Paper ${w}"`, className: "tabular-nums text-right whitespace-nowrap",
+        cell: (x) => { const p = paperOf(x); return p.printed ? <span className="text-muted">Printed</span> : metres(p.byWidth[w]); } }))
+      : [
+        { key: "paperEst", header: "Paper estimate", className: "tabular-nums text-right whitespace-nowrap",
+          cell: (x: Row) => { const p = paperOf(x); return p.est === null ? <span className="text-muted">–</span> : <>{metres(p.est)} <span className="text-muted">· {p.width}&quot;</span></>; } },
+        { key: "paperUsed", header: "Paper used", className: "tabular-nums text-right whitespace-nowrap", cell: (x: Row) => <b>{metres(paperOf(x).used)}</b> },
+        { key: "paperDiff", header: "Difference", className: "tabular-nums text-right whitespace-nowrap", cell: (x: Row) => <Diff n={paperOf(x).diff} /> },
+      ]),
     { key: "at", header: "Now at", className: "whitespace-nowrap", cell: ({ o, sf }) => atName(sf?.at ?? o.at) },
     // A click goes to the customer's Width & Height tab to fill them in (owner 2026-11-24).
     { key: "check", header: "Not measured", cell: ({ o, r, sf }) => (sf ? (sf.kg ? <span className="text-ok">All measured</span> : (
@@ -252,7 +295,7 @@ export function FabricUse({ orders }: { orders: FabricUseOrder[] }) {
       case "code": return <CodeBoxes value={f.code} onChange={(v) => set("code", v)} />;
       case "date": return (
         <div className="flex flex-col gap-3">
-        <span className="text-xs text-muted">{view === "estimate" ? "The day the order was placed." : "The day its fabric was used: when it went through Transfer (Cutting for one cut straight from fabric). Empty: the last 30 days."}</span>
+        <span className="text-xs text-muted">{view === "estimate" ? "The day the order was placed." : "When it went through Transfer (Cutting for one cut straight from fabric); one only through Printing so far, when it was printed. Empty: the last 30 days."}</span>
         <div className="grid grid-cols-2 gap-3">
           <Field label="From"><Input type="date" value={f.from} onChange={(e) => set("from", e.target.value)} /></Field>
           <Field label="To"><Input type="date" value={f.to} onChange={(e) => set("to", e.target.value)} /></Field>
@@ -299,10 +342,11 @@ export function FabricUse({ orders }: { orders: FabricUseOrder[] }) {
             ))}
           </nav>
         )}
-        {/* Clear / Done at the bottom (AppSheet). */}
-        <div className="mt-6 grid grid-cols-2 gap-2 border-t border-line pt-4">
-          <Button disabled={step ? !stepSet(step) : !applied} onClick={clear}>{step ? "Clear" : "Clear all"}</Button>
-          <Button variant="primary" onClick={() => (step ? setStep(null) : close())}>Done</Button>
+        {/* Clear / Done fixed at the bottom of the panel (owner 2026-11-25): in the filter list and inside each filter
+            (Fabric, Customer, Order #…), they stay in sight while a long list scrolls under them. */}
+        <div className="sticky -bottom-10 z-[1] -mx-7 mt-auto -mb-10 grid grid-cols-2 gap-2 border-t border-line bg-surface px-7 py-4 shadow-[0_-4px_8px_rgba(35,31,32,.06)]">
+          <Button className="justify-center" disabled={step ? !stepSet(step) : !applied} onClick={clear}>{step ? "Clear" : "Clear all"}</Button>
+          <Button className="justify-center" variant="primary" onClick={() => (step ? setStep(null) : close())}>Done</Button>
         </div>
       </div>
     </DetailPanel>
@@ -343,6 +387,27 @@ export function FabricUse({ orders }: { orders: FabricUseOrder[] }) {
             {(!cur.o.consumed || cur.r.pendingKg > 0) && <F k={cur.o.consumed ? "Total with waiting" : "Fabric needed"}><b>{kg(round2(cur.r.kg + cur.r.pendingKg))}</b></F>}
           </DetailList>
         </Sec>
+        {/* Printing paper (owner 2026-11-25): the figures, then the roll with every panel where it lies. */}
+        {(() => {
+          const p = paperOf(cur);
+          const usedRuns = Object.entries(cur.o.paper.redoUsed);
+          return (
+            <Sec title="Printing paper">
+              <DetailList>
+                {view === "estimate" ? (p.printed ? <F k="Paper">Printed · its paper is in Consumed</F>
+                  : widths.map((w) => <F key={w} k={`${w}" roll`}><b>{metres(p.byWidth[w])}</b></F>)) : <>
+                  <F k="Estimate">{p.est === null ? "–" : <>{metres(p.est)} · {p.width}&quot; roll</>}</F>
+                  {cur.o.paper.used && <F k="Order (Printing)">{metres(cur.o.paper.used.m)}{cur.o.paper.used.width ? ` · ${cur.o.paper.used.width}" roll` : ""}</F>}
+                  {usedRuns.map(([code, u]) => <F key={code} k={code}>{metres(u.m)}{u.width ? ` · ${u.width}" roll` : ""}</F>)}
+                  <F k="Used"><b>{metres(p.used)}</b></F>
+                  <F k="Difference"><Diff n={p.diff} /></F>
+                </>}
+              </DetailList>
+              {widths.length > 0 && <PaperLayout key={`${cur.o.id}|${cur.sf?.code ?? ""}`} id={cur.o.id} shortfall={cur.sf?.code ?? null}
+                widths={widths} initial={p.width && widths.includes(p.width) ? p.width : widths[widths.length - 1]} />}
+            </Sec>
+          );
+        })()}
         {!cur.sf && <Sec title={`By size · ${cur.r.bySize.length}`}>
           <div className="overflow-x-auto pb-2">
             <table className="w-full border-collapse text-xs">
@@ -401,9 +466,10 @@ export function FabricUse({ orders }: { orders: FabricUseOrder[] }) {
           A heading bar like a nav (owner 2026-11-25): only a soft shadow, no border or background; the filter, an icon
           only, beside the switch. */}
       <div className="flex flex-wrap items-center justify-between gap-3 px-3 py-2 shadow-[0_2px_8px_rgba(35,31,32,.12)]">
-        <h2 className="m-0 font-display text-lg font-bold uppercase tracking-[.02em]">Fabric use</h2>
-        <div className="flex items-stretch gap-2">
-        <div role="tablist" aria-label="Fabric use" className="flex border border-line bg-surface p-0.5">
+        {/* Phone (owner 2026-11-26): the title centred on its own line, the switch + filter under it on the right. */}
+        <h2 className="m-0 font-display text-lg font-bold uppercase tracking-[.02em] max-sm:w-full max-sm:text-center">Fabric and paper use</h2>
+        <div className="ml-auto flex items-stretch gap-2">
+        <div role="tablist" aria-label="Fabric and paper use" className="flex border border-line bg-surface p-0.5">
           {(["estimate", "consumed"] as const).map((v) => {
             const n = v === "estimate" ? estAll.length : consNow ? consNow.total : "…";
             return (
@@ -424,7 +490,7 @@ export function FabricUse({ orders }: { orders: FabricUseOrder[] }) {
         </div>
       </div>
       {/* What each list covers (owner 2026-11-25). */}
-      <p className="m-0 text-xs text-muted">{view === "estimate" ? "All orders from Admin up to Transfer, and shortfalls waiting for Transfer · by order date" : rangeText}</p>
+      <p className="m-0 text-xs text-muted">{view === "estimate" ? "Fabric: orders up to Transfer · Paper: up to Printing · and shortfalls waiting · by order date" : rangeText}</p>
       {consError && view === "consumed" && <p className="m-0 text-sm text-bad">{consError}</p>}
       {(
         <SearchChips items={[
@@ -436,14 +502,45 @@ export function FabricUse({ orders }: { orders: FabricUseOrder[] }) {
         ]} />
       )}
       {/* Each fabric's total on its own, on top (owner 2026-11-24), in the Overview tiles' look; never added across GSMs. */}
-      {tiles.length > 0 && (
-        <TileStrip count={tiles.length}>
+      {/* Paper and fabric are told apart (owner 2026-11-25: one line of mixed cards looked odd). The printing paper is one
+          total for every fabric shown, so it is a summary bar of its own; the fabrics follow as cards under "By fabric". */}
+      {!full && paperSum && tiles.length > 0 && (
+        <div className="grid grid-cols-2 items-center gap-x-4 gap-y-3 rounded-lg border border-line bg-surface px-4 py-3 sm:flex sm:flex-wrap sm:gap-x-6 sm:gap-y-2">
+          <div className="col-span-2 flex flex-col">
+            <span className="text-xs font-semibold text-ink">Printing paper</span>
+            <span className="text-xs text-muted">{view === "estimate" ? "needed · all fabrics" : "all fabrics · from Printing, no test prints"}</span>
+          </div>
+          {view === "estimate" ? widths.map((w) => (
+            <div key={w} className="flex flex-col sm:border-l sm:border-line sm:pl-6">
+              <b className="font-display text-[24px] leading-none sm:text-[28px] tabular-nums">{(paperSum.byWidth[w] ?? 0).toFixed(2)}<span className="ml-1 text-sm text-muted">m</span></b>
+              <span className="text-xs text-muted">on a {w}&quot; roll</span>
+            </div>
+          )) : <>
+            <div className="flex flex-col sm:border-l sm:border-line sm:pl-6">
+              <b className="font-display text-[24px] leading-none sm:text-[28px] tabular-nums">{paperSum.used.toFixed(2)}<span className="ml-1 text-sm text-muted">m</span></b>
+              <span className="text-xs text-muted">used</span>
+            </div>
+            <div className="flex flex-col sm:border-l sm:border-line sm:pl-6">
+              <b className="font-display text-[24px] leading-none sm:text-[28px] tabular-nums text-muted">{paperSum.est.toFixed(2)}<span className="ml-1 text-sm">m</span></b>
+              <span className="text-xs text-muted">estimate</span>
+            </div>
+            <div className="flex flex-col sm:border-l sm:border-line sm:pl-6">
+              <b className="font-display text-[24px] leading-none sm:text-[28px] tabular-nums"><Diff n={paperSum.diff} /></b>
+              <span className="text-xs text-muted">difference{paperSum.open ? ` · ${paperSum.open} not compared` : ""}</span>
+            </div>
+          </>}
+        </div>
+      )}
+      {!full && tiles.length > 0 && (
+        <TileStrip count={tiles.length} label="By fabric">
           {(f.fabric ? tiles.filter((t) => t.name === f.fabric) : tiles).map((t) => (
             // The total of what is chosen (owner 2026-11-24): the fabric, for one customer or all of them.
-            <div key={t.name} className="flex w-[240px] flex-none snap-start flex-col gap-1 rounded-lg border border-line bg-surface p-3.5">
-              <span className="text-xs font-semibold text-ink">{t.name || "No fabric"}</span>
-              <span className="text-xs text-muted">{f.customerId ? customerName : `All customers · ${t.customers}`} · {view === "estimate" ? "Admin up to Transfer" : "through Transfer"}</span>
-              <b className="mt-1 font-display text-[38px] leading-none tabular-nums">{kg(t.kg).replace(" kg", "")}<span className="ml-1 text-base text-muted">kg</span></b>
+            // Whole cards to the screen (owner 2026-11-26): 2 on a phone, 3 on a tablet, 5 on a laptop or desktop; never a
+            // card cut in half. The rest come with ‹ ›.
+            <div key={t.name} className="flex min-w-0 flex-none snap-start flex-col gap-1 rounded-lg border border-line bg-surface px-3.5 py-4
+              w-[calc((100%-10px)/2)] sm:w-[calc((100%-20px)/3)] lg:w-[calc((100%-40px)/5)] sm:px-5 sm:py-5">
+              <span className="truncate text-xs font-semibold text-ink" title={t.name}>{t.name || "No fabric"}</span>
+              <b className="mt-1 truncate font-display text-[26px] leading-none tabular-nums sm:text-[30px] xl:text-[36px]">{kg(t.kg).replace(" kg", "")}<span className="ml-1 text-base text-muted">kg</span></b>
               <span className="text-xs text-muted">{view === "estimate" ? "needed" : "used"} · {t.pcs} pcs · {t.orders} order{t.orders === 1 ? "" : "s"}{t.shortfalls ? ` · ${t.shortfalls} shortfall${t.shortfalls === 1 ? "" : "s"}` : ""}</span>
               {t.unmeasured > 0 && <span className="text-xs text-bad">{t.unmeasured} pcs not measured</span>}
             </div>
@@ -451,10 +548,14 @@ export function FabricUse({ orders }: { orders: FabricUseOrder[] }) {
         </TileStrip>
       )}
       {filtering && filterPanel}
-      <DataTable rows={rows} columns={columns} rowKey={(x) => x.key} selected={filtering ? null : sel} onSelect={(k) => { setSel(k); if (!k) setFull(false); }} panel={panel}
-        minWidth={1000} fit more={view === "consumed" && consNow ? { total: consNow.total, onEnd: loadMore } : undefined}
+      {/* Expand (as in the app's other lists): the order's panel takes the table's place at full width; Collapse brings
+          the table back with the panel beside it (owner 2026-11-25). */}
+      {/* Fitted, the table has no scroll box of its own: this one keeps its 1000px+ inside the screen on every device (as
+          StageTabs does), else it made the whole Overview wider than the screen. */}
+      {full && panel ? panel : <div className="min-w-0 overflow-x-auto pb-2"><DataTable rows={rows} columns={columns} rowKey={(x) => x.key} selected={filtering ? null : sel} onSelect={(k) => { setSel(k); if (!k) setFull(false); }} panel={panel}
+        minWidth={view === "estimate" ? 1000 + widths.length * 90 : 1300} fit more={view === "consumed" && consNow ? { total: consNow.total, onEnd: loadMore } : undefined}
         empty={view === "estimate" ? (estAll.length ? "No match. Change the search." : "No orders waiting for Transfer.")
-          : !consNow ? "Loading…" : applied ? "No match. Change the search." : "No orders used in the last 30 days."} />
+          : !consNow ? "Loading…" : applied ? "No match. Change the search." : "No orders used in the last 30 days."} /></div>}
     </section>
   );
 }

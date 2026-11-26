@@ -150,10 +150,12 @@ export function orderFabric(o: FabricOrder, m: Margin): FabricResult {
  * Consumed: each order through Transfer, used so far (its own fabric and its redone shortfalls).
  */
 export type FabricRow<O> = { key: string; o: O; r: FabricResult; sf?: FabricResult["redos"][number]; kg: number; pcs: number; shortfallKg: number };
-export function fabricRows<O extends FabricOrder & { id: string; consumed: boolean }>(orders: O[], m: Margin, view: "estimate" | "consumed"): FabricRow<O>[] {
+export function fabricRows<O extends FabricOrder & { id: string; consumed: boolean; printedAt?: string | null }>(orders: O[], m: Margin, view: "estimate" | "consumed"): FabricRow<O>[] {
   return orders.flatMap((o) => {
     const r = orderFabric(o, m);
-    if (view === "consumed") return o.consumed ? [{ key: o.id, o, r, kg: r.kg, pcs: r.pieces, shortfallKg: r.redoKg }] : [];
+    // Consumed: through Transfer; or through Printing only (its paper used, its fabric not yet: 0 kg), owner 2026-11-25.
+    if (view === "consumed") return o.consumed ? [{ key: o.id, o, r, kg: r.kg, pcs: r.pieces, shortfallKg: r.redoKg }]
+      : o.printedAt ? [{ key: o.id, o, r, kg: 0, pcs: r.pieces, shortfallKg: 0 }] : [];
     const own = o.consumed ? [] : [{ key: o.id, o, r, kg: r.orderKg, pcs: r.pieces, shortfallKg: 0 }];
     return [...own, ...r.redos.filter((x) => !x.done).map((sf) => ({ key: `${o.id}:${sf.code}`, o, r, sf, kg: sf.kg, pcs: sf.qty, shortfallKg: sf.kg }))];
   });

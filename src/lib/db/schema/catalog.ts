@@ -176,6 +176,19 @@ export const panelSize = pgTable("panel_size", {
   ...timestamps,
 }, (t) => [unique("panel_size_style_panel_size_unique").on(t.styleId, t.panel, t.size)]);
 
+/**
+ * The ready garment's weight of a style in one size, in kg (owner 2026-11-25: e.g. a Small Round Neck Baseball),
+ * typed by Admin on the Garment weight tab, for planning shipments later.
+ */
+export const garmentWeight = pgTable("garment_weight", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  styleId: uuid("style_id").notNull().references(() => style.id, { onDelete: "cascade" }),
+  size: text("size").notNull(),
+  /** Kilograms (owner 2026-11-25: kg, not grams), e.g. 0.195. */
+  kg: numeric("kg", { precision: 9, scale: 3 }).notNull(),
+  ...timestamps,
+}, (t) => [unique("garment_weight_style_size_unique").on(t.styleId, t.size)]);
+
 // piece_photo: photos of a real made piece of a style, on the customer Real piece tab; product_cover: the picture on a
 // product tile (customer_doc with category_id, no style; owner 2026-11-03).
 export const docKindEnum = pgEnum("customer_doc_kind", ["size_chart", "mockup_pattern", "pattern", "piece_photo", "product_cover"]);

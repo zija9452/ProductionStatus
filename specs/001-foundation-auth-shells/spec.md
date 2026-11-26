@@ -246,7 +246,8 @@ Admin can create everyone else (feature 002).
 ## Assumptions
 
 - Admin may have more than one user (several admins allowed).
-- Session lifetime: 30 days for customers, 12 hours for staff (shared office laptops).
+- Session lifetime: 30 days for customers and staff, renewed daily while used (owner 2026-11-26: production
+  departments use tablets that Admin signs in once; was 12 hours for staff).
 - Tab and page contents (wizards, lists, actions) are delivered by features 002–009; this feature
   ships headings and empty states only.
 - Notification bell shows a count but real notifications arrive in feature 009.

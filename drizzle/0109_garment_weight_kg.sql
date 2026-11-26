@@ -1,0 +1,1 @@
+ALTER TABLE "garment_weight" ADD COLUMN "kg" numeric(9, 3) NOT NULL;

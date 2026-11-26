@@ -79,6 +79,11 @@ describe("shortfalls that still need fabric (owner 2026-11-25)", () => {
     expect(row.shortfallKg).toBe(r.pendingKg);
     expect(row.kg).toBe(Math.round((r.orderKg + r.pendingKg) * 100) / 100);
   });
+  it("Consumed: an order through Printing only shows (its paper used) with no fabric yet (owner 2026-11-25)", () => {
+    const printedOnly = { ...used, consumed: false, printedAt: "2026-11-20T10:00:00.000Z" };
+    expect(fabricRows([printedOnly], m, "consumed")).toMatchObject([{ key: "o1", kg: 0, pcs: 6, shortfallKg: 0 }]);
+    expect(fabricRows([{ ...used, consumed: false }], m, "consumed")).toEqual([]);
+  });
   it("Estimate: an order not through Transfer yet, and its waiting shortfall, each a row", () => {
     const rows = fabricRows([{ ...used, consumed: false }], m, "estimate");
     expect(rows.map((x) => x.key)).toEqual(["o1", "o1:OR-1-1-S1"]);

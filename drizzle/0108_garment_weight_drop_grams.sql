@@ -1,0 +1,1 @@
+ALTER TABLE "garment_weight" DROP COLUMN "grams";

@@ -141,14 +141,23 @@ export function DetailPanel({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
+  // Phones and tablets: the panel covers the screen, so the page under it does not scroll with it.
+  useEffect(() => {
+    if (full || !window.matchMedia("(max-width: 1000px)").matches) return;
+    const html = document.documentElement, was = html.style.overflow;
+    html.style.overflow = "hidden";
+    return () => { html.style.overflow = was; };
+  }, [full]);
 
   return (
     // Wide screens: the panel is a drawer on the right, 32% of the screen (at least 380px), from just under the top bar to
     // the bottom of the screen (the
     // list keeps that width free); its head stays put and only the inside scrolls (owner 2026-10-29).
-    <aside className={`flex min-w-0 flex-col bg-surface ${full ? "rounded-lg border border-line" : `panel-in max-h-[max(680px,calc(100dvh-260px))] border-t border-line
-      min-[1001px]:fixed min-[1001px]:top-12 min-[1001px]:right-0 min-[1001px]:bottom-0 min-[1001px]:z-20 ${narrow ? "min-[1001px]:w-[340px]" : wide ? "min-[1001px]:w-[var(--panel-wide-w,max(560px,56vw))]" : "min-[1001px]:w-[var(--panel-w,max(360px,40vw))]"} min-[1001px]:max-h-none
-      min-[1001px]:border-t-0 min-[1001px]:border-l min-[1001px]:shadow-[-4px_0_14px_rgba(0,0,0,0.06)]`}`}>
+    // Phones and tablets (up to 1000px): it opens over the whole screen from the top, not under the list where a long
+    // list hid it (owner 2026-11-26, every list).
+    <aside className={`flex min-w-0 flex-col bg-surface ${full ? "rounded-lg border border-line" : `panel-in fixed inset-0 z-[45]
+      min-[1001px]:top-12 min-[1001px]:left-auto min-[1001px]:z-20 ${narrow ? "min-[1001px]:w-[340px]" : wide ? "min-[1001px]:w-[var(--panel-wide-w,max(560px,56vw))]" : "min-[1001px]:w-[var(--panel-w,max(360px,40vw))]"}
+      min-[1001px]:border-l min-[1001px]:border-line min-[1001px]:shadow-[-4px_0_14px_rgba(0,0,0,0.06)]`}`}>
       {/* <||> on the left edge: drag to resize (owner 2026-11-17, whole app). */}
       {!full && !narrow && <PanelResizer cssVar={wide ? "--panel-wide-w" : "--panel-w"} />}
       <div className="flex shrink-0 items-center gap-0.5 border-b border-line py-3 pr-2.5 pl-4">
@@ -169,7 +178,7 @@ export function DetailPanel({
       </div>
       {/* Roomy inside (owner 2026-10-29): more space at the top and bottom and between the parts. */}
       {/* --sticky-top / --sticky-x: bars that stick inside (the article number bar) cover the top padding and the full width. */}
-      <div className={`relative flex min-h-0 flex-1 flex-col gap-8 overflow-auto text-[15px] ${full ? "px-8 py-8 [--sticky-top:-2rem] [--sticky-x:2rem]" : "px-7 pt-7 pb-10 [--sticky-top:-1.75rem] [--sticky-x:1.75rem]"}`}>{children}</div>
+      <div className={`relative flex min-h-0 flex-1 flex-col gap-8 overflow-auto overscroll-contain text-[15px] ${full ? "px-8 py-8 [--sticky-top:-2rem] [--sticky-x:2rem]" : "px-7 pt-7 pb-10 [--sticky-top:-1.75rem] [--sticky-x:1.75rem]"}`}>{children}</div>
     </aside>
   );
 }

@@ -1,6 +1,6 @@
 # J&S Production Status Portal: kaam kahan tak pohncha
 
-Last update: 2026-11-25 · Branch: `main` (**kuch bhi commit nahi hua**; migrations 0106 tak Neon par lagi hain) · **Kal yahan se: neeche "2026-11-25" wala hissa, phir "2026-11-24" ka Pending**
+Last update: 2026-11-25 · Branch: `main` (**kuch bhi commit nahi hua**; migrations 0109 tak Neon par lagi hain) · **Kal yahan se: neeche "2026-11-25" wala hissa, phir "2026-11-24" ka Pending**
 
 Poora flow: `SESSION_HISTORY_AND_SPEC.md` · Prototype: `prototype/prototype.html` · Har feature ki spec/tasks: `specs/NNN-*/`
 
@@ -12,6 +12,19 @@ PHRs 0730–0733. Commit nahi hua.
 - **Fabric naam + GSM:** ek naam ke kai GSM ho sakte hain (Polyzone 130 / 160 / 200). Same naam + same GSM par "Polyzone 160 GSM already exists." Global aur customer dono ke fabrics. Migration `0106_fabric_name_gsm_unique` Neon par lag gayi. Order wizard, Admin "+ Add Order", master order aur price list mein fabric ab "Polyzone 160 GSM" label se chuna jata hai.
 - **Error messages poori app mein:** SQL / technical error ab screen par nahi aata. DB rule par saaf message, baqi par "Something went wrong… (Ref: XXXXX)", poora error server log mein usi Ref ke saath. `src/lib/domain/errors.ts`, `src/lib/safe-action.ts` (86 actions wrapped), tests `tests/unit/errors.test.ts`.
 - **Make main:** designer ke upload box mein Submit ki loading ke dauraan chuni hui picture hi Main dikhti hai (pehle 1st par chali jaati thi).
+- **Ready Garment Weight (PHR 0801–0803):** Width & Height ke baad naya tab "Ready Garment Weight", Administration (global) aur customer ke tabs dono mein. Har style ke har size ka ek ready piece ka wazan, **kg** mein (3 decimal tak, jaise 0.195). Table `garment_weight` (migrations 0107–0109 Neon par lag gayin; 0108/0109 ne grams ko kg kiya, table khali thi). Abhi sirf data rakhta hai; shipment mein use baad mein (owner).
+- **Printing paper (Fabric use, PHRs 0765–0774):**
+  - Estimate mein har order aur waiting shortfall ka paper, har roll par alag column (Paper 60" / 64").
+  - Consumed mein teen column:
+    - Paper estimate (usi roll par jo Printing ne use kiya);
+    - Paper used (Printing ki entries: test print nahi gina, sq ft ko meter mein badla, dobara print hui shortfall jodi);
+    - Difference (zyada laal, kam hara).
+  - Tile mein kul paper; side panel mein breakdown aur roll par panels ki tasveer.
+  - Layout EuropeanSports DTF wala hai: MaxRects bottom-left, 90° ghuma kar, 0.5" gap aur har kinare se 0.5", 6 tarteebon mein sab se chhota.
+  - Roll width paper size ke naam se ("64X400" → 64).
+  - Code: `src/lib/domain/paper-layout.ts`, `src/components/work/PaperLayout.tsx`, `tests/unit/paper-layout.test.ts`.
+  - OR-1690-1 (dummy naap): 60" = 18.64 m, 64" = 18.14 m.
+  - **Qaida:** paper Printing tak Estimate mein, fabric Transfer tak. Printing ho gayi to Estimate mein "Printed", aur order Consumed mein aa jata hai (fabric "At Transfer", paper used). Paper ka ek hi total (saare fabrics), upar patti mein; neeche "By fabric" cards.
 
 ### Pending / kal dekhna
 1. **Browser mein check:** (a) Polyzone 130 / 200 save karna, aur same GSM dobara par error; (b) order form mein teeno Polyzone alag dikhein aur order par sahi GSM jaye; (c) Make main → Submit, loading mein main na hile; (d) koi ghalat save karke naya error message dekhna.
@@ -21,6 +34,15 @@ PHRs 0730–0733. Commit nahi hua.
 5. Login / complete-profile forms ka error handling abhi purana hai (baad mein).
 6. `src/components/ui/ListControls.tsx` mein ek purana lint error (setState in effect).
 7. **Courier tracking API (pending, owner ka faisla: app mein live tracking dikhani hai):** abhi shipment par sirf courier + tracking number save hota hai. Live tracking (In transit / Delivered) ke liye kaunse couriers (TCS, Leopards, DHL…) aur unki API keys chahiye.
+8. **Paper browser check:** Overview → Fabric use: Estimate ke Paper columns, Consumed ka Difference, side panel ki roll tasveer (60/64 chips). OR-1691-1 ki 67 m test entry abhi bara farq dikhayegi (test data).
+9. **Paper GSM ke sawal (owner 2026-11-25, faisla baaqi):**
+   - (a) Kya paper ka GSM fabric ke GSM se milna zaroori hai? Abhi app koi check nahi karti.
+   - (b) Paper ka GSM kaun tay karta hai: Printing operator, designer ya Admin? Abhi Printing staff entry ke waqt chunta hai.
+   - (c) Kya kisi fabric ke liye koi khaas paper GSM / roll tay hona chahiye (jaise Light Mesh → 70 GSM)?
+   - (d) Kya paper ka hisaab GSM ke hisaab se alag dikhe (kitne meter 50 GSM, kitne 70 GSM)?
+   - Meter par GSM ka koi asar nahi: meter sirf roll ki width aur panels se nikalta hai.
+10. **Fabric aur paper ka tareeqa confirm karna (Printing / Cutting ke saath):** abhi fabric sirf area se (kg) aur paper asal layout se (m), is liye dono alag aate hain. Paper hi fabric par press hota hai, to dono ek layout se hone chahiye. Poori tafseel aur sawal: `specs/017-customer-catalog/fabric-paper-calculation.md`.
+11. **Ready Garment Weight ka istemal (baad mein):** tab ban gaya, sirf wazan save hota hai. Kahan dikhana hai, packing/carton, courier — sawal `specs/017-customer-catalog/fabric-paper-calculation.md` hissa 5 mein.
 
 ## 2026-11-24: Customer catalog (spec 017) aur Fabric use
 
@@ -48,6 +70,7 @@ Spec: `specs/017-customer-catalog/spec.md` · PHRs 0683–0728 (`history/prompts
 
 ### Test data abhi DB mein
 
+- **Paper/fabric dummy orders (2026-11-25):** OR-9001-1 … OR-9040-1 ("DUMMY … Kit"), DUMMY customers par, 8 fabrics, har ek ke orders Estimate mein (naye: Micro Mesh 150, Lycra 220, Spandex 180, Cotton Jersey 170 — ss sports wale customer ke fabrics). Kuch Estimate mein, kuch sirf Printing tak (Transfer par), baaqi Consumed (Printing ke meter, kuch sq ft, kuch test print). `clean` chaaron naye fabrics bhi hata deta hai. Hatane ke liye: `npx tsx --tsconfig tsconfig.json scripts/seed-dummy-paper.mts clean`.
 - DUMMY Lions FC: Football → Jersey (Crew Neck Jersey) + Shorts, fabrics Interlock 160 / Dri-fit Mesh 140, kuch width/height. Kal dekh kar delete karna.
 
 ## 2026-11-23: Vercel deploy, phone fixes, Shipment Pictures user

@@ -57,7 +57,8 @@ export function nextFailure(f: LoginFailures | null, now: number): LoginFailures
 
 export const SESSION_SECONDS: Record<UserKind, number> = {
   customer: 60 * 60 * 24 * 30,
-  staff: 60 * 60 * 12,
+  // Staff 30 days too (owner 2026-11-26): each production department has a tablet that Admin signs in once.
+  staff: 60 * 60 * 24 * 30,
 };
 
 /** The seed script may create an Admin only when no active Admin exists (first setup or recovery). */

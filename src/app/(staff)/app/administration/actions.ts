@@ -22,7 +22,7 @@ import type { ProviderName, UploadTarget } from "@/lib/storage/provider";
 
 export type Result<T = undefined> = { ok: true; data?: T } | { ok: false; error: string };
 
-const { user, account, session, customer, category, articleGroup, part, style, panelSize, fabric, machine, courier, employee, department, printOption, paperSize, paperGsm, customerDoc, priceRow, termsVersion, companyTerms } = schema;
+const { user, account, session, customer, category, articleGroup, part, style, panelSize, garmentWeight, fabric, machine, courier, employee, department, printOption, paperSize, paperGsm, customerDoc, priceRow, termsVersion, companyTerms } = schema;
 
 async function admin() {
   return (await requireAdmin()).user;
@@ -622,6 +622,26 @@ export const savePanelSizes = safe(async function savePanelSizes(input: unknown)
     }
   });
   await logAdmin(me.id, "style", s.id, "Width & height saved", { style: s.name, cells: filled.length });
+  return done();
+});
+
+/**
+ * Saves one style's Garment weight row (owner 2026-11-25): kg of a ready piece per size. Only the style's current
+ * sizes are kept; an empty box is removed.
+ */
+export const saveGarmentWeights = safe(async function saveGarmentWeights(input: unknown): Promise<Result> {
+  const me = await admin();
+  const p = parse(S.GarmentWeights, input);
+  if ("error" in p) return { ok: false, error: p.error };
+  const s = await db().query.style.findFirst({ where: eq(style.id, p.data.styleId) });
+  if (!s) return { ok: false, error: "This style no longer exists." };
+  const filled = p.data.cells.filter((c): c is { size: string; kg: string } => s.sizes.includes(c.size) && c.kg !== null);
+  if (new Set(filled.map((c) => c.size)).size !== filled.length) return { ok: false, error: "A size is given twice." };
+  await withTx(async (tx) => {
+    await tx.delete(garmentWeight).where(eq(garmentWeight.styleId, s.id));
+    if (filled.length) await tx.insert(garmentWeight).values(filled.map((c) => ({ styleId: s.id, size: c.size, kg: c.kg })));
+  });
+  await logAdmin(me.id, "style", s.id, "Ready Garment Weight saved", { style: s.name, sizes: filled.length });
   return done();
 });
 

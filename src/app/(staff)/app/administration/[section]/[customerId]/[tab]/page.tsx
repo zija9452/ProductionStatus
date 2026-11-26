@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { CustomerDetails, CustomerTabs } from "@/components/admin/CustomersAdmin";
 import { FabricsAdmin } from "@/components/admin/FabricsAdmin";
 import { PanelSizesAdmin } from "@/components/admin/PanelSizesAdmin";
+import { GarmentWeightsAdmin } from "@/components/admin/GarmentWeightsAdmin";
 import { StylesAdmin } from "@/components/admin/StylesAdmin";
 import { PriceAdmin } from "@/components/admin/PriceAdmin";
 import { TermsAdmin } from "@/components/admin/TermsAdmin";
@@ -24,6 +25,7 @@ async function Body({ c, tab }: { c: Q.CustomerDetail; tab: CustomerTab }) {
     }
     case "fabrics": return <FabricsAdmin rows={await Q.listFabrics(c.id)} customerId={c.id} />;
     case "width-height": return <PanelSizesAdmin rows={await Q.listPanelSizes(c.id)} customer />;
+    case "garment-weight": return <GarmentWeightsAdmin rows={await Q.listGarmentWeights(c.id)} customer />;
     case "price-list": {
       // Spec 017 (owner 2026-11-24): the customer's own products and fabrics only. Older rows on a global product stay
       // listed and editable, so that product is still offered for them.

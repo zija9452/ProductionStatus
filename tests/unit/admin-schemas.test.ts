@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Category, CustomerDoc, Fabric, Named, PanelSizes, PriceRow, StaffCreate, StaffUpdate, Terms, UploadRequest, Style } from "@/lib/admin/schemas";
+import { Category, CustomerDoc, Fabric, GarmentWeights, Named, PanelSizes, PriceRow, StaffCreate, StaffUpdate, Terms, UploadRequest, Style } from "@/lib/admin/schemas";
 
 describe("StaffCreate", () => {
   const ok = { name: "Bilal", username: " Bilal ", email: "", role: "filing-designer", password: "12345678" };
@@ -120,5 +120,16 @@ describe("Spec 017: customer catalog", () => {
     expect(PanelSizes.safeParse(cell("100000", "1")).success).toBe(false);
     expect(PanelSizes.safeParse(cell("-1", "1")).success).toBe(false);
     expect(PanelSizes.safeParse(cell("18in", "1")).success).toBe(false);
+  });
+});
+
+describe("GarmentWeights (owner 2026-11-25: kg of a ready piece per size)", () => {
+  const styleId = "7eb1b7e4-5ec3-4bb9-af74-91addc6783a7";
+  it("takes kg with up to 3 decimals, and an empty box as not given", () => {
+    const p = GarmentWeights.safeParse({ styleId, cells: [{ size: "S", kg: "0.195" }, { size: "M", kg: "" }] });
+    expect(p.success && p.data.cells).toEqual([{ size: "S", kg: "0.195" }, { size: "M", kg: null }]);
+  });
+  it("refuses 0, letters and more than 3 decimals", () => {
+    for (const kg of ["0", "0.000", "abc", "0.1955"]) expect(GarmentWeights.safeParse({ styleId, cells: [{ size: "S", kg }] }).success).toBe(false);
   });
 });

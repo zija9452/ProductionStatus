@@ -750,6 +750,27 @@
       "when": 1795581217024,
       "tag": "0106_fabric_name_gsm_unique",
       "breakpoints": true
+    },
+    {
+      "idx": 107,
+      "version": "7",
+      "when": 1795611345449,
+      "tag": "0107_garment_weight",
+      "breakpoints": true
+    },
+    {
+      "idx": 108,
+      "version": "7",
+      "when": 1795611465756,
+      "tag": "0108_garment_weight_drop_grams",
+      "breakpoints": true
+    },
+    {
+      "idx": 109,
+      "version": "7",
+      "when": 1795611475237,
+      "tag": "0109_garment_weight_kg",
+      "breakpoints": true
     }
   ]
 }

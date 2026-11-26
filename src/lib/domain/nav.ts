@@ -142,6 +142,8 @@ export const ADMIN_SECTIONS = [
   { section: "catalog", label: "Catalog", group: "Catalog" },
   { section: "fabrics", label: "Fabrics" },
   { section: "width-height", label: "Width & Height" },
+  // A ready piece's weight per style and size (owner 2026-11-25), for planning shipments.
+  { section: "garment-weight", label: "Ready Garment Weight" },
   // The choices the work forms offer (not departments, owner 2026-11-18).
   { section: "printing", label: "Printing options", group: "Dropdown lists" },
   { section: "transfer", label: "Transfer options" },
@@ -169,6 +171,7 @@ export const CUSTOMER_TABS = [
   { tab: "catalog", label: "Catalog" },
   { tab: "fabrics", label: "Fabrics" },
   { tab: "width-height", label: "Width & Height" },
+  { tab: "garment-weight", label: "Ready Garment Weight" },
   { tab: "price-list", label: "Price list" },
   { tab: "terms", label: "Terms" },
 ] as const;

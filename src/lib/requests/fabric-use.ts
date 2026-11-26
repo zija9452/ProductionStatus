@@ -2,8 +2,10 @@ import { and, asc, desc, eq, inArray, ne, or, sql, type SQL } from "drizzle-orm"
 import { alias } from "drizzle-orm/pg-core";
 import { db, schema } from "@/lib/db/client";
 import { codeTokens, fabricRows, fabricTiles, gsmOfText, type FabricLine, type FabricRedo, type FabricRow, type FabricTile, type Margin } from "@/lib/domain/fabric-use";
+import { layOut, orderPanels, paperRow, paperTotal, printedMetres, redoPanels, rollWidthOf, round2, type Layout, type OrderPaper, type PaperByWidth, type PaperTotal, type PaperUsed, type Panel } from "@/lib/domain/paper-layout";
 
-const { request, requestItem, customer, style, panelSize, fabric, shortfall, shortfallHistory, requestHistory } = schema;
+const { request, requestItem, customer, style, panelSize, fabric, shortfall, shortfallHistory, requestHistory, printRun, paperSize } = schema;
+
 
 /** One order part for the Fabric use search (spec 017): what the calculator needs, the margin is applied on the page. */
 export type FabricUseOrder = {
@@ -14,12 +16,34 @@ export type FabricUseOrder = {
   consumed: boolean;
   /** When it first went through Transfer / Cutting (ISO): the day its fabric was used (owner 2026-11-25). */
   usedAt: string | null;
+  /** When it first went through Printing (ISO): from then its paper is used, its fabric not until Transfer (owner 2026-11-25). */
+  printedAt: string | null;
   /** Where it is now (stage key). */
   at: string;
   style: string;
   lines: FabricLine[];
   redos: FabricRedo[];
+  paper: OrderPaper;
 };
+
+/** The roll widths in Administration → Printing's paper sizes ("64X400" → 64), narrowest first. */
+async function rollWidths(): Promise<number[]> {
+  const sizes = await db().selectDistinct({ name: paperSize.name }).from(paperSize);
+  return [...new Set(sizes.map((x) => rollWidthOf(x.name)).filter((x): x is number => x !== null))].sort((a, b) => a - b);
+}
+
+// The same panels on the same roll give the same layout: kept for a while, so a page load does not lay them out again.
+const laid = new Map<string, Layout | null>();
+function layOutCached(panels: Panel[], width: number): Layout | null {
+  const k = `${width}|${panels.map((p) => `${p.w}x${p.h}`).join(",")}`;
+  if (laid.has(k)) return laid.get(k)!;
+  const r = layOut(panels, width);
+  if (laid.size > 500) laid.delete(laid.keys().next().value!);
+  laid.set(k, r);
+  return r;
+}
+const byWidth = (panels: Panel[], widths: number[]): PaperByWidth =>
+  Object.fromEntries(widths.map((w) => [w, layOutCached(panels, w)?.m ?? null]));
 
 /** Stages at or after Transfer: a shortfall found there wasted the fabric the first time (owner 2026-11-24). */
 const AFTER_TRANSFER = ["transfer", "cutting", "received", "stitching", "finishing", "packing", "shipment"] as const;
@@ -28,6 +52,9 @@ const AFTER_TRANSFER = ["transfer", "cutting", "received", "stitching", "finishi
 // subquery's own table.
 const USED = sql`exists (select 1 from ${requestHistory} h where h.request_id = "request"."id" and h.kind = 'stage_completed' and h.data->>'stage' in ('transfer', 'cutting'))`;
 const USED_ON = sql`(select (min(h.at) at time zone 'Asia/Karachi')::date from ${requestHistory} h where h.request_id = "request"."id" and h.kind = 'stage_completed' and h.data->>'stage' in ('transfer', 'cutting'))`;
+/** Through Printing: its paper is used (owner 2026-11-25), and the day it was. */
+const PRINTED = sql`exists (select 1 from ${requestHistory} h where h.request_id = "request"."id" and h.kind = 'stage_completed' and h.data->>'stage' = 'printing')`;
+const PRINTED_ON = sql`(select (min(h.at) at time zone 'Asia/Karachi')::date from ${requestHistory} h where h.request_id = "request"."id" and h.kind = 'stage_completed' and h.data->>'stage' = 'printing')`;
 /** A shortfall found at Transfer or later, still open and not through Transfer / Cutting again: it needs fabric. */
 const WAITING_SHORTFALL = sql`exists (select 1 from ${shortfall} s where s.request_id = "request"."id" and s.kind = 'shortfall' and s.status = 'open'
   and s.found_at in (${sql.join(AFTER_TRANSFER.map((x) => sql`${x}`), sql`, `)})
@@ -60,6 +87,9 @@ async function loadOrders(where: SQL | undefined): Promise<FabricUseOrder[]> {
   const used = new Map((await db().select({ id: requestHistory.requestId, at: sql<Date>`min(${requestHistory.at})` }).from(requestHistory)
     .where(and(inArray(requestHistory.requestId, ids), eq(requestHistory.kind, "stage_completed"), sql`${requestHistory.data}->>'stage' in ('transfer', 'cutting')`))
     .groupBy(requestHistory.requestId)).map((x) => [x.id, new Date(x.at).toISOString()]));
+  const printed = new Map((await db().select({ id: requestHistory.requestId, at: sql<Date>`min(${requestHistory.at})` }).from(requestHistory)
+    .where(and(inArray(requestHistory.requestId, ids), eq(requestHistory.kind, "stage_completed"), sql`${requestHistory.data}->>'stage' = 'printing'`))
+    .groupBy(requestHistory.requestId)).map((x) => [x.id, new Date(x.at).toISOString()]));
 
   // Styles by product + name, with their widths and heights.
   const cats = [...new Set(rows.map((r) => r.categoryId).filter((x): x is string => !!x))];
@@ -86,6 +116,20 @@ async function loadOrders(where: SQL | undefined): Promise<FabricUseOrder[]> {
     .where(and(inArray(shortfall.requestId, ids), eq(shortfall.kind, "shortfall"), inArray(shortfall.foundAt, [...AFTER_TRANSFER])))
     .orderBy(asc(shortfall.code))).filter((x) => x.done || x.status === "open");
 
+  // What Printing wrote (owner 2026-11-25): each run's paper in metres (sq ft over the roll's width), test prints left
+  // out; the order's own runs and each shortfall's redo runs on their own.
+  const runs = await db().select({
+    requestId: printRun.requestId, shortfallId: printRun.shortfallId, size: printRun.printSize, unit: printRun.sizeUnit, paper: printRun.paperSize,
+  }).from(printRun).where(and(inArray(printRun.requestId, ids), eq(printRun.testPrint, false))).orderBy(asc(printRun.at));
+  const sfCode = new Map((await db().select({ id: shortfall.id, code: shortfall.code }).from(shortfall).where(inArray(shortfall.requestId, ids))).map((x) => [x.id, x.code]));
+  const widths = await rollWidths();
+  const usedOf = (list: typeof runs): PaperUsed | null => {
+    if (!list.length) return null;
+    const width = rollWidthOf(list[0].paper);
+    const m = list.reduce((a, x) => a + (printedMetres(x.size, x.unit, rollWidthOf(x.paper)) ?? 0), 0);
+    return { m: round2(m), width };
+  };
+
   const out = new Map<string, FabricUseOrder>();
   for (const r of rows) {
     const s = styleOf(r.categoryId, r.styleName);
@@ -99,10 +143,29 @@ async function loadOrders(where: SQL | undefined): Promise<FabricUseOrder[]> {
     out.set(r.id, {
       id: r.id, code: r.code, title: r.title, customer: r.customer, customerId: r.customerId, date: r.date.toISOString(), at: r.at,
       fabric: r.fabric ?? "", gsm: gsmOf(r.fabric, r.customerId),
-      consumed: used.has(r.id), usedAt: used.get(r.id) ?? null,
+      consumed: used.has(r.id), usedAt: used.get(r.id) ?? null, printedAt: printed.get(r.id) ?? null,
       style: s?.name ?? r.styleName ?? "", lines: [line],
       redos: redoRows.filter((x) => x.requestId === r.id).map((x) => ({ code: x.code, size: x.size, part: x.part, qty: x.qty, done: !!x.done, foundAt: x.foundAt, at: x.at, dept: x.dept })),
+      paper: { est: {}, redoEst: {}, used: null, redoUsed: {}, printed: false },
     });
+  }
+  for (const o of out.values()) {
+    const own = runs.filter((x) => x.requestId === o.id && !x.shortfallId);
+    const used = usedOf(own);
+    // Every roll width, and the one Printing used if it is not in the list.
+    const ws = [...new Set([...widths, ...(used?.width ? [used.width] : [])])];
+    const redoUsed: OrderPaper["redoUsed"] = {};
+    for (const x of runs.filter((y) => y.requestId === o.id && y.shortfallId)) {
+      const code = sfCode.get(x.shortfallId!);
+      if (code) redoUsed[code] = usedOf(runs.filter((y) => y.shortfallId === x.shortfallId))!;
+    }
+    o.paper = {
+      est: byWidth(orderPanels(o.lines), ws),
+      redoEst: Object.fromEntries(o.redos.map((x) => [x.code, byWidth(redoPanels(o.lines, x), [...new Set([...ws, ...(redoUsed[x.code]?.width ? [redoUsed[x.code].width!] : [])])])])),
+      used, redoUsed,
+      // Through Printing (or Printing wrote its paper): no paper needed any more.
+      printed: !!o.printedAt || !!used,
+    };
   }
   return [...out.values()];
 }
@@ -120,6 +183,8 @@ export type ConsumedPage = {
   rows: FabricRow<FabricUseOrder>[]; total: number; tiles: FabricTile[];
   /** Customers and fabrics in the range (each filter's own list leaves itself out). */
   customers: { id: string; name: string; n: number }[];
+  /** Printing paper of the whole range, one total for every fabric (owner 2026-11-25). */
+  paper: PaperTotal;
 };
 
 export const CONSUMED_PAGE = 50;
@@ -134,15 +199,32 @@ export async function consumedPage(q: ConsumedQuery): Promise<ConsumedPage> {
   const byCode = tokens.length ? or(...tokens.flatMap((t) => [
     eq(request.code, t.code), sql`${request.code} like ${`${t.code}-%`}`, sql`${request.title} ilike ${`%${t.raw}%`}`,
   ])) : undefined;
-  const inRange = q.from || q.to ? and(q.from ? sql`${USED_ON} >= ${q.from}::date` : undefined, q.to ? sql`${USED_ON} <= ${q.to}::date` : undefined) : undefined;
-  const orders = await loadOrders(and(USED, byCode, inRange));
+  // Through Printing (its paper used) or Transfer (its fabric used), on the day of the first of them that counts:
+  // Transfer once through it, else Printing (owner 2026-11-25).
+  const ON = sql`coalesce(${USED_ON}, ${PRINTED_ON})`;
+  const inRange = q.from || q.to ? and(q.from ? sql`${ON} >= ${q.from}::date` : undefined, q.to ? sql`${ON} <= ${q.to}::date` : undefined) : undefined;
+  const orders = await loadOrders(and(or(USED, PRINTED), byCode, inRange));
   // Newest use first.
-  orders.sort((a, b) => (b.usedAt ?? "").localeCompare(a.usedAt ?? ""));
+  const on = (o: FabricUseOrder) => o.usedAt ?? o.printedAt ?? "";
+  orders.sort((a, b) => on(b).localeCompare(on(a)));
   const all = fabricRows(orders, q.margin, "consumed");
   const ofCustomer = all.filter((x) => !q.customerId || x.o.customerId === q.customerId);
   const rows = ofCustomer.filter((x) => !q.fabric || x.o.fabric === q.fabric);
   const customers = [...all.filter((x) => !q.fabric || x.o.fabric === q.fabric).reduce((acc, x) =>
     acc.set(x.o.customerId, { id: x.o.customerId, name: x.o.customer, n: (acc.get(x.o.customerId)?.n ?? 0) + 1 }), new Map<string, { id: string; name: string; n: number }>()).values()]
     .sort((a, b) => a.name.localeCompare(b.name));
-  return { rows: rows.slice(q.offset, q.offset + CONSUMED_PAGE), total: rows.length, tiles: fabricTiles(ofCustomer), customers };
+  const paper = paperTotal(rows.map((x) => paperRow(x.o.paper, undefined, "consumed")));
+  return { rows: rows.slice(q.offset, q.offset + CONSUMED_PAGE), total: rows.length, tiles: fabricTiles(ofCustomer.filter((x) => x.o.consumed)), customers, paper };
+}
+
+/**
+ * The layout of an order's panels (or one shortfall's) on a roll, for the side panel's picture (owner 2026-11-25):
+ * fetched only when the panel opens.
+ */
+export async function paperLayout(id: string, shortfallCode: string | null, width: number): Promise<Layout | null> {
+  const [o] = await loadOrders(eq(request.id, id));
+  if (!o) return null;
+  const sf = shortfallCode ? o.redos.find((x) => x.code === shortfallCode) : undefined;
+  if (shortfallCode && !sf) return null;
+  return layOutCached(sf ? redoPanels(o.lines, sf) : orderPanels(o.lines), width);
 }

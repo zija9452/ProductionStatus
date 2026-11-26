@@ -6,7 +6,7 @@ import type { ProviderName } from "@/lib/storage/provider";
 import type { PrintLists } from "@/lib/domain/printing";
 import { fabricLabel, type FabricChoice } from "@/lib/domain/products";
 import type { TransferLists } from "@/lib/domain/transfer";
-const { user, account, customer, category, articleGroup, part, style, panelSize, fabric, machine, courier, employee, department, printOption, paperSize, paperGsm, customerDoc, priceRow, termsVersion, companyTerms, adminLog } = schema;
+const { user, account, customer, category, articleGroup, part, style, panelSize, garmentWeight, fabric, machine, courier, employee, department, printOption, paperSize, paperGsm, customerDoc, priceRow, termsVersion, companyTerms, adminLog } = schema;
 
 /** Order 1, 2, 3… first; an Order left at 0 (not set) goes last (owner 2026-10-27). */
 export const byOrder = (col: AnyColumn) => [sql`${col} = 0`, asc(col)];
@@ -271,6 +271,22 @@ export async function listPanelSizes(owner: CatalogOwner = null) {
   }));
 }
 export type PanelSizeStyle = Awaited<ReturnType<typeof listPanelSizes>>[number];
+
+/** Garment weight (owner 2026-11-25): every style of the catalog (global or one customer's) with its kg per size. */
+export async function listGarmentWeights(owner: CatalogOwner = null) {
+  const styles = await db().select({ s: style, product: category.name, group: articleGroup.name }).from(style)
+    .innerJoin(category, eq(category.id, style.articleId))
+    .leftJoin(articleGroup, eq(articleGroup.id, category.groupId))
+    .where(ownedBy(category.customerId, owner))
+    .orderBy(...byOrder(category.sortOrder), asc(category.name), ...byOrder(style.sortOrder), asc(style.name));
+  const ids = styles.map((r) => r.s.id);
+  const cells = ids.length ? await db().select().from(garmentWeight).where(inArray(garmentWeight.styleId, ids)) : [];
+  return styles.map(({ s, product, group }) => ({
+    styleId: s.id, label: `${group ? `${group} · ` : ""}${product} · ${s.name}`, active: s.active, sizes: s.sizes,
+    cells: cells.filter((c) => c.styleId === s.id && s.sizes.includes(c.size)).map((c) => ({ size: c.size, kg: c.kg })),
+  }));
+}
+export type GarmentWeightStyle = Awaited<ReturnType<typeof listGarmentWeights>>[number];
 
 /** A customer's price rows; `category` is the product name. */
 export async function listPriceRows(customerId: string) {

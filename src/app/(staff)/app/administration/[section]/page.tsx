@@ -2,6 +2,7 @@ import { ListSkeleton } from "@/components/ui/Loaders";
 import { StylesAdmin } from "@/components/admin/StylesAdmin";
 import { FabricsAdmin } from "@/components/admin/FabricsAdmin";
 import { PanelSizesAdmin } from "@/components/admin/PanelSizesAdmin";
+import { GarmentWeightsAdmin } from "@/components/admin/GarmentWeightsAdmin";
 import { CustomersAdmin } from "@/components/admin/CustomersAdmin";
 import { MachinesAdmin } from "@/components/admin/MachinesAdmin";
 import { CouriersAdmin } from "@/components/admin/CouriersAdmin";
@@ -34,6 +35,7 @@ async function Body({ section, meId, dept }: { section: AdminSection; meId: stri
     }
     case "fabrics": return <FabricsAdmin rows={await Q.listFabrics()} />;
     case "width-height": return <PanelSizesAdmin rows={await Q.listPanelSizes()} />;
+    case "garment-weight": return <GarmentWeightsAdmin rows={await Q.listGarmentWeights()} />;
     case "machines": return <MachinesAdmin rows={await Q.listMachines()} />;
     case "couriers": return <CouriersAdmin rows={await Q.listCouriers()} />;
     case "shortfall-reasons": return <ShortfallReasonsAdmin rows={await listShortfallReasons()} />;

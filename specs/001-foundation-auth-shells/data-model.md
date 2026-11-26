@@ -35,7 +35,7 @@ roles never combine; double role only `{incharge, designer}` with one department
 ## session / account / verification / rateLimit (001, Better Auth)
 
 Standard Better Auth tables. `account.providerId` ∈ {credential, google}. Sessions: customers
-30 days, staff 12 hours (set by `kind` in a session-create hook).
+30 days, staff 30 days (owner 2026-11-26; was 12 hours), set in a session-create hook and renewed daily while used.
 
 ## customer (001)
 

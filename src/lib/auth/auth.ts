@@ -60,7 +60,9 @@ function createAuth() {
     // The session is read from a signed cookie for 5 minutes instead of the database on every request: fewer round
     // trips to Neon (Singapore) and no failure when one slow lookup times out. getUser() still loads the user row
     // fresh, so a disabled account is stopped at once; a session deleted elsewhere ends within 5 minutes.
-    session: { cookieCache: { enabled: true, maxAge: 5 * 60 } },
+    // 30 days, renewed once a day while used (owner 2026-11-26): a tablet in use stays signed in, one unused for 30 days
+    // signs out. Without these Better Auth renews to 7 days, so lengths were uneven.
+    session: { expiresIn: 60 * 60 * 24 * 30, updateAge: 60 * 60 * 24, cookieCache: { enabled: true, maxAge: 5 * 60 } },
     // Per-IP limits stay loose (a whole office shares one IP); wrong passwords are limited per account below.
     rateLimit: {
       enabled: true,

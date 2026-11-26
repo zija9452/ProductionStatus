@@ -148,6 +148,14 @@
 @media (min-width: 1001px) {
   .panel-in { animation: panel-in 220ms cubic-bezier(.2, .8, .2, 1); }
 }
+/* Phones and tablets (owner 2026-11-26): the panel covers the screen and comes down from the top. */
+@keyframes panel-down {
+  from { transform: translateY(-24px); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+@media (max-width: 1000px) {
+  .panel-in { animation: panel-down 200ms cubic-bezier(.2, .8, .2, 1); }
+}
 @media (prefers-reduced-motion: reduce) {
   .panel-in { animation: none; }
 }

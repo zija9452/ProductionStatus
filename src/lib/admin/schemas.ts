@@ -231,6 +231,16 @@ export const PanelSizes = z.object({
   cells: z.array(z.object({ panel: z.string().min(1).max(60), size: z.string().min(1).max(20), width: inches, height: inches })).max(1200),
 });
 
+/** Kilograms (owner 2026-11-25: kg, not grams): empty = not given yet; else a number above 0 with up to 3 decimals, like 0.195. */
+const kg = z.union([z.literal(""), z.string().trim().regex(/^\d{1,4}(\.\d{1,3})?$/, "Weight: kg, like 0.195 (up to 3 decimals).")
+  .refine((v) => Number(v) > 0, "Weight: more than 0 kg.")]).transform((v) => (v === "" ? null : v));
+
+/** One style's Garment weight row (a ready piece in each size, owner 2026-11-25). */
+export const GarmentWeights = z.object({
+  styleId: z.string().uuid(),
+  cells: z.array(z.object({ size: z.string().min(1).max(20), kg })).max(100),
+});
+
 const price = z.number().refine(priceOk, "Prices are whole rupees, 0 or more.");
 export const PriceRow = z.object({
   id: z.string().uuid().optional(),
