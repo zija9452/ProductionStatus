@@ -48,9 +48,10 @@ async function panelProblem(page: Page): Promise<string | null> {
     if (!(await row.isVisible())) return null;
     const before = page.url();
     await row.click({ timeout: 5_000 });
-    await page.waitForTimeout(700);
-    // Some lists open a page of their own (Administration → Customers), not a panel.
+    // Some lists open a page of their own (Administration → Customers), not a panel: wait for either.
+    for (let t = 0; t < 30 && page.url() === before && !(await page.locator("main aside").first().isVisible()); t++) await page.waitForTimeout(100);
     if (page.url() !== before) return null;
+    await page.waitForTimeout(300);
     const box = await page.locator("main aside").first().boundingBox({ timeout: 3_000 }).catch(() => null);
     const vp = page.viewportSize()!;
     const bad = !box ? "panel did not open" : box.y > 2 || box.height < vp.height - 4 || box.width < vp.width - 4
@@ -82,14 +83,15 @@ async function audit(page: Page, paths: string[], who: string) {
       const { extra, culprits } = await overflow(page);
       if (extra > 1) note(`${size.name} ${size.width}px ${path}: +${extra}px | ${culprits.join(" | ")}`);
     }
-    // Phone: a short list's box reaches the bottom of the screen (a sideways swipe works under the rows too).
-    const short = await page.evaluate(() => {
+    // Phone: as on a desktop, a list's box ends at the bottom of the screen, long or short, so its side scroll bar is
+    // always in sight (owner 2026-11-26).
+    const off = await page.evaluate(() => {
       const box = document.querySelector<HTMLElement>("main [data-fill]");
-      if (!box || document.documentElement.scrollHeight > innerHeight + 1) return null;
-      const bottom = box.getBoundingClientRect().bottom;
-      return bottom < innerHeight - 30 ? Math.round(innerHeight - bottom) : null;
+      if (!box) return null;
+      const d = Math.round(box.getBoundingClientRect().bottom - innerHeight);
+      return Math.abs(d) > 8 ? d : null;
     });
-    if (short) note(`phone ${path}: list box ends ${short}px above the bottom of the screen`);
+    if (off) note(`phone ${path}: list box ends ${Math.abs(off)}px ${off > 0 ? "below" : "above"} the bottom of the screen`);
     // Last size is the phone: open a row's panel.
     const p = await panelProblem(page);
     if (p) note(`phone ${path}: ${p}`);

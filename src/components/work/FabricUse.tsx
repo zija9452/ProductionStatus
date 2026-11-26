@@ -551,8 +551,9 @@ export function FabricUse({ orders }: { orders: FabricUseOrder[] }) {
       {/* Expand (as in the app's other lists): the order's panel takes the table's place at full width; Collapse brings
           the table back with the panel beside it (owner 2026-11-25). */}
       {/* Fitted, the table has no scroll box of its own: this one keeps its 1000px+ inside the screen on every device (as
-          StageTabs does), else it made the whole Overview wider than the screen. */}
-      {full && panel ? panel : <div className="min-w-0 overflow-x-auto pb-2"><DataTable rows={rows} columns={columns} rowKey={(x) => x.key} selected={filtering ? null : sel} onSelect={(k) => { setSel(k); if (!k) setFull(false); }} panel={panel}
+          StageTabs does), else it made the whole Overview wider than the screen. At most a screen tall (owner
+          2026-11-26): scrolled to the table, its side scroll bar is at the bottom of the screen; headings stay on top. */}
+      {full && panel ? panel : <div className="max-h-[calc(100dvh-64px)] min-w-0 overflow-auto"><DataTable rows={rows} columns={columns} rowKey={(x) => x.key} selected={filtering ? null : sel} onSelect={(k) => { setSel(k); if (!k) setFull(false); }} panel={panel}
         minWidth={view === "estimate" ? 1000 + widths.length * 90 : 1300} fit more={view === "consumed" && consNow ? { total: consNow.total, onEnd: loadMore } : undefined}
         empty={view === "estimate" ? (estAll.length ? "No match. Change the search." : "No orders waiting for Transfer.")
           : !consNow ? "Loading…" : applied ? "No match. Change the search." : "No orders used in the last 30 days."} /></div>}

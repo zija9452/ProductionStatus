@@ -49,7 +49,7 @@ export function ProductionPipeline({ rows, shipments }: { rows: PipelineRow[]; s
   const list = rows.filter((r) => r.at === sel).sort((a, b) => (a.since ?? "").localeCompare(b.since ?? ""));
   return (
     <div className="flex flex-col gap-6">
-      <div role="tablist" aria-label="Stages" className="grid grid-cols-8 border border-line max-lg:grid-cols-4 max-sm:grid-cols-2">
+      <div role="tablist" aria-label="Stages" className="grid grid-cols-8 gap-px border border-line bg-line max-lg:grid-cols-4">
         {STAGES.map((s) => {
           const at = rows.filter((r) => r.at === s);
           const rush = at.filter((r) => r.rush).length;
@@ -57,13 +57,13 @@ export function ProductionPipeline({ rows, shipments }: { rows: PipelineRow[]; s
           const on = s === sel;
           return (
             <button key={s} type="button" role="tab" aria-selected={on} onClick={() => setSel(s)}
-              className={`flex cursor-pointer flex-col items-start gap-1 border-line px-3.5 py-3 text-left [&:not(:last-child)]:border-r max-lg:border-b ${
+              className={`flex min-w-0 cursor-pointer flex-col items-start gap-1 px-3.5 py-3 text-left max-sm:gap-0.5 max-sm:px-2 max-sm:py-2 ${
                 on ? "bg-accent-soft shadow-[inset_0_-3px_0_var(--brand)]" : "bg-surface hover:bg-sunken"}`}>
-              <span className="text-[11px] font-semibold uppercase tracking-[.08em] text-muted">{STAGE_NAME[s]}</span>
+              <span className="max-w-full truncate text-[11px] font-semibold uppercase tracking-[.08em] text-muted max-sm:text-[9.5px] max-sm:tracking-[.04em]">{STAGE_NAME[s]}</span>
               {isShip(s)
-                ? <span className={`font-display text-[28px] leading-none ${shipments.length ? "text-ink" : "text-muted/50"}`}>{shipments.length}</span>
-                : <span className={`font-display text-[28px] leading-none ${at.length ? "text-ink" : "text-muted/50"}`}>{at.length}</span>}
-              <span className="flex min-h-4 flex-wrap gap-x-2 text-[11px] font-semibold">
+                ? <span className={`font-display text-[28px] leading-none max-sm:text-[22px] ${shipments.length ? "text-ink" : "text-muted/50"}`}>{shipments.length}</span>
+                : <span className={`font-display text-[28px] leading-none max-sm:text-[22px] ${at.length ? "text-ink" : "text-muted/50"}`}>{at.length}</span>}
+              <span className="flex min-h-4 flex-wrap gap-x-2 text-[11px] font-semibold max-sm:text-[10px]">
                 {isShip(s) && <span className="text-muted">shipment{shipments.length === 1 ? "" : "s"}</span>}
                 {rush > 0 && <span className="text-warn">{rush} Rush</span>}
                 {lateN > 0 && <span className="text-bad">⚠ {lateN} late</span>}
@@ -79,11 +79,11 @@ export function ProductionPipeline({ rows, shipments }: { rows: PipelineRow[]; s
           <Link href={`/app/production/${sel}`} className="text-xs font-semibold text-accent hover:underline">Open {STAGE_NAME[sel]} →</Link>
         </div>
         {isShip(sel) ? (!shipments.length ? <p className="m-0 py-8 text-center text-sm text-muted">No shipments yet.</p> : (
-          <div className="overflow-x-auto">
+          <div data-fill="" className="min-w-0 overflow-auto">
             <table className="w-full border-collapse text-[13px]">
               <thead>
                 <tr>{["Shipment ID", "Customer", "Date", "Courier", "Tracking #", "Orders", "Total qty"].map((h) => (
-                  <th key={h} className={`border-b border-line px-4 py-2.5 text-left text-xs font-bold whitespace-nowrap uppercase tracking-[.06em] ${h === "Total qty" ? "text-right" : ""}`}>{h}</th>
+                  <th key={h} className={`sticky top-0 z-[1] border-b border-line bg-bg px-4 py-2.5 text-left text-xs font-bold whitespace-nowrap uppercase tracking-[.06em] ${h === "Total qty" ? "text-right" : ""}`}>{h}</th>
                 ))}</tr>
               </thead>
               <tbody>
@@ -102,11 +102,11 @@ export function ProductionPipeline({ rows, shipments }: { rows: PipelineRow[]; s
             </table>
           </div>
         )) : !list.length ? <p className="m-0 py-8 text-center text-sm text-muted">Nothing at {STAGE_NAME[sel]} right now.</p> : (
-          <div className="overflow-x-auto">
+          <div data-fill="" className="min-w-0 overflow-auto">
             <table className="w-full border-collapse text-[13px]">
               <thead>
                 <tr>{(packed ? PACKED_HEAD : ["Order #", "Customer", "Order name", "Qty", "Deadline", "At this stage"]).map((h) => (
-                  <th key={h} className={`border-b border-line px-4 py-2.5 text-left text-xs font-bold whitespace-nowrap uppercase tracking-[.06em] ${h === "Qty" ? "text-right" : ""}`}>{h}</th>
+                  <th key={h} className={`sticky top-0 z-[1] border-b border-line bg-bg px-4 py-2.5 text-left text-xs font-bold whitespace-nowrap uppercase tracking-[.06em] ${h === "Qty" ? "text-right" : ""}`}>{h}</th>
                 ))}</tr>
               </thead>
               <tbody>

@@ -19,6 +19,7 @@ files:
  - src/components/work/FabricUse.tsx
  - src/components/ui/DataTable.tsx
  - src/app/globals.css
+ - src/components/work/ProductionPipeline.tsx
  - tests/e2e/responsive.spec.ts
  - tests/e2e/fixtures/users.ts
 tests:
@@ -56,6 +57,18 @@ Follow-up prompts (verbatim):
 - kitn aho gya he ?
 - chla do command
 - ho gye ?
+- jese desktop laptop me ye pages pr zyada req na ho ton puray page k bd hi last me scroll var ata he , to aesa mbl q nhi hota he ?? me use agy krna chahha rhi hun lekin jhn tk req hen , whi tk work krrha he agr balnk page pr scroll krun to nhi ho rha he na
+- mtlb kia ?? koi fiox sort out nhi kia , pel dia bs
+- http://localhost:3000/app/production ye page nhi kia mbl pr ?? baki to sb thk a gye , or ye wal reh gya he kia ?
+- is ka q alg he , same q nhi he or overview ka ?? or baki sb ka bhi ?? or stil wo jo scroll bar he wo last me a rhi he , mtlb mbl mera touch wala nhi hota to mjhe neeche tk scroll krna prta move krne k liye , aesa hi he , yhi issue laptop pr bhi aya tha jo mene scroll bar ko fix kia tha desktop laptop pr bottom me ?? kia yhi cheez responsive nhi he ?
+- tm ne test me admin bnaya he opr delte nhi kia kiya ? ya test chl rha he ?
+- kb tk hle ga ?
+
+Later changes: the desktop list-fill rule (globals.css data-fill: shell = screen, list box fills the rest, its side
+scroll bar always at the bottom of the screen) now applies on phones and small tablets too. Production
+(ProductionPipeline.tsx) lists use data-fill with sticky headings; its stage tiles are one gap-px grid, 4 a row on
+phones. Overview's table box is at most a screen tall with its own scroll. Audit checks every phone list box ends at
+the screen's bottom: 17/17 PASS (17.1m); e2e users left in DB after the run: 0.
 
 ## Outcome
 

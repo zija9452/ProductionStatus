@@ -177,10 +177,14 @@
   main [data-fill-grid] { flex: 1 1 0%; min-height: 0; grid-template-rows: minmax(0, 1fr); }
   main [data-fill] { height: 100%; min-height: 0; }
 }
-/* Phones and small tablets (owner 2026-11-26): the page still scrolls, but a short list's box reaches the bottom of the
-   screen, as on a desktop, so a swipe sideways on the empty space under the rows moves the table too, and its side
-   scroll bar sits at the bottom of the screen. A long list grows past it and the page scrolls as before. */
+/* Phones and small tablets (owner 2026-11-26): the same as wider screens. The shell (phone top bar + page) is exactly
+   the screen and the list box fills what is left, so its side scroll bar is always at the bottom of the screen, never
+   at the end of a long list. */
 @media (max-width: 820px) {
-  main:has([data-fill]) *:has([data-fill]):not([data-fill-grid]) { display: flex; flex-direction: column; flex: 1 0 auto; }
-  main [data-fill-grid], main [data-fill] { flex: 1 0 auto; }
+  div:has(> main [data-fill]) { height: 100dvh; min-height: 0; }
+  main:has([data-fill]) { min-height: 0; padding-bottom: 3px; }
+  main:has([data-fill]) *:has([data-fill]):not([data-fill-grid]) { display: flex; flex-direction: column; flex: 1 1 0%; min-height: 0; }
+  main:has([data-fill]) > :not(:has([data-fill])):not([data-fill]):not([data-fill-grid]) { flex-shrink: 0; }
+  main [data-fill-grid] { flex: 1 1 0%; min-height: 0; grid-template-rows: minmax(0, 1fr); }
+  main [data-fill] { height: 100%; min-height: 0; }
 }
