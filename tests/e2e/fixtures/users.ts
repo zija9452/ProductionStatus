@@ -83,7 +83,8 @@ export async function cleanup() {
 export async function customerLogin(page: Page, email: string, password = PASSWORD) {
   await page.goto("/login?mode=login");
   await page.getByLabel("Email").fill(email);
-  await page.getByLabel("Password").fill(password);
+  // exact: the eye button beside it is labelled "Show password".
+  await page.getByLabel("Password", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Log in" }).click();
   await settle(page, "/login");
 }

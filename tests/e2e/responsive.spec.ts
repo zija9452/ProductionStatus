@@ -46,8 +46,11 @@ async function panelProblem(page: Page): Promise<string | null> {
   try {
     const row = page.locator("main tbody tr[tabindex]").first();
     if (!(await row.isVisible())) return null;
+    const before = page.url();
     await row.click({ timeout: 5_000 });
     await page.waitForTimeout(700);
+    // Some lists open a page of their own (Administration → Customers), not a panel.
+    if (page.url() !== before) return null;
     const box = await page.locator("main aside").first().boundingBox({ timeout: 3_000 }).catch(() => null);
     const vp = page.viewportSize()!;
     const bad = !box ? "panel did not open" : box.y > 2 || box.height < vp.height - 4 || box.width < vp.width - 4
