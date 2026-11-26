@@ -20,7 +20,10 @@ export const metadata: Metadata = {
   title: "J&S Sportswear Portal",
   description: "Mockups, orders and production status for J&S Sportswear.",
   // The J&S logo in the browser tab (owner 2026-11-25).
-  icons: { icon: { url: "/jns_logo.svg", type: "image/svg+xml" } },
+  // The iPhone / iPad home-screen icon too (owner 2026-11-26).
+  icons: { icon: { url: "/jns_logo.svg", type: "image/svg+xml" }, apple: "/icons/apple-touch-icon.png" },
+  // Added to the iPhone / iPad home screen it opens full screen like on Android; the status bar keeps its default.
+  appleWebApp: { capable: true, title: "J&S Portal", statusBarStyle: "default" },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

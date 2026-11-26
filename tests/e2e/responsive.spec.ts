@@ -82,6 +82,14 @@ async function audit(page: Page, paths: string[], who: string) {
       const { extra, culprits } = await overflow(page);
       if (extra > 1) note(`${size.name} ${size.width}px ${path}: +${extra}px | ${culprits.join(" | ")}`);
     }
+    // Phone: a short list's box reaches the bottom of the screen (a sideways swipe works under the rows too).
+    const short = await page.evaluate(() => {
+      const box = document.querySelector<HTMLElement>("main [data-fill]");
+      if (!box || document.documentElement.scrollHeight > innerHeight + 1) return null;
+      const bottom = box.getBoundingClientRect().bottom;
+      return bottom < innerHeight - 30 ? Math.round(innerHeight - bottom) : null;
+    });
+    if (short) note(`phone ${path}: list box ends ${short}px above the bottom of the screen`);
     // Last size is the phone: open a row's panel.
     const p = await panelProblem(page);
     if (p) note(`phone ${path}: ${p}`);

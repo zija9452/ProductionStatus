@@ -20,8 +20,9 @@ files:
  - src/components/ui/DataTable.tsx
  - src/app/globals.css
  - tests/e2e/responsive.spec.ts
+ - tests/e2e/fixtures/users.ts
 tests:
- - tests/e2e/responsive.spec.ts (new: Admin pages at 360/768/1280/1536px, no page wider than the screen)
+ - tests/e2e/responsive.spec.ts (new: every account's pages at 360/768/1024/1280/1536px, phone side panel from the top) — 17/17 PASS
 ---
 
 ## Prompt
@@ -42,12 +43,24 @@ page wider than the screen. Fixed by a scroll box under 1001px. Fabric cards: fi
 (2 phone, 3 tablet, 5 laptop/desktop). Tile arrows no longer stick past the phone's 8px padding. Paper summary is a
 2-column grid on phones. DetailPanel (every list's side panel): up to 1000px it now opens fixed over the whole screen
 from the top (z-[45], slide-down animation, page scroll locked) instead of in-flow under the list, where a long list
-hid it. Added an e2e audit measuring horizontal overflow on every Admin page at four screen sizes.
+hid it. Fabric ‹ › arrows: small, half on the card's padding, half in a 12–14px gutter, never over text. Table scroll
+box on every size (laptop 1280px was +187px). Added an e2e audit: 16 staff roles + customer portal, 5 sizes, phone
+panel check; all pass. Fixed the customerLogin fixture (getByLabel "Password" also matched the Show password button).
+
+Follow-up prompts (verbatim):
+- or is me C:\Users\Administrator\Pictures\Capture.PNG , is me cards dekho <> is ki wja se text hide jo rha he , what is the solution
+- leki ye aesa acha nhi lg rha he , uper , aesa nhi possible k in <> ko chota kr den , or side se zyada padding de den ?? ana to udhr hi chahiye he na ye ?? nhi ?? k content hide na ho ?? ya aesa bhi thk he ?? advice dena
+- half cards k andar , half cards k abahr , is trha zyada padding nhi leni hogi bahar se
+- sirf oerview page nhi , sb acc k sb pages reposnsive hone chahiye he sb kch
+- hua ?
+- kitn aho gya he ?
+- chla do command
+- ho gye ?
 
 ## Outcome
 
 - ✅ Impact: Overview fits phones; side panels open visibly on phones/tablets across all lists.
-- 🧪 Tests: tsc clean; eslint 0 errors (1 old warning); responsive e2e run (see report in chat).
+- 🧪 Tests: tsc clean; eslint 0 errors (1 old warning); responsive e2e 17/17 PASS.
 - 📁 Files: FabricUse.tsx, DataTable.tsx, globals.css, tests/e2e/responsive.spec.ts
 - 🔁 Next prompts: fix any page the responsive audit flags; check on a real phone.
 - 🧠 Reflection: one shared panel component made the phone panel change app-wide in one place.

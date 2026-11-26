@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Camera test</title>
+<style>
+  body { font: 16px system-ui, sans-serif; margin: 16px; color: #231F20; }
+  h1 { font-size: 20px; margin: 0 0 12px; }
+  section { border: 1px solid #ddd; border-radius: 10px; padding: 12px; margin-bottom: 16px; }
+  button, label.btn { display: inline-block; font: inherit; padding: 10px 16px; border-radius: 8px; border: 0; background: #F39A0E; color: #fff; cursor: pointer; }
+  video, img, canvas { display: block; max-width: 100%; margin-top: 10px; border-radius: 8px; background: #000; }
+  .ok { color: #157f3b; font-weight: 600; } .bad { color: #b42318; font-weight: 600; }
+  pre { white-space: pre-wrap; font-size: 13px; background: #f6f6f6; padding: 8px; border-radius: 6px; }
+</style>
+</head>
+<body>
+<!-- Owner 2026-11-26: checks whether a kiosk browser (FreeKiosk's WebView) lets the page use the camera. No data is sent anywhere. -->
+<h1>Camera test</h1>
+
+<section>
+  <b>Test 1: Camera inside the page</b>
+  <p>Tap Start. If the camera picture shows below, the app can open the camera itself.</p>
+  <button id="start">Start camera</button> <button id="snap" hidden>Take photo</button>
+  <p id="r1"></p>
+  <video id="v" playsinline autoplay muted hidden></video>
+  <canvas id="c" hidden></canvas>
+</section>
+
+<section>
+  <b>Test 2: Normal photo button</b>
+  <p>Tap the button. If the camera or gallery opens and the photo shows below, uploads work.</p>
+  <label class="btn">Take / choose photo<input id="f" type="file" accept="image/*" capture="environment" hidden></label>
+  <p id="r2">Nothing yet. If tapping does nothing, this one does not work here.</p>
+  <img id="i" hidden alt="">
+</section>
+
+<section>
+  <b>Details</b>
+  <pre id="d"></pre>
+</section>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+  const say = (el, ok, text) => { el.className = ok ? "ok" : "bad"; el.textContent = (ok ? "✓ " : "✗ ") + text; };
+  $("d").textContent = [
+    "Secure page (https): " + window.isSecureContext,
+    "Camera API available: " + !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia),
+    "Browser: " + navigator.userAgent,
+  ].join("\n");
+
+  $("start").onclick = async () => {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return say($("r1"), false, "Camera API not available here (needs https, and the kiosk must allow it).");
+    try {
+      const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false });
+      $("v").srcObject = s; $("v").hidden = false; $("snap").hidden = false;
+      say($("r1"), true, "Camera works inside the page.");
+    } catch (e) {
+      say($("r1"), false, "Camera blocked: " + (e && e.name) + " " + (e && e.message));
+    }
+  };
+  $("snap").onclick = () => {
+    const v = $("v"), c = $("c");
+    c.width = v.videoWidth; c.height = v.videoHeight;
+    c.getContext("2d").drawImage(v, 0, 0);
+    c.hidden = false;
+    say($("r1"), true, "Photo taken (" + c.width + " × " + c.height + ").");
+  };
+  $("f").onchange = (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return say($("r2"), false, "No photo came back.");
+    $("i").src = URL.createObjectURL(file); $("i").hidden = false;
+    say($("r2"), true, "Photo received: " + file.name + " (" + Math.round(file.size / 1024) + " KB).");
+  };
+</script>
+</body>
+</html>
