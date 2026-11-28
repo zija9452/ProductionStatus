@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { cache } from "react";
 import { auth } from "./auth";
 import { db, schema } from "@/lib/db/client";
 import { canAccess } from "@/lib/domain/access";
@@ -16,8 +17,9 @@ export type AppUser = typeof schema.user.$inferSelect;
 /**
  * Session user loaded fresh from the database on every request, so a disabled account or a role
  * change takes effect on the next page load. Disabled users lose all their sessions.
+ * React `cache`: the layout, the page and its components share one lookup per request (never across requests or users).
  */
-export async function getUser(): Promise<AppUser | "disabled" | null> {
+export const getUser = cache(async function getUser(): Promise<AppUser | "disabled" | null> {
   const session = await auth().api.getSession({ headers: await headers() });
   if (!session) return null;
   const row = await db().query.user.findFirst({ where: eq(schema.user.id, session.user.id) });
@@ -27,7 +29,7 @@ export async function getUser(): Promise<AppUser | "disabled" | null> {
     return "disabled";
   }
   return row;
-}
+});
 
 /** Active role of a staff user: the cookie choice if it is one of the user's roles, else the first role. */
 export async function getActiveRole(u: AppUser): Promise<Role> {

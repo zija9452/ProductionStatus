@@ -53,3 +53,6 @@ next-env.d.ts
 
 # dev file uploads (no Cloudinary keys)
 /.data/
+
+# Kiosk setup screenshots: QR enrollment token + admin email, local only
+docs/kiosk-setup/screenshots/

@@ -5,6 +5,7 @@ import { requireAdmin } from "@/lib/auth/guards";
 import { checkRange } from "@/lib/domain/report-range";
 import { reportBoxList, reportCustomers, type ReportBoxOption } from "@/lib/reports/shipment-report";
 import { pendingCustomers } from "@/lib/reports/pending-report";
+import { shipmentPlan, type ShipmentPlanData } from "@/lib/reports/shipment-plan";
 
 type Res<T> = { ok: true; data: T } | { ok: false; error: string };
 
@@ -29,4 +30,10 @@ export async function customerBoxes(from: string, to: string, customerId: string
   if (!r.ok) return r;
   if (!z.uuid().safeParse(customerId).success) return { ok: false, error: "Choose the customer." };
   return { ok: true, data: await reportBoxList(r.from, r.to, customerId) };
+}
+
+/** Shipment plan (owner 2026-11-28): every pending order with its section and weight, to pick from. */
+export async function shipmentPlanOrders(): Promise<Res<ShipmentPlanData>> {
+  await requireAdmin();
+  return { ok: true, data: await shipmentPlan() };
 }

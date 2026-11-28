@@ -3,13 +3,11 @@
 import { z } from "zod";
 import { requireAdmin } from "@/lib/auth/guards";
 import { validDay } from "@/lib/domain/report-range";
-import type { Layout } from "@/lib/domain/paper-layout";
-import { consumedPage, paperLayout, type ConsumedPage } from "@/lib/requests/fabric-use";
+import { consumedPage, fetchOrderSizes, type ConsumedPage } from "@/lib/requests/fabric-use";
 import { safe } from "@/lib/safe-action";
 
 const Query = z.object({
   from: z.string().max(10), to: z.string().max(10), codes: z.string().max(500), customerId: z.string().max(64), fabric: z.string().max(120),
-  margin: z.object({ w: z.number().min(0).max(20), h: z.number().min(0).max(20) }),
   offset: z.number().int().min(0).max(1_000_000),
 });
 
@@ -25,15 +23,15 @@ export const loadConsumed = safe(async function loadConsumed(input: unknown): Pr
   return { ok: true, data: await consumedPage({ ...q, from: validDay(q.from) ?? "", to: validDay(q.to) ?? "" }) };
 });
 
-const LayoutQuery = z.object({ id: z.uuid(), shortfall: z.string().max(40).nullable(), width: z.number().positive().max(200) });
+const FetchInput = z.object({ id: z.uuid(), mode: z.enum(["missing", "all"]) });
 
 /**
- * Fabric use → an order's side panel (owner 2026-11-25): where each panel lies on the paper roll, for the picture.
- * Fetched only when the panel opens. Admin only.
+ * Fabric use → a locked order's side panel (spec 018, owner 2026-11-28): Admin fetches its empty sizes from the style,
+ * or takes all its sizes again to fix a mistake. Its saved paper / fabric are worked out again; written in its history.
  */
-export const loadPaperLayout = safe(async function loadPaperLayout(input: unknown): Promise<{ ok: true; data: Layout | null } | { ok: false; error: string }> {
-  await requireAdmin();
-  const p = LayoutQuery.safeParse(input);
+export const fetchSizes = safe(async function fetchSizes(input: unknown): Promise<{ ok: true; changed: string[] } | { ok: false; error: string }> {
+  const s = await requireAdmin();
+  const p = FetchInput.safeParse(input);
   if (!p.success) return { ok: false, error: "This order could not be found." };
-  return { ok: true, data: await paperLayout(p.data.id, p.data.shortfall, p.data.width) };
+  return fetchOrderSizes(p.data.id, p.data.mode, s.user.id);
 });

@@ -1,13 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { saveFabric } from "@/app/(staff)/app/administration/actions";
+import { deleteFabric, saveFabric } from "@/app/(staff)/app/administration/actions";
 import type { Column } from "@/components/ui/DataTable";
 import { Field, Input } from "@/components/ui/Field";
 import { Pill } from "@/components/ui/Pill";
 import type { schema } from "@/lib/db/client";
 import { AdminList, useRun } from "./AdminList";
-import { NameOrderForm, nextOrder } from "./CatalogForms";
+import { DeleteButton, NameOrderForm, nextOrder } from "./CatalogForms";
 
 type Row = typeof schema.fabric.$inferSelect;
 
@@ -23,6 +23,7 @@ function FabricForm({ row, next, close, customerId }: { row: Row | null; next: n
   const { run, error, pending } = useRun();
   const [gsm, setGsm] = useState(row?.gsm ? String(row.gsm) : "");
   return (
+    <>
     <NameOrderForm
       initial={{ name: row?.name ?? "", sortOrder: row?.sortOrder ?? next, active: row?.active ?? true }}
       error={error}
@@ -33,6 +34,9 @@ function FabricForm({ row, next, close, customerId }: { row: Row | null; next: n
       afterName={<Field label="GSM"><Input type="number" inputMode="numeric" min={1} max={2000} step={1} value={gsm} onChange={(e) => setGsm(e.target.value)} required placeholder="e.g. 160" /></Field>}
       onSave={(v) => run(() => saveFabric({ id: row?.id, ...v, gsm: gsm === "" ? undefined : Number(gsm), customerId }), "Fabric saved", row ? undefined : close)}
     />
+    {/* Owner 2026-11-28: a fabric no order or price list uses can be deleted; otherwise hide it. */}
+    {row && <DeleteButton what={row.gsm ? `${row.name} ${row.gsm} GSM` : row.name} pending={pending} action={() => deleteFabric(row.id)} onDeleted={close} />}
+    </>
   );
 }
 

@@ -177,17 +177,20 @@ export const panelSize = pgTable("panel_size", {
 }, (t) => [unique("panel_size_style_panel_size_unique").on(t.styleId, t.panel, t.size)]);
 
 /**
- * The ready garment's weight of a style in one size, in kg (owner 2026-11-25: e.g. a Small Round Neck Baseball),
- * typed by Admin on the Garment weight tab, for planning shipments later.
+ * The ready garment's weight of a style in one size and one fabric, in kg (owner 2026-11-25: e.g. a Small Round Neck
+ * Baseball; 2026-11-28: the weight changes with the fabric, so it is typed per fabric, exact, for the shipment plan),
+ * typed by Admin on the Ready Garment Weight tab.
  */
 export const garmentWeight = pgTable("garment_weight", {
   id: uuid("id").primaryKey().defaultRandom(),
   styleId: uuid("style_id").notNull().references(() => style.id, { onDelete: "cascade" }),
+  /** The fabric it is made in (owner 2026-11-28); removing the fabric removes its weights. */
+  fabricId: uuid("fabric_id").notNull().references(() => fabric.id, { onDelete: "cascade" }),
   size: text("size").notNull(),
   /** Kilograms (owner 2026-11-25: kg, not grams), e.g. 0.195. */
   kg: numeric("kg", { precision: 9, scale: 3 }).notNull(),
   ...timestamps,
-}, (t) => [unique("garment_weight_style_size_unique").on(t.styleId, t.size)]);
+}, (t) => [unique("garment_weight_style_fabric_size_unique").on(t.styleId, t.fabricId, t.size)]);
 
 // piece_photo: photos of a real made piece of a style, on the customer Real piece tab; product_cover: the picture on a
 // product tile (customer_doc with category_id, no style; owner 2026-11-03).

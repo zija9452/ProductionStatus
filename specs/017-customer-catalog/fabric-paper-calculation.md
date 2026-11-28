@@ -5,7 +5,7 @@
 
 Code:
 - `src/lib/domain/fabric-use.ts`: fabric (kg)
-- `src/lib/domain/paper-layout.ts`: paper (metres) and the layout
+- `src/lib/domain/paper-layout.ts`: paper (metres)
 - `src/lib/requests/fabric-use.ts`: loading, Estimate / Consumed
 - tests: `tests/unit/fabric-use.test.ts`, `tests/unit/paper-layout.test.ts`
 
@@ -16,7 +16,7 @@ The panel sizes come from the customer's **Width & Height** tab (inches, per siz
 ## 1. Fabric (kg): area only
 
 ```
-panel area = (W + margin W) × (H + margin H)      in²   (margin today 0.5 × 0.5, set in the filter panel)
+panel area = (W + margin W) × (H + margin H)      in²   (margin 0.5 × 0.5, fixed in the code since 2026-11-28; no longer set on the page)
 piece      = all its panels added up
 order      = piece × pieces, every size
 m²         = in² × 0.00064516
@@ -45,54 +45,47 @@ kg         = m² × GSM ÷ 1000                      (GSM from the order's fabri
 
 ---
 
-## 2. Printing paper (metres): a real layout on the roll
+## 2. Printing paper (metres): area only, like the fabric (changed 2026-11-28)
 
 ```
-panel    = W × H                                  (no margin)
-layout   = every panel on the roll: upright or turned 90°,
-           0.5" between two panels, 0.5" from every edge of the roll
-           (the EuropeanSports DTF method: MaxRects, bottom-left; tried in 6 orders, the shortest kept)
-metres   = roll length (in) ÷ 39.37
+panel    = (W + 0.5) × (H + 0.5)                  in²   (0.5" between two panels; no cutting margin, no roll edges)
+order    = all panels added up × pieces, every size
+length   = in² ÷ roll width                        inches
+metres   = length ÷ 39.37
 rolls    = the widths in Administration → Printing paper sizes ("64X400" → 64"): today 60" (SEEING) and 64" (AMIR)
 ```
 
+- **No layout and no wastage** (owner 2026-11-28): the old roll layout (MaxRects) and its picture were removed.
 - **Estimate:** orders not through **Printing** yet, on each roll (60" and 64"). An order already printed shows "Printed".
 - **Consumed:** from Printing. **Used** is what Printing wrote:
   - test prints are not counted;
   - sq ft becomes metres: `sq ft × 144 ÷ roll width ÷ 39.37`;
   - shortfalls printed again are added.
-- **Estimate in Consumed:** the layout on the roll Printing used. **Difference** = used − estimate (red more, green less).
+- **Estimate in Consumed:** the same formula on the roll Printing used. **Difference** = used − estimate (red more, green less).
 - **One paper total** for all fabrics (the bar above the fabric cards).
 
-### Example (size S)
+### Example (2 pieces, size S)
 
-One piece on a 60" roll:
+| Panel | (W + 0.5) × (H + 0.5) | in² |
+|---|---|---|
+| Front | 22.5 × 32 | 720 |
+| Back | 22.5 × 32 | 720 |
+| Right Sleeve | 18 × 11.1 | 199.8 |
+| Left Sleeve | 18 × 11.1 | 199.8 |
+| Neck | 18.5 × 2.75 | 50.88 |
+| **Piece** | | **1890.48** |
 
-```
-|0.5| Front (turned) 31.56 |0.5| Back 22.17 |0.5| Neck 2.25 |0.5| Tape 1.5 |0.5|  = 59.98" ≤ 60"
-      under them: Right Sleeve, Left Sleeve (turned)
-length = 0.5 + 22.17 + 0.5 + 17.5 + 0.5 = 41.17"  → 1.05 m
-```
-
-10 pieces: **345.81" = 8.78 m** (60" and 64" alike for this size).
-
-Consumed: Printing wrote 9 m → difference **+0.22 m**. 250 sq ft on a 64" roll = 250 × 144 ÷ 64 ÷ 39.37 = **14.29 m**.
+2 pieces = 3780.95 in² → 64": 59.08" = **1.50 m** · 60": 63.02" = **1.60 m**.
 
 ---
 
-## 3. Why fabric and paper do not agree today
+## 3. Fabric and paper now use the same idea
 
-The printed paper is pressed onto the fabric at **Transfer**, so the two should match. Today they are worked out differently:
+Both add a gap to each panel and add up the areas. Fabric adds the cutting margin and gives kg (× GSM); paper adds a
+fixed 0.5" and gives metres (÷ roll width). Neither counts space left over between panels.
 
-| | Fabric | Paper |
-|---|---|---|
-| Gap between panels | +0.5" per panel (margin) | 0.5" |
-| Edges of the roll | none | 0.5" each side |
-| Roll width | not used | 60" / 64" |
-| Space left over between panels | **not counted** (area only) | **counted** (real layout) |
-| Result for 10 S | 19,293 in² of panels (≈ 8.17 m on a 60" roll) | 8.78 m |
-
-So the fabric figure is a **minimum** (perfect fit). The paper figure includes the space a real layout leaves over.
+Planned (spec 018, 2026-11-28): an order's sizes are locked when it goes through Printing, and its Consumed paper and
+fabric figures are saved, so later style, margin or formula changes do not move old orders.
 
 ---
 

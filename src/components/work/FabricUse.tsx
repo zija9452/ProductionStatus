@@ -1,19 +1,20 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { FiArrowRight, FiChevronLeft, FiChevronRight, FiFilter, FiPlus, FiX } from "react-icons/fi";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { DataTable, DetailPanel, type Column } from "@/components/ui/DataTable";
 import { DetailList, F, Sec, TD, TH } from "@/components/ui/Detail";
 import { Button } from "@/components/ui/Button";
+import { confirmAction, doneAlert } from "@/components/ui/alerts";
 import { buttonClass } from "@/components/ui/button-class";
 import { Field, Input, Select } from "@/components/ui/Field";
 import { SearchChips } from "@/components/ui/ListControls";
-import { loadConsumed } from "@/app/(staff)/app/fabric-use-actions";
-import { codeMatches, codeTokens, fabricRows, fabricTiles, last30Days, type FabricRow, type FabricTile, type Margin } from "@/lib/domain/fabric-use";
+import { fetchSizes, loadConsumed } from "@/app/(staff)/app/fabric-use-actions";
+import { codeMatches, codeTokens, FABRIC_MARGIN, fabricRows, fabricTiles, last30Days, type FabricRow, type FabricTile } from "@/lib/domain/fabric-use";
 import { friendlyError } from "@/lib/domain/errors";
-import { paperRow, paperTotal, type PaperTotal } from "@/lib/domain/paper-layout";
-import { PaperLayout } from "@/components/work/PaperLayout";
+import { PAPER_GAP_IN, paperRow, paperTotal, type PaperTotal } from "@/lib/domain/paper-layout";
 import { todayPk } from "@/lib/domain/report-range";
 import { isStage, STAGE_NAME } from "@/lib/domain/roles";
 import type { ConsumedPage, FabricUseOrder } from "@/lib/requests/fabric-use";
@@ -23,10 +24,9 @@ type View = "estimate" | "consumed";
 type Row = FabricRow<FabricUseOrder>;
 type Filters = { fabric: string; customerId: string; from: string; to: string; code: string };
 const NONE: Filters = { fabric: "", customerId: "", from: "", to: "", code: "" };
-const MARGIN_KEY = "fabric-use-margin";
 /** The side panel shows the filters (owner 2026-11-24: like AppSheet's filter panel) instead of an order. */
 const FILTERS = "__filters";
-type Step = "fabric" | "customer" | "code" | "date" | "margin";
+type Step = "fabric" | "customer" | "code" | "date";
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 const kg = (n: number) => `${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} kg`;
@@ -120,31 +120,21 @@ function TileStrip({ children, count, label }: { children: ReactNode; count: num
  * Overview → Fabric use (spec 017, owner 2026-11-24), in the app's list style: Estimate (orders not through Transfer
  * yet, and shortfalls waiting to go through it again, owner 2026-11-25) / Consumed (through Transfer, with shortfalls
  * redone after it) chips, a Search button that opens the filters
- * (fabric, customer, dates, order) and the cutting margin, the filters in use as chips, the orders' table, and an
+ * (fabric, customer, dates, order), the filters in use as chips, the orders' table, and an
  * order's size-by-size working in the side panel. Totals are per fabric (each has its own GSM).
  */
 export function FabricUse({ orders }: { orders: FabricUseOrder[] }) {
   // `orders`: Estimate, always all of it (owner 2026-11-25). Consumed comes from the server, 50 rows at a time.
   const [view, setView] = useState<View>("estimate");
   const [f, setF] = useState<Filters>(NONE);
-  const [margin, setMargin] = useState({ w: "0.5", h: "0.5" });
   const [sel, setSel] = useState<string | null>(null);
+  const router = useRouter();
   const [full, setFull] = useState(false);
   /** The filter open inside the Filters panel (AppSheet: a field's own list), or null for the list of filters. */
   const [step, setStep] = useState<Step | null>(null);
 
-  // The last margin used on this device (owner 2026-11-24: not fixed in Settings until it is certain).
-  useEffect(() => {
-    const saved = localStorage.getItem(MARGIN_KEY);
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- read once from this device after mount
-    if (saved) try { setMargin(JSON.parse(saved)); } catch { /* a bad saved value is ignored */ }
-  }, []);
-  const setM = (k: "w" | "h", v: string) => {
-    const next = { ...margin, [k]: v.replace(/[^\d.]/g, "") };
-    setMargin(next);
-    localStorage.setItem(MARGIN_KEY, JSON.stringify(next));
-  };
-  const m: Margin = { w: Number(margin.w) || 0, h: Number(margin.h) || 0 };
+  // The cutting margin is fixed in the code (owner 2026-11-28), the same for Estimate and Consumed.
+  const m = FABRIC_MARGIN;
 
   const tokens = codeTokens(f.code);
   // Estimate (in the page): every filter on the order date; a shortfall row is found by its own code too (OR-1-1-S1).
@@ -157,7 +147,7 @@ export function FabricUse({ orders }: { orders: FabricUseOrder[] }) {
   // numbers search every date. The server works out the whole range and sends 50 rows at a time.
   const today = todayPk();
   const range = f.from || f.to ? { from: f.from, to: f.to } : tokens.length ? { from: "", to: "" } : last30Days(today);
-  const consKey = JSON.stringify({ ...range, codes: f.code.trim(), customerId: f.customerId, fabric: f.fabric, margin: m });
+  const consKey = JSON.stringify({ ...range, codes: f.code.trim(), customerId: f.customerId, fabric: f.fabric });
   const [cons, setCons] = useState<ConsumedPage & { key: string } | null>(null);
   const [consError, setConsError] = useState("");
   const ask = useRef(0);
@@ -226,8 +216,7 @@ export function FabricUse({ orders }: { orders: FabricUseOrder[] }) {
     { key: "kg", header: view === "estimate" ? "Fabric needed" : "Fabric used", className: "tabular-nums text-right whitespace-nowrap",
       // Through Printing only (owner 2026-11-25): its paper is used, its fabric is counted at Transfer.
       cell: (x) => (view === "consumed" && !x.o.consumed ? <span className="text-muted">At Transfer</span> : <b>{kg(x.kg)}</b>) },
-    ...(view === "consumed" ? [{ key: "redo", header: "Of it shortfalls", className: "tabular-nums text-right whitespace-nowrap",
-      cell: (x: Row) => (x.shortfallKg ? kg(x.shortfallKg) : <span className="text-muted">–</span>) }] : []),
+    // No "Of it shortfalls" column (owner 2026-11-28): the shortfalls show one by one in the order's panel.
     // Printing paper (owner 2026-11-25). Estimate: on each roll. Consumed: the estimate on the roll Printing used, what it
     // wrote it used (shortfalls printed again added, test prints left out), and the difference.
     ...(view === "estimate"
@@ -263,7 +252,6 @@ export function FabricUse({ orders }: { orders: FabricUseOrder[] }) {
     { key: "customer", label: "Customer", value: customerName },
     { key: "code", label: "Order #", value: tokens.map((t) => t.code).join(", ") },
     { key: "date", label: view === "estimate" ? "Order date" : "Used on", value: f.from || f.to ? `${f.from ? dmy(f.from) : "…"} – ${f.to ? dmy(f.to) : "…"}` : view === "consumed" ? "Last 30 days" : "" },
-    { key: "margin", label: "Cutting margin", value: `Width +${m.w} in · Height +${m.h} in` },
   ];
   /** One choice in a filter's list: a round radio, the name, a line under it and a figure on the right. */
   const choice = (key: string, on: boolean, name: string, onPick: () => void, sub?: React.ReactNode, right?: React.ReactNode) => (
@@ -302,15 +290,6 @@ export function FabricUse({ orders }: { orders: FabricUseOrder[] }) {
         </div>
         </div>
       );
-      case "margin": return (
-        <div className="flex flex-col gap-3">
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="Width + (inches)"><Input className="tabular-nums" inputMode="decimal" value={margin.w} onChange={(e) => setM("w", e.target.value)} /></Field>
-            <Field label="Height + (inches)"><Input className="tabular-nums" inputMode="decimal" value={margin.h} onChange={(e) => setM("h", e.target.value)} /></Field>
-          </div>
-          <span className="text-xs text-muted">Added to every panel&apos;s width and height: the space between panels when cutting. Remembered on this device.</span>
-        </div>
-      );
     }
   };
   /** Clear (owner 2026-11-24): inside a filter only that filter; on the list, all of them. */
@@ -318,11 +297,9 @@ export function FabricUse({ orders }: { orders: FabricUseOrder[] }) {
     if (k === "fabric") set("fabric", "");
     else if (k === "customer") set("customerId", "");
     else if (k === "code") set("code", "");
-    else if (k === "date") setF({ ...f, from: "", to: "" });
-    else { setMargin({ w: "0.5", h: "0.5" }); localStorage.removeItem(MARGIN_KEY); }
+    else setF({ ...f, from: "", to: "" });
   };
-  const stepSet = (k: Step) => (k === "fabric" ? !!f.fabric : k === "customer" ? !!f.customerId : k === "code" ? !!f.code : k === "date" ? !!(f.from || f.to)
-    : margin.w !== "0.5" || margin.h !== "0.5");
+  const stepSet = (k: Step) => (k === "fabric" ? !!f.fabric : k === "customer" ? !!f.customerId : k === "code" ? !!f.code : !!(f.from || f.to));
   const clear = () => (step ? clearStep(step) : setF(NONE));
   const filterPanel = (
     <DetailPanel narrow title={step ? STEPS.find((x) => x.key === step)!.label : "Filters"} full={false} browse={false} onClose={close}
@@ -376,7 +353,10 @@ export function FabricUse({ orders }: { orders: FabricUseOrder[] }) {
           <F k="Fabric">{cur.o.fabric || "–"}{cur.o.gsm === null && <span className="text-bad"> · no GSM</span>}</F>
           <F k={cur.sf ? "Order now at" : "Status"}>{atName(cur.o.at)}</F>
           <F k="Cutting margin">+{m.w} in width · +{m.h} in height, per panel</F>
+          <F k="Sizes">{cur.o.lockedAt ? <>Locked {dmy(day(cur.o.lockedAt))}{cur.o.gaps && <span className="text-warn"> · some not measured</span>}</> : "From the style (locked at Printing)"}</F>
         </DetailList>
+        {/* Only in Consumed (owner 2026-11-28): Estimate follows the style by itself. */}
+        {view === "consumed" && cur.o.lockedAt && <SizesFetch key={cur.o.id} id={cur.o.id} gaps={cur.o.gaps} onDone={() => { router.refresh(); void fetchConsumed(consKey, 0); }} />}
         {/* The order's fabric so far (owner 2026-11-25): its own, each shortfall, used so far, and still needed. */}
         <Sec title="Fabric">
           <DetailList>
@@ -387,7 +367,7 @@ export function FabricUse({ orders }: { orders: FabricUseOrder[] }) {
             {(!cur.o.consumed || cur.r.pendingKg > 0) && <F k={cur.o.consumed ? "Total with waiting" : "Fabric needed"}><b>{kg(round2(cur.r.kg + cur.r.pendingKg))}</b></F>}
           </DetailList>
         </Sec>
-        {/* Printing paper (owner 2026-11-25): the figures, then the roll with every panel where it lies. */}
+        {/* Printing paper (owner 2026-11-28): the figures, worked out from the panels' area like the fabric. */}
         {(() => {
           const p = paperOf(cur);
           const usedRuns = Object.entries(cur.o.paper.redoUsed);
@@ -403,8 +383,7 @@ export function FabricUse({ orders }: { orders: FabricUseOrder[] }) {
                   <F k="Difference"><Diff n={p.diff} /></F>
                 </>}
               </DetailList>
-              {widths.length > 0 && <PaperLayout key={`${cur.o.id}|${cur.sf?.code ?? ""}`} id={cur.o.id} shortfall={cur.sf?.code ?? null}
-                widths={widths} initial={p.width && widths.includes(p.width) ? p.width : widths[widths.length - 1]} />}
+              <span className="text-xs text-muted">Each panel&apos;s width × height (no cutting margin) with {PAPER_GAP_IN}&quot; between panels, added up, over the roll&apos;s width. No wastage added.</span>
             </Sec>
           );
         })()}
@@ -492,6 +471,10 @@ export function FabricUse({ orders }: { orders: FabricUseOrder[] }) {
       {/* What each list covers (owner 2026-11-25). */}
       <p className="m-0 text-xs text-muted">{view === "estimate" ? "Fabric: orders up to Transfer · Paper: up to Printing · and shortfalls waiting · by order date" : rangeText}</p>
       {consError && view === "consumed" && <p className="m-0 text-sm text-bad">{consError}</p>}
+      {/* Spec 018 (owner 2026-11-28): orders used with sizes never measured; Admin fetches them on the order. */}
+      {view === "consumed" && consNow && consNow.unmeasured > 0 && (
+        <p className="m-0 text-sm text-warn">{consNow.unmeasured} order{consNow.unmeasured === 1 ? " has" : "s have"} no width / height for some sizes yet. Open the order to fetch them from the style.</p>
+      )}
       {(
         <SearchChips items={[
           ...(f.fabric ? [{ label: `Fabric: ${f.fabric}`, onClear: () => set("fabric", "") }] : []),
@@ -560,3 +543,42 @@ export function FabricUse({ orders }: { orders: FabricUseOrder[] }) {
     </section>
   );
 }
+
+/**
+ * A locked order's sizes (spec 018, owner 2026-11-28): Admin fetches the empty ones from the style when they choose
+ * (never by itself), or takes all of them again to fix a mistake in the style. Written in the order's history.
+ */
+function SizesFetch({ id, gaps, onDone }: { id: string; gaps: boolean; onDone: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const done = (changed: string[], mode: "missing" | "all") => {
+    if (!changed.length) return setMsg({ ok: true, text: mode === "missing" ? "The style has no new width / height for it yet." : "Nothing changed: the style has the same sizes." });
+    setMsg(null);
+    void doneAlert("Sizes updated", `${changed.length} size${changed.length === 1 ? "" : "s"} updated. Its paper and fabric are worked out again.`);
+    onDone();
+  };
+  const run = (mode: "missing" | "all") => {
+    setMsg(null);
+    // Taking all again replaces locked values: asked first (owner 2026-11-28: a SweetAlert, not the browser's box).
+    if (mode === "all") {
+      void confirmAction("Take sizes again?", "Every size of this order is taken from the style again. Its saved paper and fabric are worked out again.",
+        "Yes, take them again", () => fetchSizes({ id, mode })).then((r) => { if (r?.ok) done(r.changed, mode); });
+      return;
+    }
+    setBusy(true);
+    fetchSizes({ id, mode })
+      .then((r) => (r.ok ? done(r.changed, mode) : setMsg({ ok: false, text: r.error })))
+      .catch((e: unknown) => setMsg({ ok: false, text: friendlyError(e) }))
+      .finally(() => setBusy(false));
+  };
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap gap-2">
+        {gaps && <Button variant="primary" disabled={busy} onClick={() => run("missing")}>Fetch missing sizes</Button>}
+        <Button disabled={busy} onClick={() => run("all")}>Take sizes from the style again</Button>
+      </div>
+      {msg && <p className={`m-0 text-sm ${msg.ok ? "text-ok" : "text-bad"}`}>{msg.text}</p>}
+    </div>
+  );
+}
+

@@ -123,13 +123,17 @@ describe("Spec 017: customer catalog", () => {
   });
 });
 
-describe("GarmentWeights (owner 2026-11-25: kg of a ready piece per size)", () => {
+describe("GarmentWeights (owner 2026-11-25: kg of a ready piece per size; 2026-11-28: per fabric)", () => {
   const styleId = "7eb1b7e4-5ec3-4bb9-af74-91addc6783a7";
-  it("takes kg with up to 3 decimals, and an empty box as not given", () => {
-    const p = GarmentWeights.safeParse({ styleId, cells: [{ size: "S", kg: "0.195" }, { size: "M", kg: "" }] });
-    expect(p.success && p.data.cells).toEqual([{ size: "S", kg: "0.195" }, { size: "M", kg: null }]);
+  const fabricId = "3a1c0c2e-9f4b-4d1a-8e2b-6c5d4e3f2a10";
+  it("takes kg with up to 3 decimals per fabric and size, and an empty box as not given", () => {
+    const p = GarmentWeights.safeParse({ styleId, cells: [{ fabricId, size: "S", kg: "0.195" }, { fabricId, size: "M", kg: "" }] });
+    expect(p.success && p.data.cells).toEqual([{ fabricId, size: "S", kg: "0.195" }, { fabricId, size: "M", kg: null }]);
   });
   it("refuses 0, letters and more than 3 decimals", () => {
-    for (const kg of ["0", "0.000", "abc", "0.1955"]) expect(GarmentWeights.safeParse({ styleId, cells: [{ size: "S", kg }] }).success).toBe(false);
+    for (const kg of ["0", "0.000", "abc", "0.1955"]) expect(GarmentWeights.safeParse({ styleId, cells: [{ fabricId, size: "S", kg }] }).success).toBe(false);
+  });
+  it("needs the fabric of each weight", () => {
+    expect(GarmentWeights.safeParse({ styleId, cells: [{ size: "S", kg: "0.195" }] }).success).toBe(false);
   });
 });

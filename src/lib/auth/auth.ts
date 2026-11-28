@@ -3,7 +3,7 @@ import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { APIError, createAuthMiddleware } from "better-auth/api";
 import { nextCookies } from "better-auth/next-js";
 import { username } from "better-auth/plugins";
-import { eq } from "drizzle-orm";
+import { and, eq, lt } from "drizzle-orm";
 import { db, schema } from "@/lib/db/client";
 import {
   customerSignInError, failureKey, isStaffEmail, loginLocked, nextFailure, SESSION_SECONDS, staffSignInError,
@@ -40,6 +40,9 @@ function createAuth() {
       requireEmailVerification: true,
       minPasswordLength: 8,
       resetPasswordTokenExpiresIn: 60 * 60,
+      // A reset (often because the password leaked) signs out every device; Better Auth leaves them signed in otherwise.
+      // A device's signed session cookie (cookieCache) still works for up to 5 minutes.
+      revokeSessionsOnPasswordReset: true,
       sendResetPassword: async ({ user, url }) => {
         if (!isStaffEmail(user.email)) await sendResetMail(user.email, url);
       },
@@ -125,6 +128,8 @@ function createAuth() {
           before: async (session) => {
             const owner = await db().query.user.findFirst({ where: eq(schema.user.id, session.userId) });
             if (!owner || owner.status === "disabled") return false;
+            // Expired sessions are never read again: each login removes the user's old ones, so the table stays small.
+            await db().delete(schema.session).where(and(eq(schema.session.userId, owner.id), lt(schema.session.expiresAt, new Date())));
             const expiresAt = new Date(Date.now() + SESSION_SECONDS[owner.kind] * 1000);
             return { data: { ...session, expiresAt } };
           },

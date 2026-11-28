@@ -13,6 +13,8 @@ const swal = () => import("sweetalert2").then((m) => m.default.mixin({
  */
 export async function confirmDelete(what: string, action: () => Promise<{ ok: boolean; error?: string }>): Promise<boolean> {
   const Swal = await swal();
+  let failed: string | null = null;
+  let offline = false;
   const r = await Swal.fire({
     title: "Are you sure?",
     text: `${what} will be deleted. You won't be able to revert this!`,
@@ -27,13 +29,25 @@ export async function confirmDelete(what: string, action: () => Promise<{ ok: bo
     showLoaderOnConfirm: true,
     allowOutsideClick: () => !Swal.isLoading(),
     allowEscapeKey: () => !Swal.isLoading(),
+    // A refusal (owner 2026-11-28: "used on orders… Hide it instead") closes this and shows it with only OK.
     preConfirm: async () => {
-      const res = await action().catch(() => ({ ok: false, error: "Could not delete. Check the internet and try again." }));
-      if (!res.ok) Swal.showValidationMessage(res.error ?? "Could not delete.");
-      return res.ok || false;
+      const res = await action().catch(() => null);
+      if (!res) offline = true;
+      else if (!res.ok) failed = res.error ?? "Could not delete.";
+      return true;
     },
   });
-  return r.isConfirmed;
+  if (!r.isConfirmed) return false;
+  // The request never reached the server: its own message, not the "Can't delete" one (owner 2026-11-28).
+  if (offline) {
+    await Swal.fire({ title: "No internet", text: "Could not reach the server, so nothing was deleted. Check the internet and try again.", icon: "warning", theme: "auto", confirmButtonText: "OK" });
+    return false;
+  }
+  if (failed) {
+    await Swal.fire({ title: "Can't delete", text: failed, icon: "error", theme: "auto", confirmButtonText: "OK" });
+    return false;
+  }
+  return true;
 }
 
 /** "Deleted!" for two seconds. */
@@ -70,4 +84,30 @@ export async function confirmWithNote(title: string, text: string, confirm: stri
     },
   });
   return r.isConfirmed;
+}
+
+/**
+ * "Are you sure?" before an action that changes saved data (spec 018: take an order's sizes again), with a loader on
+ * the button; a refusal shows inside the pop-up. The action's result, or null when cancelled.
+ */
+export async function confirmAction<T extends { ok: boolean; error?: string }>(title: string, text: string, confirm: string, action: () => Promise<T>): Promise<T | null> {
+  const Swal = await swal();
+  const r = await Swal.fire({
+    title, text, icon: "warning", theme: "auto",
+    showCancelButton: true, confirmButtonColor: "#d33", cancelButtonColor: "#3085d6", confirmButtonText: confirm, cancelButtonText: "Cancel",
+    focusCancel: true, showLoaderOnConfirm: true,
+    allowOutsideClick: () => !Swal.isLoading(), allowEscapeKey: () => !Swal.isLoading(),
+    preConfirm: async () => {
+      const res = await action().catch(() => ({ ok: false, error: "Could not save. Check the internet and try again." }) as T);
+      if (!res.ok) Swal.showValidationMessage(res.error ?? "Could not save.");
+      return res.ok ? res : false;
+    },
+  });
+  return r.isConfirmed ? (r.value as T) : null;
+}
+
+/** A short success pop-up (two seconds). */
+export async function doneAlert(title: string, text: string) {
+  const Swal = await swal();
+  await Swal.fire({ title, text, icon: "success", theme: "auto", timer: 2000, timerProgressBar: true, showConfirmButton: false });
 }

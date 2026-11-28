@@ -1,4 +1,5 @@
 import { createHmac, createSign } from "node:crypto";
+import { env } from "@/lib/env";
 
 /**
  * Firestore "something changed, go refetch" signal (constitution: Firestore is signal-only, spec 009).
@@ -12,7 +13,7 @@ import { createHmac, createSign } from "node:crypto";
  */
 export type SignalId = "admin" | "i_mockup" | "i_filing" | "checker" | "camera" | `c_${string}` | `d_${string}`;
 
-const opaque = (id: string) => createHmac("sha256", process.env.BETTER_AUTH_SECRET ?? "jns").update(id).digest("hex").slice(0, 24);
+const opaque = (id: string) => createHmac("sha256", env().BETTER_AUTH_SECRET).update(id).digest("hex").slice(0, 24);
 export const customerSignalId = (customerId: string): SignalId => `c_${opaque(customerId)}`;
 export const designerSignalId = (userId: string): SignalId => `d_${opaque(`designer:${userId}`)}`;
 export const inchargeSignalId = (dept: "mockup" | "filing"): SignalId => `i_${dept}`;

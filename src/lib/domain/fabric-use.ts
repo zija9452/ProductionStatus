@@ -17,6 +17,8 @@
 export const IN2_TO_M2 = 0.0254 * 0.0254;
 
 export type Margin = { w: number; h: number };
+/** The cutting margin, fixed (owner 2026-11-28: the same everywhere, not chosen on the page). */
+export const FABRIC_MARGIN: Margin = { w: 0.5, h: 0.5 };
 /** One order line as the calculator needs it: pieces per size, and the style's panels with W × H per size. */
 export type FabricLine = {
   sizes: Record<string, number>;
@@ -31,8 +33,13 @@ export type FabricLine = {
  * Cutting again (its fabric is used); else it still needs it (owner 2026-11-25). `foundAt` / `at` / `dept`: where it
  * was found, where it is now and whose mistake, for its own row and panel.
  */
-export type FabricRedo = { code: string; size: string; part: string; qty: number; done: boolean; foundAt?: string; at?: string; dept?: string };
-export type FabricOrder = { lines: FabricLine[]; redos: FabricRedo[]; gsm: number | null };
+export type FabricRedo = {
+  code: string; size: string; part: string; qty: number; done: boolean; foundAt?: string; at?: string; dept?: string;
+  /** Its fabric saved when it went through Transfer / Cutting again (spec 018): used as it is. */
+  frozenKg?: number;
+};
+/** `frozenKg`: the order's own fabric saved when it went through Transfer / Cutting (spec 018), used as it is. */
+export type FabricOrder = { lines: FabricLine[]; redos: FabricRedo[]; gsm: number | null; frozenKg?: number };
 /**
  * `measured`: pieces whose size has widths and heights (the others add nothing). `bySize`: each size's pieces and kg,
  * for the order's breakdown.
@@ -106,6 +113,7 @@ const round = (n: number, d: number) => Math.round(n * 10 ** d) / 10 ** d;
 export function orderFabric(o: FabricOrder, m: Margin): FabricResult {
   const missing: string[] = [];
   let orderIn2 = 0;
+  let redoKg = 0;
   let redoIn2 = 0;
   let pendingIn2 = 0;
   let pendingPcs = 0;
@@ -131,13 +139,14 @@ export function orderFabric(o: FabricOrder, m: Margin): FabricResult {
     const ps = line ? partPanels(r.part, line.panels) : [];
     if (line && !ps.length) missing.push(`${r.code}: no ${r.part} panel`);
     const in2 = line && ps.length ? area(line, r.size, ps, r.qty, m, missing) : 0;
-    if (r.done) redoIn2 += in2;
+    const kg = r.done && r.frozenKg !== undefined ? r.frozenKg : round(kgOf(in2, gsm), 2);
+    if (r.done) { redoKg += kg; redoIn2 += in2; }
     else { pendingIn2 += in2; pendingPcs += r.qty; }
-    redos.push({ ...r, kg: round(kgOf(in2, gsm), 2) });
+    redos.push({ ...r, kg });
   }
   if (o.gsm === null) missing.push("fabric has no GSM");
-  const orderKg = round(kgOf(orderIn2, gsm), 2);
-  const redoKg = round(kgOf(redoIn2, gsm), 2);
+  const orderKg = o.frozenKg ?? round(kgOf(orderIn2, gsm), 2);
+  redoKg = round(redoKg, 2);
   return {
     pieces, measured, bySize, orderKg, redoKg, pendingKg: round(kgOf(pendingIn2, gsm), 2), pendingPcs, redos,
     kg: round(orderKg + redoKg, 2), m2: round((orderIn2 + redoIn2) * IN2_TO_M2, 3), missing: [...new Set(missing)],

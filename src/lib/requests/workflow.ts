@@ -23,6 +23,8 @@ import { transferRunText } from "@/lib/domain/transfer";
 import type { ProviderName } from "@/lib/storage/provider";
 import { isPrintDir, PORTAL_DIR, shareFolder } from "@/lib/storage/share-paths";
 import { mergeArrivals, openShortfallCount } from "./shortfalls";
+import { LOCK_STAGES, lockLater } from "./fabric-use";
+import { ringAdmin } from "./ring";
 import { SUBMITTED_PRINT_FILES, withKinds, type HistoryKind } from "@/lib/domain/history-kind";
 
 const { request, requestFile, requestHistory, requestMessage, requestItem, customer, user } = schema;
@@ -48,6 +50,8 @@ export const DRAFT_FOLDER = "mockups/drafts";
  */
 /** Rings the Incharge's or designer's bell when a move or chat row is for them (after the commit). */
 export function ringTeam(toLabel: string, designerId: string | null | undefined) {
+  // Admin sees every move (owner 2026-11-28); a move to Admin already rings it.
+  if (!reachesAdmin(toLabel)) ringAdmin();
   if (toLabel === "Filing Checker") { after(() => signal("checker")); return; }
   if (toLabel === "Camera") { after(() => signal("camera")); return; }
   const t = teamTarget(toLabel);
@@ -693,6 +697,7 @@ export async function adminReply(
     return r.customerId;
   });
   after(() => signal(customerSignalId(customerId)));
+  ringAdmin();
   return { ok: true };
 }
 
@@ -1115,6 +1120,8 @@ export async function completeStage(args: {
     await mergeArrivals(tx, r.id, args.actorId);
     return { ok: true } as const;
   });
+  // Spec 018: through Printing / Transfer / Cutting, its sizes are copied and its paper / fabric saved.
+  if (res.ok && LOCK_STAGES.includes(r.at)) lockLater(r.id);
   if (res.ok && reachesAdmin(move.toLabel)) after(() => signal("admin"));
   if (res.ok && reachesCustomer(move.toLabel)) after(() => signal(customerSignalId(r.customerId)));
   if (res.ok) ringTeam(move.toLabel, r.designerId);
@@ -1162,7 +1169,7 @@ async function shipGroup(r: typeof request.$inferSelect, actorId: string, note: 
     }))));
     return { ok: true } as const;
   });
-  if (res.ok) after(() => signal(customerSignalId(r.customerId)));
+  if (res.ok) { after(() => signal(customerSignalId(r.customerId))); ringAdmin(); }
   return res;
 }
 
@@ -1185,6 +1192,7 @@ export async function dispatchPackedParts(args: { groupCode: string; note: strin
   });
   if (!res.ok) return res;
   after(() => signal(customerSignalId(res.customerId)));
+  ringAdmin();
   return { ok: true };
 }
 
@@ -1205,7 +1213,7 @@ export async function cancelHeldPart(args: { code: string; note: string; actorId
     await tx.insert(requestHistory).values(withKinds({ requestId: r.id, fromLabel: "Admin", toLabel: "Customer", kind: "cancelled", action: CANCELLED_ACTION, note, actorId: args.actorId, rev: r.rev }));
     return { ok: true } as const;
   });
-  if (res.ok) after(() => signal(customerSignalId(r.customerId)));
+  if (res.ok) { after(() => signal(customerSignalId(r.customerId))); ringAdmin(); }
   return res;
 }
 
@@ -1353,7 +1361,7 @@ export async function decideTestPrintChange(a: { code: string; actorId: string; 
     });
     return { ok: true } as const;
   });
-  if (res.ok) after(() => signal(customerSignalId(r.customerId)));
+  if (res.ok) { after(() => signal(customerSignalId(r.customerId))); ringAdmin(); }
   if (res.ok && switchTo) ringTeam("Filing Incharge", r.designerId);
   return res;
 }

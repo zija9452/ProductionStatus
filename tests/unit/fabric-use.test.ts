@@ -111,3 +111,13 @@ describe("Consumed search (owner 2026-11-25)", () => {
     expect(t.map((x) => [x.name, x.orders, x.pcs, x.customers])).toEqual([["Mesh 200 GSM", 2, 4, 2], ["Silk 120 GSM", 1, 2, 1]]);
   });
 });
+
+describe("saved fabric (spec 018)", () => {
+  it("uses the kg saved at Transfer for the order and a redone shortfall, as they are", () => {
+    const r = orderFabric({ lines: [line], redos: [{ code: "OR-1-1-S1", size: "Small", part: "Sleeve", qty: 10, done: true, frozenKg: 0.5 }], gsm: 160, frozenKg: 20 }, { w: 0, h: 0 });
+    expect(r).toMatchObject({ orderKg: 20, redoKg: 0.5, kg: 20.5 });
+    // A waiting one is still worked out (its fabric is not used yet).
+    const w = orderFabric({ lines: [line], redos: [{ code: "OR-1-1-S2", size: "Small", part: "Sleeve", qty: 10, done: false, frozenKg: 9 }], gsm: 160 }, { w: 0, h: 0 });
+    expect(w.pendingKg).toBe(0.19);
+  });
+});

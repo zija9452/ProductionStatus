@@ -8,6 +8,25 @@ const nextConfig: NextConfig = {
   // Dev-only Next.js indicator: keep it away from the sidebar's Log out button (bottom-left).
   devIndicators: { position: "bottom-right" },
   partialPrefetching: true,
+  // Security headers on every response. Framing: only this site (the reports PDF viewer frames /api/reports/…); no
+  // other site can show the app inside its page and trick a click (clickjacking).
+  async headers() {
+    return [{
+      source: "/:path*",
+      headers: [
+        { key: "Content-Security-Policy", value: "frame-ancestors 'self'; object-src 'none'; base-uri 'self'" },
+        { key: "X-Frame-Options", value: "SAMEORIGIN" },
+        // The browser must not guess a file's type (an upload named .jpg run as a page).
+        { key: "X-Content-Type-Options", value: "nosniff" },
+        // Other sites get only the domain, never a page address (order codes, reset tokens).
+        { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+        // HTTPS only for 2 years (browsers ignore it on http://localhost).
+        { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" },
+        // Camera for this site only (production tablets, shipment pictures); no microphone, location or payments.
+        { key: "Permissions-Policy", value: "camera=(self), microphone=(), geolocation=(), payment=()" },
+      ],
+    }];
+  },
   turbopack: {
     rules: {
       "*.css": {

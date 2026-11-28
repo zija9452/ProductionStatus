@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState, type ReactNode } from "react";
-import { customerBoxes, pendingCustomerList, shippedCustomers } from "@/app/(staff)/app/reports/actions";
+import { customerBoxes, pendingCustomerList, shipmentPlanOrders, shippedCustomers } from "@/app/(staff)/app/reports/actions";
 import { SelectOrCreate } from "@/components/admin/CatalogForms";
 import { Dialog } from "@/components/ui/Dialog";
 import { ErrorBox, Input } from "@/components/ui/Field";
@@ -11,9 +11,11 @@ import { buttonClass } from "@/components/ui/button-class";
 import { dayLabel } from "@/lib/domain/request";
 import { checkRange, daysIn, PDF_MAX_DAYS, todayPk } from "@/lib/domain/report-range";
 import type { ReportBoxOption } from "@/lib/reports/shipment-report";
+import type { ShipmentPlanData } from "@/lib/reports/shipment-plan";
+import { PlanSummary, ShipmentPlanPicker } from "./ShipmentPlanPicker";
 
 type Format = "pdf" | "xlsx";
-type Report = "shipment" | "pending";
+type Report = "shipment" | "pending" | "plan";
 
 /** One numbered step: its number (✓ once done), title and hint, then its choices. Greyed until it can be used. */
 function Step({ n, title, hint, done, off, children }: { n: number; title: string; hint?: ReactNode; done?: boolean; off?: boolean; children: ReactNode }) {
@@ -65,11 +67,14 @@ export function ReportGenerator() {
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [findBox, setFindBox] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState<"customers" | "boxes" | "pending" | null>(null);
+  const [loading, setLoading] = useState<"customers" | "boxes" | "pending" | "plan" | null>(null);
   // Pending orders (owner 2026-11-21): all customers, or one or more picked.
   const [pendingList, setPendingList] = useState<{ id: string; name: string }[] | null>(null);
   const [pendingAll, setPendingAll] = useState(true);
   const [pendingPicked, setPendingPicked] = useState<string[]>([]);
+  // Shipment plan (owner 2026-11-28): the pending orders by section, and the ones picked ("Add").
+  const [plan, setPlan] = useState<ShipmentPlanData | null>(null);
+  const [planPicked, setPlanPicked] = useState<Set<string>>(new Set());
   // Only the latest answer counts (dates changed while the last one was loading).
   const ask = useRef(0);
 
@@ -109,7 +114,20 @@ export function ReportGenerator() {
     } catch { setError("Could not load. Check the internet and try again."); }
     finally { setLoading(null); }
   };
-  const pickReport = (r: Report) => { setReport(r); setError(null); if (r === "pending" && !pendingList) void loadPending(); };
+  const loadPlan = async () => {
+    setError(null);
+    setLoading("plan");
+    try {
+      const r = await shipmentPlanOrders();
+      if (r.ok) { setPlan(r.data); setPlanPicked(new Set()); } else setError(r.error);
+    } catch { setError("Could not load. Check the internet and try again."); }
+    finally { setLoading(null); }
+  };
+  const pickReport = (r: Report) => {
+    setReport(r); setError(null);
+    if (r === "pending" && !pendingList) void loadPending();
+    if (r === "plan" && !plan) void loadPlan();
+  };
 
   const start = () => { setOpen(true); if (!customers) void loadCustomers(from, to); };
   const toggle = (id: string) => setPicked((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
@@ -124,8 +142,10 @@ export function ReportGenerator() {
     return !f || b.code.toLowerCase().includes(f) || `box # ${b.boxNo}`.includes(f) || String(b.boxNo) === f;
   });
   const isShipment = report === "shipment";
-  const pendingReady = !isShipment && !!pendingList?.length && (pendingAll || pendingPicked.length > 0) && !loading;
-  const ready = isShipment ? !!customerId && picked.size > 0 && !loading : pendingReady;
+  const isPlan = report === "plan";
+  const planReady = isPlan && planPicked.size > 0 && !loading;
+  const pendingReady = report === "pending" && !!pendingList?.length && (pendingAll || pendingPicked.length > 0) && !loading;
+  const ready = isShipment ? !!customerId && picked.size > 0 && !loading : isPlan ? planReady : pendingReady;
   const pendingNames = pendingPicked.map((id) => pendingList?.find((c) => c.id === id)?.name ?? "");
   const rangeText = from === to ? dayLabel(from) : `${dayLabel(from)} – ${dayLabel(to)}`;
 
@@ -138,6 +158,11 @@ export function ReportGenerator() {
       const ids = boxes.filter((b) => picked.has(b.id)).map((b) => b.id);
       url = `/api/reports/shipments?${new URLSearchParams({ format, from, to, customer: customerId, boxes: ids.join(",") })}`;
       title = `Shipment report · ${customerName} · ${rangeText}`;
+    } else if (isPlan) {
+      // Order codes, not ids: a long plan still fits in the link.
+      const codes = (plan?.customers ?? []).flatMap((c) => c.orders.filter((o) => planPicked.has(o.id)).map((o) => o.code));
+      url = `/api/reports/shipment-plan?${new URLSearchParams({ format, orders: codes.join(",") })}`;
+      title = `Shipment plan · ${codes.length} order${codes.length === 1 ? "" : "s"}`;
     } else {
       url = `/api/reports/pending?${new URLSearchParams({ format, customers: pendingAll ? "all" : pendingPicked.join(",") })}`;
       title = `Pending order list · ${pendingAll ? "All customers" : pendingNames.join(", ")}`;
@@ -162,13 +187,28 @@ export function ReportGenerator() {
 
           <div className="flex flex-col gap-8 py-2">
             <Step n={1} title="Report" done>
-              <div className="grid grid-cols-2 gap-3 max-sm:grid-cols-1">
+              <div className="grid grid-cols-3 gap-3 max-md:grid-cols-1">
                 <Choice on={isShipment} icon="📦" title="Shipment report" line="Boxes sent to a customer, with their orders" onClick={() => pickReport("shipment")} />
-                <Choice on={!isShipment} icon="⏳" title="Pending orders" line="Every order from Admin to Packed, by customer" onClick={() => pickReport("pending")} />
+                <Choice on={report === "pending"} icon="⏳" title="Pending orders" line="Every order from Admin to Packed, by customer" onClick={() => pickReport("pending")} />
+                <Choice on={isPlan} icon="🚚" title="Shipment plan" line="Orders to send to Packing, with their weight" onClick={() => pickReport("plan")} />
               </div>
             </Step>
 
-            {!isShipment && (
+            {isPlan && (
+              <>
+                <Step n={2} title="Pick the orders" done={planPicked.size > 0}
+                  hint={plan ? <>Choose customers in each section, then tick “Add” on the orders to send. <button type="button" onClick={() => void loadPlan()} className="cursor-pointer text-accent">Reload</button></> : undefined}>
+                  {loading === "plan" ? <Loading text="Finding pending orders…" />
+                    : plan && !plan.customers.length ? <Empty text="No pending orders right now." />
+                    : plan && <ShipmentPlanPicker customers={plan.customers} picked={planPicked} setPicked={setPlanPicked} />}
+                </Step>
+                <Step n={3} title="Plan" off={!plan} done={planPicked.size > 0} hint="Weight from Ready Garment Weight; ≈ for partly shipped orders (average per piece × pieces left).">
+                  {plan && <PlanSummary customers={plan.customers} picked={planPicked} />}
+                </Step>
+              </>
+            )}
+
+            {report === "pending" && (
               <Step n={2} title="Customers" done={pendingReady}
                 hint={pendingList ? `${pendingList.length} customer${pendingList.length === 1 ? "" : "s"} with pending orders · the list is as it is right now` : undefined}>
                 {loading === "pending" ? <Loading text="Finding customers…" />
@@ -269,6 +309,8 @@ export function ReportGenerator() {
             <p className="m-0 min-w-0 flex-1 text-sm text-muted">
               {isShipment && customerId && boxes
                 ? <><b className="text-ink">{customerName}</b> · {picked.size} box{picked.size === 1 ? "" : "es"} · {rangeText}</>
+                : planReady && plan
+                  ? <><b className="text-ink">Shipment plan</b> · {planPicked.size} order{planPicked.size === 1 ? "" : "s"}</>
                 : pendingReady
                   ? <><b className="text-ink">Pending orders</b> · {pendingAll ? `All ${pendingList?.length} customers` : `${pendingPicked.length} customer${pendingPicked.length === 1 ? "" : "s"}`}</>
                   : "Finish the steps to make the report."}

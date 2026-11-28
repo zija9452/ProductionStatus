@@ -1,24 +1,22 @@
 /**
- * Printing paper (owner 2026-11-25): how many metres of a sublimation paper roll an order's panels take. Every panel
- * (its width × height, inches, from the Width & Height tab, no cutting margin) is laid on the roll, turned 90° when that
- * fits better, with 0.5" between panels and 0.5" from every edge of the roll (owner 2026-11-25). The layout is the
- * DTF one of EuropeanSports (lib/dtfLayout.ts packPrints): MaxRects, bottom-left, tried in a few orders. Pure, so it is tested.
+ * Printing paper (owner 2026-11-28): how many metres of a sublimation paper roll an order's panels take, worked out
+ * simply, like the fabric: no layout on the roll. Every panel (its width × height, inches, from the Width & Height tab,
+ * no cutting margin) gets 0.5" more on its width and its height (0.5" between two panels), the areas are added up, and
+ * the area over the roll's width is the length. No wastage is added, as in the fabric (owner 2026-11-28).
+ *
+ *   length (in) = Σ (W + 0.5) × (H + 0.5) ÷ roll width
+ *   metres      = length ÷ 39.37
+ *
+ * Pure, so it is tested.
  */
 import { partPanels, sizeKey, type FabricLine, type FabricRedo } from "@/lib/domain/fabric-use";
 
-/** Between two panels, and from each edge of the roll (inches). */
+/** Between two panels (inches), added to each panel's width and height. */
 export const PAPER_GAP_IN = 0.5;
 export const IN_PER_M = 39.37;
-/** Over this many panels the layout is not worked out (a safety cap; ~600 pieces of 5 panels). */
-export const MAX_PANELS = 3000;
 
 export type Panel = { w: number; h: number; label: string };
-/** One panel on the roll: its size as it lies (turned: width and height swapped), top-left corner in inches from the roll's corner. */
-export type Placed = Panel & { x: number; y: number; turned: boolean };
-export type Layout = { width: number; lengthIn: number; m: number; placed: Placed[] };
 
-const EPS = 1e-9;
-const r3 = (n: number) => Math.round(n * 1000) / 1000;
 export const round2 = (n: number) => Math.round(n * 100) / 100;
 
 /** The roll width in a paper size's name ("64X400" → 64, "60 x 200" → 60), or null. */
@@ -36,77 +34,15 @@ export function printedMetres(size: string | null, unit: string | null, rollWidt
   return n;
 }
 
-type Item = Panel & { pw: number; ph: number };
-type Rect = { x: number; y: number; w: number; h: number };
-
 /**
- * The DTF packer (EuropeanSports lib/dtfLayout.ts packPrints): each panel in turn as high up the roll as it fits, then
- * as far left (MaxRects, bottom-left), turned 90° when that fits better. The gap is added to each panel and the usable
- * width (the roll less an edge each side) is treated as one gap wider, so the last panel in a line needs no gap after it.
+ * The metres some panels take on a roll `width` inches wide (owner 2026-11-28): their areas with the gap, over the
+ * width. Null when a panel is wider than the roll even turned; 0 for no panels.
  */
-function pack(list: Item[], usable: number, gap: number): Placed[] | null {
-  let free: Rect[] = [{ x: 0, y: 0, w: usable + gap, h: 1e7 }];
-  const placed: Placed[] = [];
-  for (const it of list) {
-    let best: (Rect & { turned: boolean; s1: number; s2: number }) | null = null;
-    const ways: [number, number, boolean][] = it.pw === it.ph ? [[it.pw, it.ph, false]] : [[it.pw, it.ph, false], [it.ph, it.pw, true]];
-    for (const f of free) {
-      for (const [w, h, turned] of ways) {
-        if (w > f.w + EPS || h > f.h + EPS) continue;
-        const s1 = f.y + h, s2 = f.x;
-        if (!best || s1 < best.s1 - EPS || (Math.abs(s1 - best.s1) <= EPS && s2 < best.s2)) best = { x: f.x, y: f.y, w, h, turned, s1, s2 };
-      }
-    }
-    if (!best) return null;
-    const r: Rect = { x: best.x, y: best.y, w: best.w, h: best.h };
-    placed.push({ label: it.label, w: r3(r.w - gap), h: r3(r.h - gap), x: r3(r.x + gap), y: r3(r.y + gap), turned: best.turned });
-    // Split every free space the new panel overlaps into the parts left around it.
-    const next: Rect[] = [];
-    for (const f of free) {
-      if (r.x >= f.x + f.w - EPS || r.x + r.w <= f.x + EPS || r.y >= f.y + f.h - EPS || r.y + r.h <= f.y + EPS) { next.push(f); continue; }
-      if (r.x > f.x + EPS) next.push({ x: f.x, y: f.y, w: r.x - f.x, h: f.h });
-      if (r.x + r.w < f.x + f.w - EPS) next.push({ x: r.x + r.w, y: f.y, w: f.x + f.w - (r.x + r.w), h: f.h });
-      if (r.y > f.y + EPS) next.push({ x: f.x, y: f.y, w: f.w, h: r.y - f.y });
-      if (r.y + r.h < f.y + f.h - EPS) next.push({ x: f.x, y: r.y + r.h, w: f.w, h: f.y + f.h - (r.y + r.h) });
-    }
-    // Drop spaces that sit fully inside another one.
-    free = next.filter((a, i) => !next.some((b, j) => j !== i &&
-      a.x >= b.x - EPS && a.y >= b.y - EPS && a.x + a.w <= b.x + b.w + EPS && a.y + a.h <= b.y + b.h + EPS &&
-      (j < i || a.x !== b.x || a.y !== b.y || a.w !== b.w || a.h !== b.h)));
-  }
-  return placed;
-}
-
-/** Orders to try the panels in: the DTF one (longest side, then area) first, then a few more. */
-const ORDERS: ((a: Item, b: Item) => number)[] = [
-  (a, b) => Math.max(b.pw, b.ph) - Math.max(a.pw, a.ph) || b.pw * b.ph - a.pw * a.ph,
-  (a, b) => b.pw * b.ph - a.pw * a.ph,
-  (a, b) => b.ph - a.ph || b.pw - a.pw,
-  (a, b) => b.pw - a.pw || b.ph - a.ph,
-  (a, b) => Math.min(b.pw, b.ph) - Math.min(a.pw, a.ph) || b.pw * b.ph - a.pw * a.ph,
-  (a, b) => b.pw + b.ph - (a.pw + a.ph),
-];
-
-/**
- * Lays the panels on a roll `width` inches wide: the packer run with each order above, the shortest roll kept (the
- * same panels always give the same answer). The length counts the top and bottom edges. Null when a panel is wider
- * than the roll even turned.
- */
-export function layOut(panels: Panel[], width: number, gap = PAPER_GAP_IN): Layout | null {
-  if (!panels.length) return { width, lengthIn: 0, m: 0, placed: [] };
-  const usable = width - 2 * gap;
-  if (usable <= 0 || panels.length > MAX_PANELS) return null;
-  const items: Item[] = panels.map((p) => ({ ...p, pw: p.w + gap, ph: p.h + gap }));
-  let best: { placed: Placed[]; lengthIn: number } | null = null;
-  const tryList = (list: Item[]) => {
-    const placed = pack(list, usable, gap);
-    if (!placed) return false;
-    const lengthIn = r3(Math.max(...placed.map((p) => p.y + p.h)) + gap);
-    if (!best || lengthIn < best.lengthIn - EPS) best = { placed, lengthIn };
-    return true;
-  };
-  for (const order of ORDERS) if (!tryList([...items].sort(order))) return null;
-  return { width, lengthIn: best!.lengthIn, m: round2(best!.lengthIn / IN_PER_M), placed: best!.placed };
+export function paperMetres(panels: Panel[], width: number, gap = PAPER_GAP_IN): number | null {
+  if (!panels.length) return 0;
+  if (!(width > 0) || panels.some((p) => Math.min(p.w, p.h) > width)) return null;
+  const in2 = panels.reduce((a, p) => a + (p.w + gap) * (p.h + gap), 0);
+  return round2(in2 / width / IN_PER_M);
 }
 
 /** The panels of one size of a line, matched by `sizeKey` ("S" = "Small"); those without a W × H are left out. */

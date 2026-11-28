@@ -15,6 +15,8 @@ import type { FlowResult } from "./workflow";
 import { withKinds, type SfHistoryData, type SfHistoryKind } from "@/lib/domain/history-kind";
 import type { DraftFile } from "@/lib/domain/request";
 import { activeMachineNames } from "@/lib/admin/queries";
+import { LOCK_STAGES, lockLater } from "./fabric-use";
+import { ringAdmin } from "./ring";
 import type { PrintRunData, TransferRunData } from "./runs";
 import { PORTAL_DIR, safeSegment, shareFolder, type ShareRequest } from "@/lib/storage/share-paths";
 
@@ -236,7 +238,7 @@ export async function reportShortfall(a: ReportArgs): Promise<FlowResult & { cod
   }
   if (!reason) return { ok: false, error: "Choose a reason, or Other and write it." };
   const note = reason;
-  return withTx(async (tx) => {
+  const res = await withTx(async (tx) => {
     // Numbered after its order (owner 2026-11-06): OR-1001-1-S1, S2… Confirmation entries (-C1…) are numbered apart
     // (spec 016). The order row is locked first, so two reports at once get the next numbers in turn (owner 2026-11-21).
     await tx.select({ id: request.id }).from(request).where(eq(request.id, r.id)).for("update");
@@ -296,6 +298,9 @@ export async function reportShortfall(a: ReportArgs): Promise<FlowResult & { cod
     }));
     return { ok: true, code } as const;
   });
+  // Admin sees every new shortfall (owner 2026-11-28).
+  if (res.ok) ringAdmin();
+  return res;
 }
 
 /** Adds pieces into a shortfall (a child merging back into its parent). */
@@ -450,7 +455,7 @@ export async function moveShortfall(a: { code: string; action: SfAction; actor: 
     }
   }
   const toDesigner = a.action === "assign" ? await nameOf(set.designerId ?? null) : designer;
-  return withTx(async (tx) => {
+  const res = await withTx(async (tx) => {
     const moved = await tx.update(shortfall).set(set)
       .where(and(eq(shortfall.id, sf.id), eq(shortfall.status, "open"), eq(shortfall.at, sf.at), eq(shortfall.fixed, sf.fixed)))
       .returning({ id: shortfall.id });
@@ -473,6 +478,11 @@ export async function moveShortfall(a: { code: string; action: SfAction; actor: 
     if (a.action === "next" || a.action === "approve") await mergeArrivals(tx, sf.requestId, a.actor.userId);
     return { ok: true } as const;
   });
+  // Spec 018: a redo through Printing / Transfer / Cutting saves its own paper / fabric.
+  if (res.ok && a.action === "next" && LOCK_STAGES.includes(from)) lockLater(sf.requestId);
+  // Admin sees every shortfall move (owner 2026-11-28).
+  if (res.ok) ringAdmin();
+  return res;
 }
 
 /** Which shortfalls a list shows: Admin all (any status); others the open ones where they are now. */

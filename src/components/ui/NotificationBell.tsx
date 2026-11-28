@@ -8,7 +8,11 @@ import { listenSignal } from "@/lib/realtime/client";
 import type { SignalId } from "@/lib/realtime/signal";
 import type { Notif } from "@/lib/requests/notifications";
 
-const FALLBACK_MS = 60_000;
+/**
+ * The bell list is reloaded at this pace only in case a signal was missed (owner 2026-11-28: 5 minutes, was 1; updates
+ * come by signal at once, and fewer calls keep Vercel usage low).
+ */
+const FALLBACK_MS = 5 * 60_000;
 
 type List = { items: Notif[]; unread: number };
 
@@ -89,19 +93,23 @@ export function NotificationBell({ list, read: markRead, signalId, showCustomer 
 
   useEffect(() => {
     load();
-    // At most one page refresh every 2 s, whatever the listeners report (guards against any refresh loop).
+    // At most one page refresh every 2 s, whatever the listeners report (guards against any refresh loop). A signal
+    // inside the 2 s is not dropped (owner 2026-11-28): one more refresh runs when the 2 s are over, so a change saved
+    // just after the first refresh read the page still shows.
     let lastRefresh = 0;
+    let trailing: ReturnType<typeof setTimeout> | null = null;
+    const refresh = () => { lastRefresh = Date.now(); router.refresh(); };
     const onChange = () => {
       load();
-      if (Date.now() - lastRefresh < 2000) return;
-      lastRefresh = Date.now();
-      router.refresh();
+      const wait = 2000 - (Date.now() - lastRefresh);
+      if (wait <= 0) return refresh();
+      trailing ??= setTimeout(() => { trailing = null; refresh(); }, wait);
     };
     const stops = signalKey.split(",").filter(Boolean).map((id) => listenSignal(id as SignalId, onChange));
     const timer = setInterval(load, FALLBACK_MS);
     // A request opened by hand marked its notifications read: reload the count (no page refresh).
     window.addEventListener(NOTIFS_SEEN, load);
-    return () => { stops.forEach((stop) => stop()); clearInterval(timer); window.removeEventListener(NOTIFS_SEEN, load); };
+    return () => { stops.forEach((stop) => stop()); clearInterval(timer); if (trailing) clearTimeout(trailing); window.removeEventListener(NOTIFS_SEEN, load); };
   }, [load, router, signalKey]);
 
   useEffect(() => {

@@ -28,6 +28,8 @@ export const HISTORY_KINDS = [
   "confirmation_asked", "confirmation_passed", "confirmation_answered", "confirmation_confirmed", "confirmation_cancelled",
   // Admin settings on an order
   "deadline_changed", "priority_changed",
+  // Spec 018: Admin fetched an order's sizes from its style (the empty ones, or all again)
+  "sizes_fetched",
   // Chats (not steps of the work)
   "customer_message", "replied_to_customer", "chat_handled", "message_from_incharge", "message_from_admin", "message_from_designer",
   "message_from_checker",
@@ -167,6 +169,7 @@ export function historyKind(action: string, fromLabel = "", toLabel = ""): { kin
   const dl = /^Deadline changed · (\S*) → (\S+)$/.exec(a);
   if (dl) return k("deadline_changed", { from: dl[1] || null, to: dl[2] });
   if (a.startsWith("Priority changed")) return k("priority_changed");
+  if (a === "Missing sizes fetched from the style" || a === "Sizes taken from the style again") return k("sizes_fetched");
 
   return k("other");
 }

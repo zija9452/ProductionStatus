@@ -235,10 +235,10 @@ export const PanelSizes = z.object({
 const kg = z.union([z.literal(""), z.string().trim().regex(/^\d{1,4}(\.\d{1,3})?$/, "Weight: kg, like 0.195 (up to 3 decimals).")
   .refine((v) => Number(v) > 0, "Weight: more than 0 kg.")]).transform((v) => (v === "" ? null : v));
 
-/** One style's Garment weight row (a ready piece in each size, owner 2026-11-25). */
+/** One style's Ready Garment Weight grid: a ready piece per fabric and size (owner 2026-11-25; per fabric 2026-11-28). */
 export const GarmentWeights = z.object({
   styleId: z.string().uuid(),
-  cells: z.array(z.object({ size: z.string().min(1).max(20), kg })).max(100),
+  cells: z.array(z.object({ fabricId: z.string().uuid(), size: z.string().min(1).max(20), kg })).max(2000),
 });
 
 const price = z.number().refine(priceOk, "Prices are whole rupees, 0 or more.");

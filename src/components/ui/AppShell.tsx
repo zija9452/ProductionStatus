@@ -260,8 +260,11 @@ function SideContent({ brand, user, action, items, logoutTo, mode, onToggle, onP
       <nav aria-label="Menu" className="flex flex-col gap-0.5">
         {items.map((n, i) => {
           // Icons only: the indented stages under an item are hidden; their counts go on that item's badge.
+          // An item with its own count already totals its stages (Production = every order in production), so it
+          // keeps that number, the same as open (owner 2026-11-28: closed showed 59, open 29); only an item with no
+          // count of its own adds its stages up.
           let railCount = n.count ?? 0;
-          if (!n.sub) for (let j = i + 1; j < items.length && items[j].sub; j++) railCount += items[j].count ?? 0;
+          if (!n.sub && !n.count) for (let j = i + 1; j < items.length && items[j].sub; j++) railCount += items[j].count ?? 0;
           return (
             <Fragment key={n.href}>
               {n.section && (

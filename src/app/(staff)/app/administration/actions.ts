@@ -3,7 +3,8 @@
 import { randomUUID } from "node:crypto";
 import { hashPassword } from "better-auth/crypto";
 import { and, desc, eq, inArray, isNotNull, ne, notInArray, or, sql } from "drizzle-orm";
-import { refresh } from "next/cache";
+import { refresh, updateTag } from "next/cache";
+import { MASTER_TAG } from "@/lib/cache/master";
 import { z } from "zod";
 import * as S from "@/lib/admin/schemas";
 import { logAdmin } from "@/lib/admin/log";
@@ -33,11 +34,32 @@ function parse<T extends z.ZodType>(schemaDef: T, input: unknown): { data: z.inf
   return r.success ? { data: r.data } : { error: S.firstError(r.error) };
 }
 
-/** Data changed: refresh the open page so lists and panels show it (Next 16 `refresh`). */
+/**
+ * Data changed: clear the cached master lists (lib/cache/master.ts) so every user's next request reads them fresh, and
+ * refresh the open page so lists and panels show it (Next 16 `refresh`).
+ */
 const done = <T = undefined>(data?: T): Result<T> => {
+  updateTag(MASTER_TAG);
   refresh();
   return { ok: true, data };
 };
+
+/**
+ * `safe` for Administration's actions: when one fails after it already wrote (e.g. the log row), the cached master
+ * lists are cleared too, so they never keep the old data until the time-based refresh.
+ */
+function act<A extends unknown[], R extends { ok: boolean }>(fn: (...args: A) => Promise<R>) {
+  const run = async (...args: A): Promise<R> => {
+    try {
+      return await fn(...args);
+    } catch (e) {
+      updateTag(MASTER_TAG);
+      throw e;
+    }
+  };
+  Object.defineProperty(run, "name", { value: fn.name }); // safe() logs the action's name with the Ref
+  return safe(run);
+}
 
 /** "Another active admin exists" check inside the UPDATE itself, so two admins cannot race to zero. */
 const otherActiveAdmin = (id: string) =>
@@ -45,7 +67,7 @@ const otherActiveAdmin = (id: string) =>
 
 // ---------- Staff ----------
 
-export const createStaff = safe(async function createStaff(input: unknown): Promise<Result> {
+export const createStaff = act(async function createStaff(input: unknown): Promise<Result> {
   const me = await admin();
   const p = parse(S.StaffCreate, input);
   if ("error" in p) return { ok: false, error: p.error };
@@ -64,7 +86,7 @@ export const createStaff = safe(async function createStaff(input: unknown): Prom
   return done();
 });
 
-export const updateStaff = safe(async function updateStaff(input: unknown): Promise<Result> {
+export const updateStaff = act(async function updateStaff(input: unknown): Promise<Result> {
   const me = await admin();
   const p = parse(S.StaffUpdate, input);
   if ("error" in p) return { ok: false, error: p.error };
@@ -93,7 +115,7 @@ export const updateStaff = safe(async function updateStaff(input: unknown): Prom
 });
 
 /** Disable or enable a staff member or a customer. Disabling ends their sessions. */
-export const setUserStatus = safe(async function setUserStatus(id: string, status: "active" | "disabled"): Promise<Result> {
+export const setUserStatus = act(async function setUserStatus(id: string, status: "active" | "disabled"): Promise<Result> {
   const me = await admin();
   const before = await db().query.user.findFirst({ where: eq(user.id, id) });
   if (!before) return { ok: false, error: "User not found." };
@@ -108,7 +130,7 @@ export const setUserStatus = safe(async function setUserStatus(id: string, statu
   return done();
 });
 
-export const resetStaffPassword = safe(async function resetStaffPassword(input: unknown): Promise<Result> {
+export const resetStaffPassword = act(async function resetStaffPassword(input: unknown): Promise<Result> {
   const me = await admin();
   const p = parse(S.PasswordReset, input);
   if ("error" in p) return { ok: false, error: p.error };
@@ -127,7 +149,7 @@ export const resetStaffPassword = safe(async function resetStaffPassword(input: 
 });
 
 /** Admin views a staff password (decrypted on request, every view is logged). */
-export const revealStaffPassword = safe(async function revealStaffPassword(id: string): Promise<Result<string | null>> {
+export const revealStaffPassword = act(async function revealStaffPassword(id: string): Promise<Result<string | null>> {
   const me = await admin();
   const target = await db().query.user.findFirst({ where: and(eq(user.id, id), eq(user.kind, "staff")) });
   if (!target) return { ok: false, error: "User not found." };
@@ -166,7 +188,7 @@ async function ownerOk(owner: string | null) {
 }
 
 /** Saves a product (named "Product" in Admin since 2026-10-29); returns its id (for "+ Create product" in a dropdown). */
-export const saveCategory = safe(async function saveCategory(input: unknown): Promise<Result<string>> {
+export const saveCategory = act(async function saveCategory(input: unknown): Promise<Result<string>> {
   const me = await admin();
   const p = parse(S.Category, input);
   if ("error" in p) return { ok: false, error: p.error };
@@ -203,7 +225,7 @@ export const saveCategory = safe(async function saveCategory(input: unknown): Pr
 });
 
 /** Saves a Category (above articles) or a Part (of articles); names are unique (owner 2026-10-29). */
-export const saveNamed = safe(async function saveNamed(kind: "group" | "part", input: unknown): Promise<Result<string>> {
+export const saveNamed = act(async function saveNamed(kind: "group" | "part", input: unknown): Promise<Result<string>> {
   const me = await admin();
   const p = parse(S.Named, input);
   if ("error" in p) return { ok: false, error: p.error };
@@ -233,7 +255,7 @@ export const saveNamed = safe(async function saveNamed(kind: "group" | "part", i
  * Deletes a Category (not while it has articles: delete or move them first) or a Part (articles that had it lose it;
  * old requests keep part names as text).
  */
-export const deleteNamed = safe(async function deleteNamed(kind: "group" | "part", id: string): Promise<Result> {
+export const deleteNamed = act(async function deleteNamed(kind: "group" | "part", id: string): Promise<Result> {
   const me = await admin();
   const table = kind === "group" ? articleGroup : part;
   const row = await db().select().from(table).where(eq(table.id, id)).then((r) => r[0]);
@@ -253,7 +275,7 @@ export const deleteNamed = safe(async function deleteNamed(kind: "group" | "part
  * Deletes an article. Not while it has styles (delete them first, so no pictures are left behind) or is in a
  * customer's price list. Old requests keep the article name.
  */
-export const deleteCategory = safe(async function deleteCategory(id: string): Promise<Result> {
+export const deleteCategory = act(async function deleteCategory(id: string): Promise<Result> {
   const me = await admin();
   const row = await db().query.category.findFirst({ where: eq(category.id, id) });
   if (!row) return { ok: false, error: "Not found." };
@@ -271,7 +293,7 @@ export const deleteCategory = safe(async function deleteCategory(id: string): Pr
   return done();
 });
 
-export const saveFabric = safe(async function saveFabric(input: unknown): Promise<Result> {
+export const saveFabric = act(async function saveFabric(input: unknown): Promise<Result> {
   const me = await admin();
   const p = parse(S.Fabric, input);
   if ("error" in p) return { ok: false, error: p.error };
@@ -290,8 +312,34 @@ export const saveFabric = safe(async function saveFabric(input: unknown): Promis
   return done();
 });
 
+/**
+ * Deletes a fabric (owner 2026-11-28). Not while an order line, an order's job sheet or a price list has it (they keep
+ * its name as text, "Polyzone 160 GSM"): hide it instead, so old orders stay as they were. Its Ready Garment Weights go
+ * with it.
+ */
+export const deleteFabric = act(async function deleteFabric(id: string): Promise<Result> {
+  const me = await admin();
+  if (!z.uuid().safeParse(id).success) return { ok: false, error: "Not found." };
+  const f = await db().query.fabric.findFirst({ where: eq(fabric.id, id) });
+  if (!f) return { ok: false, error: "Not found." };
+  const names = [...new Set([fabricLabel(f), f.name])].map((n) => n.toLowerCase());
+  const has = (col: typeof schema.requestItem.fabric | typeof schema.orderArtwork.fabric | typeof priceRow.fabricName) =>
+    inArray(sql`lower(trim(${col}))`, names);
+  const [item, sheet, price] = await Promise.all([
+    db().select({ id: schema.requestItem.id }).from(schema.requestItem).where(has(schema.requestItem.fabric)).limit(1),
+    db().select({ id: schema.orderArtwork.requestId }).from(schema.orderArtwork).where(has(schema.orderArtwork.fabric)).limit(1),
+    db().select({ id: priceRow.id }).from(priceRow).where(has(priceRow.fabricName)).limit(1),
+  ]);
+  const label = fabricLabel(f);
+  if (item.length || sheet.length) return { ok: false, error: `${label} is used on orders, so it can't be deleted. Hide it instead.` };
+  if (price.length) return { ok: false, error: `${label} is in a price list. Remove it there first, or hide it.` };
+  await db().delete(fabric).where(eq(fabric.id, id));
+  await logAdmin(me.id, "fabric", id, "Deleted", { name: f.name, gsm: f.gsm, customerId: f.customerId });
+  return done();
+});
+
 /** Print machines (owner 2026-11-12): Admin adds, renames, hides; the designer picks from the active ones. */
-export const saveMachine = safe(async function saveMachine(input: unknown): Promise<Result> {
+export const saveMachine = act(async function saveMachine(input: unknown): Promise<Result> {
   const me = await admin();
   const p = parse(S.Machine, input);
   if ("error" in p) return { ok: false, error: p.error };
@@ -305,7 +353,7 @@ export const saveMachine = safe(async function saveMachine(input: unknown): Prom
 });
 
 /** Courier companies (owner 2026-11-17): Admin adds, renames, hides; Shipment picks from the active ones. */
-export const saveCourier = safe(async function saveCourier(input: unknown): Promise<Result> {
+export const saveCourier = act(async function saveCourier(input: unknown): Promise<Result> {
   const me = await admin();
   const p = parse(S.Courier, input);
   if ("error" in p) return { ok: false, error: p.error };
@@ -322,7 +370,7 @@ export const saveCourier = safe(async function saveCourier(input: unknown): Prom
  * A department for Employees (owner 2026-11-14). A new one gets a key from its name ("Quality Check" → quality-check).
  * Any name can change (owner 2026-11-14); it is only the department's name here, the production flow uses the key.
  */
-export const saveDepartment = safe(async function saveDepartment(input: unknown): Promise<Result> {
+export const saveDepartment = act(async function saveDepartment(input: unknown): Promise<Result> {
   const me = await admin();
   const p = parse(S.Department, input);
   if ("error" in p) return { ok: false, error: p.error };
@@ -352,7 +400,7 @@ export const saveDepartment = safe(async function saveDepartment(input: unknown)
 });
 
 /** Deletes a department Admin added (owner 2026-11-14), only while it has no employees; the built-in ones stay. */
-export const deleteDepartment = safe(async function deleteDepartment(key: string): Promise<Result> {
+export const deleteDepartment = act(async function deleteDepartment(key: string): Promise<Result> {
   const me = await admin();
   const [d] = await db().select().from(department).where(eq(department.key, String(key)));
   if (!d) return { ok: false, error: "Department not found." };
@@ -365,7 +413,7 @@ export const deleteDepartment = safe(async function deleteDepartment(key: string
 });
 
 /** Production workers without a login (owner 2026-11-12), by department: Printing's operators and others. */
-export const saveEmployee = safe(async function saveEmployee(input: unknown): Promise<Result> {
+export const saveEmployee = act(async function saveEmployee(input: unknown): Promise<Result> {
   const me = await admin();
   const p = parse(S.Employee, input);
   if ("error" in p) return { ok: false, error: p.error };
@@ -403,7 +451,7 @@ async function removeEmployeeFiles(files: ({ provider: string; key: string } | n
 }
 
 /** Signed direct-upload target for an employee's picture or file (owner 2026-11-14). */
-export const createEmployeeUpload = safe(async function createEmployeeUpload(input: unknown): Promise<Result<UploadTarget>> {
+export const createEmployeeUpload = act(async function createEmployeeUpload(input: unknown): Promise<Result<UploadTarget>> {
   await admin();
   const p = parse(S.StoredFile.pick({ name: true, mime: true, size: true }), input);
   if ("error" in p) return { ok: false, error: p.error };
@@ -411,7 +459,7 @@ export const createEmployeeUpload = safe(async function createEmployeeUpload(inp
 });
 
 /** Deletes an employee or a Printing list entry (owner 2026-11-12: Admin adds and deletes); past print runs keep the name. */
-export const deleteProductionEntry = safe(async function deleteProductionEntry(kind: "employee" | "print_option" | "machine" | "paper_size" | "courier", id: string): Promise<Result> {
+export const deleteProductionEntry = act(async function deleteProductionEntry(kind: "employee" | "print_option" | "machine" | "paper_size" | "courier", id: string): Promise<Result> {
   const me = await admin();
   if (!z.uuid().safeParse(id).success) return { ok: false, error: "Not found." };
   // A machine (owner 2026-11-12: Admin adds and deletes): orders keep its name as text.
@@ -435,7 +483,7 @@ export const deleteProductionEntry = safe(async function deleteProductionEntry(k
 });
 
 /** Printing's lists (owner 2026-11-12): ink brands, paper brands; Transfer's lists. */
-export const savePrintOption = safe(async function savePrintOption(input: unknown): Promise<Result<string>> {
+export const savePrintOption = act(async function savePrintOption(input: unknown): Promise<Result<string>> {
   const me = await admin();
   const p = parse(S.PrintOption, input);
   if ("error" in p) return { ok: false, error: p.error };
@@ -461,7 +509,7 @@ const PaperSizeInput = z.object({
 });
 
 /** A paper size of a brand with the GSM it comes in, saved together (the GSM list replaces the old one). */
-export const savePaperSize = safe(async function savePaperSize(input: unknown): Promise<Result> {
+export const savePaperSize = act(async function savePaperSize(input: unknown): Promise<Result> {
   const me = await admin();
   const p = parse(PaperSizeInput, input);
   if ("error" in p) return { ok: false, error: p.error };
@@ -505,7 +553,7 @@ async function customerOf(id: string) {
 }
 
 /** Signed direct-upload target for a size chart or pattern (the file never passes through this server). */
-export const createDocUpload = safe(async function createDocUpload(input: unknown): Promise<Result<UploadTarget>> {
+export const createDocUpload = act(async function createDocUpload(input: unknown): Promise<Result<UploadTarget>> {
   await admin();
   const p = parse(S.UploadRequest, input);
   if ("error" in p) return { ok: false, error: p.error };
@@ -525,7 +573,7 @@ export const createDocUpload = safe(async function createDocUpload(input: unknow
  * Files are kept, added (uploaded on Save) or removed; removed files leave the cloud too. Renaming moves customers'
  * own size charts of the style along. The product is fixed once saved.
  */
-export const saveStyle = safe(async function saveStyle(input: unknown): Promise<Result<string>> {
+export const saveStyle = act(async function saveStyle(input: unknown): Promise<Result<string>> {
   const me = await admin();
   const p = parse(S.Style, input);
   if ("error" in p) return { ok: false, error: p.error };
@@ -581,7 +629,7 @@ export const saveStyle = safe(async function saveStyle(input: unknown): Promise<
  * Deletes a style: its mockup patterns, size specs and customers' own charts of it, with their files. Not when a
  * mockup request was sent with them (it shows them); then hide it instead.
  */
-export const deleteStyle = safe(async function deleteStyle(id: string): Promise<Result> {
+export const deleteStyle = act(async function deleteStyle(id: string): Promise<Result> {
   const me = await admin();
   const row = await db().query.style.findFirst({ where: eq(style.id, id) });
   if (!row) return { ok: false, error: "Not found." };
@@ -607,7 +655,7 @@ export const deleteStyle = safe(async function deleteStyle(id: string): Promise<
  * Saves one style's Width & Height grid (spec 017): inches per panel and size. Only the style's current panels and
  * sizes are kept; a cell with neither width nor height is removed.
  */
-export const savePanelSizes = safe(async function savePanelSizes(input: unknown): Promise<Result> {
+export const savePanelSizes = act(async function savePanelSizes(input: unknown): Promise<Result> {
   const me = await admin();
   const p = parse(S.PanelSizes, input);
   if ("error" in p) return { ok: false, error: p.error };
@@ -626,28 +674,33 @@ export const savePanelSizes = safe(async function savePanelSizes(input: unknown)
 });
 
 /**
- * Saves one style's Garment weight row (owner 2026-11-25): kg of a ready piece per size. Only the style's current
- * sizes are kept; an empty box is removed.
+ * Saves one style's Ready Garment Weight grid (owner 2026-11-25; per fabric 2026-11-28): kg of a ready piece per
+ * fabric and size. Only the style's current sizes and its own catalog's fabrics (global or that customer's) are kept; an empty box is removed.
  */
-export const saveGarmentWeights = safe(async function saveGarmentWeights(input: unknown): Promise<Result> {
+export const saveGarmentWeights = act(async function saveGarmentWeights(input: unknown): Promise<Result> {
   const me = await admin();
   const p = parse(S.GarmentWeights, input);
   if ("error" in p) return { ok: false, error: p.error };
-  const s = await db().query.style.findFirst({ where: eq(style.id, p.data.styleId) });
+  const [s] = await db().select({ id: style.id, name: style.name, sizes: style.sizes, owner: category.customerId }).from(style)
+    .innerJoin(category, eq(category.id, style.articleId)).where(eq(style.id, p.data.styleId));
   if (!s) return { ok: false, error: "This style no longer exists." };
-  const filled = p.data.cells.filter((c): c is { size: string; kg: string } => s.sizes.includes(c.size) && c.kg !== null);
-  if (new Set(filled.map((c) => c.size)).size !== filled.length) return { ok: false, error: "A size is given twice." };
+  const fabricIds = [...new Set(p.data.cells.map((c) => c.fabricId))];
+  const allowed = fabricIds.length ? await db().select({ id: fabric.id, customerId: fabric.customerId }).from(fabric).where(inArray(fabric.id, fabricIds)) : [];
+  const ok = new Set(allowed.filter((f) => f.customerId === s.owner).map((f) => f.id));
+  if (fabricIds.some((id) => !ok.has(id))) return { ok: false, error: "A fabric is no longer in the list. Open the page again." };
+  const filled = p.data.cells.filter((c): c is { fabricId: string; size: string; kg: string } => s.sizes.includes(c.size) && c.kg !== null);
+  if (new Set(filled.map((c) => `${c.fabricId}|${c.size}`)).size !== filled.length) return { ok: false, error: "A size is given twice for one fabric." };
   await withTx(async (tx) => {
     await tx.delete(garmentWeight).where(eq(garmentWeight.styleId, s.id));
-    if (filled.length) await tx.insert(garmentWeight).values(filled.map((c) => ({ styleId: s.id, size: c.size, kg: c.kg })));
+    if (filled.length) await tx.insert(garmentWeight).values(filled.map((c) => ({ styleId: s.id, fabricId: c.fabricId, size: c.size, kg: c.kg })));
   });
-  await logAdmin(me.id, "style", s.id, "Ready Garment Weight saved", { style: s.name, sizes: filled.length });
+  await logAdmin(me.id, "style", s.id, "Ready Garment Weight saved", { style: s.name, weights: filled.length, fabrics: new Set(filled.map((c) => c.fabricId)).size });
   return done();
 });
 
 // ---------- Per-customer price list ----------
 
-export const savePriceRow = safe(async function savePriceRow(input: unknown): Promise<Result> {
+export const savePriceRow = act(async function savePriceRow(input: unknown): Promise<Result> {
   const me = await admin();
   const p = parse(S.PriceRow, input);
   if ("error" in p) return { ok: false, error: p.error };
@@ -673,7 +726,7 @@ export const savePriceRow = safe(async function savePriceRow(input: unknown): Pr
   return done();
 });
 
-export const deletePriceRow = safe(async function deletePriceRow(customerId: string, id: string): Promise<Result> {
+export const deletePriceRow = act(async function deletePriceRow(customerId: string, id: string): Promise<Result> {
   const me = await admin();
   await db().delete(priceRow).where(and(eq(priceRow.id, id), eq(priceRow.customerId, customerId)));
   await logAdmin(me.id, "price_row", id, "Deleted", { customerId });
@@ -683,7 +736,7 @@ export const deletePriceRow = safe(async function deletePriceRow(customerId: str
 // ---------- Terms: the company's, and a customer's own ----------
 
 /** Publishes a new version of the company's terms (customerId null) or of one customer's own terms. */
-export const publishTerms = safe(async function publishTerms(input: unknown): Promise<Result<number>> {
+export const publishTerms = act(async function publishTerms(input: unknown): Promise<Result<number>> {
   const me = await admin();
   const p = parse(S.Terms, input);
   if ("error" in p) return { ok: false, error: p.error };

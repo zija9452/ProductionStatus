@@ -1,4 +1,5 @@
 import { and, asc, desc, eq, inArray, isNotNull, isNull, or, sql, type AnyColumn } from "drizzle-orm";
+import { cacheMaster } from "@/lib/cache/master";
 import { db, schema } from "@/lib/db/client";
 import { storageFor } from "@/lib/storage";
 import type { ProviderName } from "@/lib/storage/provider";
@@ -103,6 +104,8 @@ export const listFabrics = (owner: CatalogOwner = null) => db().select().from(fa
  * "+ Add Order" only) the active global ones after them.
  */
 export async function orderFabrics(customerId: string, withGlobal = false): Promise<FabricChoice[]> {
+  "use cache: remote";
+  cacheMaster();
   const rows = await db().select({ name: fabric.name, gsm: fabric.gsm }).from(fabric)
     .where(and(eq(fabric.active, true), withGlobal ? or(eq(fabric.customerId, customerId), isNull(fabric.customerId)) : eq(fabric.customerId, customerId)))
     .orderBy(desc(sql`${fabric.customerId} is not null`), ...byOrder(fabric.sortOrder), asc(fabric.name));
@@ -113,16 +116,22 @@ export async function orderFabrics(customerId: string, withGlobal = false): Prom
 
 /** The GSM of each of a customer's own fabrics by name (spec 017), to show "Polyzone 160 GSM". */
 export async function ownFabricGsm(customerId: string): Promise<Record<string, number>> {
+  "use cache: remote";
+  cacheMaster();
   const rows = await db().select({ name: fabric.name, gsm: fabric.gsm }).from(fabric).where(eq(fabric.customerId, customerId));
   return Object.fromEntries(rows.flatMap((r) => (r.gsm ? [[r.name, r.gsm]] : [])));
 }
 export const listCouriers = () => db().select().from(courier).orderBy(...byOrder(courier.sortOrder), asc(courier.name));
 export const listMachines = () => db().select().from(machine).orderBy(...byOrder(machine.sortOrder), asc(machine.name));
 /** Departments for Employees (owner 2026-11-14), in Admin's order, with how many employees each has. */
-export const listDepartments = () => db().select({
-  key: department.key, name: department.name, builtIn: department.builtIn, active: department.active, sortOrder: department.sortOrder,
-  employees: sql<number>`(select count(*)::int from employee e where e.stage = ${department.key})`,
-}).from(department).orderBy(...byOrder(department.sortOrder), asc(department.name));
+export async function listDepartments() {
+  "use cache: remote";
+  cacheMaster();
+  return db().select({
+    key: department.key, name: department.name, builtIn: department.builtIn, active: department.active, sortOrder: department.sortOrder,
+    employees: sql<number>`(select count(*)::int from employee e where e.stage = ${department.key})`,
+  }).from(department).orderBy(...byOrder(department.sortOrder), asc(department.name));
+}
 export type DepartmentRow = Awaited<ReturnType<typeof listDepartments>>[number];
 
 /** Employees with links to their picture and files (owner 2026-11-14), one department or all. */
@@ -164,6 +173,8 @@ export type PaperSizeRow = Awaited<ReturnType<typeof listPaperSizes>>[number];
 
 /** Printing's form lists (owner 2026-11-12): active entries of Admin's lists, in Admin's order. */
 export async function printLists(): Promise<PrintLists> {
+  "use cache: remote";
+  cacheMaster();
   const [ms, ops, opts, paper] = await Promise.all([
     db().select({ name: machine.name, units: machine.units }).from(machine).where(eq(machine.active, true)).orderBy(...byOrder(machine.sortOrder), asc(machine.name)),
     db().select({ name: employee.name }).from(employee).where(and(eq(employee.active, true), eq(employee.stage, "printing"))).orderBy(...byOrder(employee.sortOrder), asc(employee.name)),
@@ -180,6 +191,8 @@ export async function printLists(): Promise<PrintLists> {
 
 /** Transfer's form lists (owner 2026-11-12): active entries of Administration → Transfer, in Admin's order. */
 export async function transferLists(): Promise<TransferLists> {
+  "use cache: remote";
+  cacheMaster();
   const opts = await db().select({ kind: printOption.kind, name: printOption.name }).from(printOption).where(eq(printOption.active, true))
     .orderBy(...byOrder(printOption.sortOrder), asc(printOption.name));
   const of = (k: string) => opts.filter((o) => o.kind === k).map((o) => o.name);
@@ -194,14 +207,19 @@ export async function printListsFor(machineName: string | null): Promise<PrintLi
   const l = await printLists();
   if (machineName && !l.machines.some((m) => m.name === machineName)) {
     const [m] = await db().select({ name: machine.name, units: machine.units }).from(machine).where(eq(machine.name, machineName));
-    l.machines.push(m ?? { name: machineName, units: 0 });
+    // A new array: the cached lists are shared, never changed in place.
+    return { ...l, machines: [...l.machines, m ?? { name: machineName, units: 0 }] };
   }
   return l;
 }
 
 /** The machines a designer can pick (active, in Admin's order). */
-export const activeMachineNames = async () => (await db().select({ name: machine.name }).from(machine).where(eq(machine.active, true))
-  .orderBy(...byOrder(machine.sortOrder), asc(machine.name))).map((m) => m.name);
+export async function activeMachineNames() {
+  "use cache: remote";
+  cacheMaster();
+  return (await db().select({ name: machine.name }).from(machine).where(eq(machine.active, true))
+    .orderBy(...byOrder(machine.sortOrder), asc(machine.name))).map((m) => m.name);
+}
 
 /** One customer with its login details (Administration → Customers → <customer>). */
 export async function customerById(id: string) {
@@ -272,21 +290,44 @@ export async function listPanelSizes(owner: CatalogOwner = null) {
 }
 export type PanelSizeStyle = Awaited<ReturnType<typeof listPanelSizes>>[number];
 
-/** Garment weight (owner 2026-11-25): every style of the catalog (global or one customer's) with its kg per size. */
-export async function listGarmentWeights(owner: CatalogOwner = null) {
-  const styles = await db().select({ s: style, product: category.name, group: articleGroup.name }).from(style)
-    .innerJoin(category, eq(category.id, style.articleId))
-    .leftJoin(articleGroup, eq(articleGroup.id, category.groupId))
-    .where(ownedBy(category.customerId, owner))
-    .orderBy(...byOrder(category.sortOrder), asc(category.name), ...byOrder(style.sortOrder), asc(style.name));
-  const ids = styles.map((r) => r.s.id);
-  const cells = ids.length ? await db().select().from(garmentWeight).where(inArray(garmentWeight.styleId, ids)) : [];
-  return styles.map(({ s, product, group }) => ({
-    styleId: s.id, label: `${group ? `${group} · ` : ""}${product} · ${s.name}`, active: s.active, sizes: s.sizes,
-    cells: cells.filter((c) => c.styleId === s.id && s.sizes.includes(c.size)).map((c) => ({ size: c.size, kg: c.kg })),
-  }));
+/**
+ * Fabrics a style of this catalog can be made in (owner 2026-11-28): the global catalog the global fabrics, a
+ * customer's catalog only the customer's own fabrics.
+ */
+async function weightFabrics(owner: CatalogOwner) {
+  const rows = await db().select().from(fabric).where(ownedBy(fabric.customerId, owner))
+    .orderBy(...byOrder(fabric.sortOrder), asc(fabric.name), asc(fabric.gsm));
+  return rows.map((f) => ({ id: f.id, label: fabricLabel(f), active: f.active }));
 }
-export type GarmentWeightStyle = Awaited<ReturnType<typeof listGarmentWeights>>[number];
+export type WeightFabric = Awaited<ReturnType<typeof weightFabrics>>[number];
+
+/**
+ * Ready Garment Weight (owner 2026-11-25; per fabric 2026-11-28): every style of the catalog (global or one
+ * customer's) with the kg of one ready piece per fabric and size, and the fabrics it can be made in.
+ */
+export async function listGarmentWeights(owner: CatalogOwner = null) {
+  const [styles, fabrics] = await Promise.all([
+    db().select({ s: style, product: category.name, group: articleGroup.name }).from(style)
+      .innerJoin(category, eq(category.id, style.articleId))
+      .leftJoin(articleGroup, eq(articleGroup.id, category.groupId))
+      .where(ownedBy(category.customerId, owner))
+      .orderBy(...byOrder(category.sortOrder), asc(category.name), ...byOrder(style.sortOrder), asc(style.name)),
+    weightFabrics(owner),
+  ]);
+  const ids = styles.map((r) => r.s.id);
+  const known = new Set(fabrics.map((f) => f.id));
+  const cells = ids.length ? await db().select().from(garmentWeight).where(inArray(garmentWeight.styleId, ids)) : [];
+  return {
+    fabrics,
+    styles: styles.map(({ s, product, group }) => ({
+      styleId: s.id, label: `${group ? `${group} · ` : ""}${product} · ${s.name}`, active: s.active, sizes: s.sizes,
+      cells: cells.filter((c) => c.styleId === s.id && s.sizes.includes(c.size) && known.has(c.fabricId))
+        .map((c) => ({ fabricId: c.fabricId, size: c.size, kg: c.kg })),
+    })),
+  };
+}
+export type GarmentWeights = Awaited<ReturnType<typeof listGarmentWeights>>;
+export type GarmentWeightStyle = GarmentWeights["styles"][number];
 
 /** A customer's price rows; `category` is the product name. */
 export async function listPriceRows(customerId: string) {

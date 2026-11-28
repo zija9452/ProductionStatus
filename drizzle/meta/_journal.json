@@ -771,6 +771,20 @@
       "when": 1795611475237,
       "tag": "0109_garment_weight_kg",
       "breakpoints": true
+    },
+    {
+      "idx": 110,
+      "version": "7",
+      "when": 1795845055833,
+      "tag": "0110_order_material",
+      "breakpoints": true
+    },
+    {
+      "idx": 111,
+      "version": "7",
+      "when": 1795848891965,
+      "tag": "0111_garment_weight_fabric",
+      "breakpoints": true
     }
   ]
 }

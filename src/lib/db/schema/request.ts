@@ -8,6 +8,7 @@ import { customer } from "./customer.ts";
 import { shortfall } from "./shortfall.ts";
 import { confirmation } from "./confirmation.ts";
 import type { HistoryData, HistoryKind } from "../../domain/history-kind.ts";
+import type { FabricSaved, LockedLine, PaperSaved, RedoSaved } from "../../domain/material-lock.ts";
 
 export const requestTypeEnum = pgEnum("request_type", ["mockup", "order"]);
 export const orderKindEnum = pgEnum("order_kind", ["new", "addon"]);
@@ -405,4 +406,19 @@ export const transferRun = pgTable("transfer_run", {
   testPrint: boolean("test_print").notNull().default(false),
   actorId: text("actor_id").references(() => user.id, { onDelete: "set null" }),
   at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/**
+ * An order part's material lock (spec 018, owner 2026-11-28): its style's panels and W × H per size, copied the first
+ * time it went through Printing (or Transfer / Cutting), and its paper / fabric figures saved then, the order's and each
+ * shortfall redo's (by its code). Written by lib/requests/fabric-use (settleMaterial); never by hand.
+ */
+export const orderMaterial = pgTable("order_material", {
+  requestId: uuid("request_id").primaryKey().references(() => request.id, { onDelete: "cascade" }),
+  lines: jsonb("lines").$type<LockedLine[]>().notNull(),
+  paper: jsonb("paper").$type<PaperSaved>(),
+  fabric: jsonb("fabric").$type<FabricSaved>(),
+  redo: jsonb("redo").$type<Record<string, RedoSaved>>().notNull().default({}),
+  lockedAt: timestamp("locked_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });

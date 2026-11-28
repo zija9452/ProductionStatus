@@ -8,6 +8,7 @@ import { printRunText } from "@/lib/domain/printing";
 import { transferRunText } from "@/lib/domain/transfer";
 import { MASTER_STEPS, masterDateError, STEP_LABEL, type MasterStep } from "@/lib/domain/master-order";
 import { withKinds } from "@/lib/domain/history-kind";
+import { lockLater } from "./fabric-use";
 export { MASTER_STEPS, type MasterStep } from "@/lib/domain/master-order";
 
 const { request, requestDesign, requestItem, requestHistory, printRun, transferRun, customer, fabric, user } = schema;
@@ -75,7 +76,7 @@ export async function createMasterOrder(m: MasterOrder, actorId: string): Promis
   const fabricText = f ? fabricLabel(f) : m.fabric;
 
   const at = (d: string) => new Date(`${d}T12:00:00`);
-  return withTx(async (tx) => {
+  const res = await withTx(async (tx) => {
     const [{ n }] = (await tx.execute<{ n: string }>(sql`select nextval('order_code_seq') as n`)).rows;
     const groupCode = formatCode("order", Number(n));
     const code = partCode(groupCode, 1);
@@ -116,4 +117,7 @@ export async function createMasterOrder(m: MasterOrder, actorId: string): Promis
     await tx.insert(requestHistory).values(withKinds(rows));
     return { ok: true, id, code } as const;
   });
+  // Spec 018: made before, already through its stages: its sizes copied and figures saved now.
+  if (res.ok) lockLater(res.id);
+  return res;
 }

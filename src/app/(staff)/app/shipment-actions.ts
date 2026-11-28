@@ -1,6 +1,7 @@
 "use server";
 
-import { refresh } from "next/cache";
+import { refresh, updateTag } from "next/cache";
+import { MASTER_TAG } from "@/lib/cache/master";
 import { z } from "zod";
 import { requireStaff } from "@/lib/auth/guards";
 import { createShipment, dispatchesOf, saveShipmentPictures, shipmentPhotoPrefix } from "@/lib/requests/shipments";
@@ -45,6 +46,7 @@ export const addCourier = safe(async function addCourier(input: unknown): Promis
   const [taken] = await db().select({ id: courier.id }).from(courier).where(sql`lower(${courier.name}) = lower(${p.data.name})`);
   if (taken) return { ok: false, error: "A courier with this name already exists." };
   await db().insert(courier).values(p.data);
+  updateTag(MASTER_TAG); // the cached courier list (lib/cache/master.ts)
   refresh();
   return { ok: true, data: p.data.name };
 });

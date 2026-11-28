@@ -35,7 +35,7 @@ async function Body({ section, meId, dept }: { section: AdminSection; meId: stri
     }
     case "fabrics": return <FabricsAdmin rows={await Q.listFabrics()} />;
     case "width-height": return <PanelSizesAdmin rows={await Q.listPanelSizes()} />;
-    case "garment-weight": return <GarmentWeightsAdmin rows={await Q.listGarmentWeights()} />;
+    case "garment-weight": return <GarmentWeightsAdmin data={await Q.listGarmentWeights()} />;
     case "machines": return <MachinesAdmin rows={await Q.listMachines()} />;
     case "couriers": return <CouriersAdmin rows={await Q.listCouriers()} />;
     case "shortfall-reasons": return <ShortfallReasonsAdmin rows={await listShortfallReasons()} />;

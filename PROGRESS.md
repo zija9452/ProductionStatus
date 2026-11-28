@@ -43,7 +43,7 @@ PHRs 0730–0733. Commit nahi hua.
    - Meter par GSM ka koi asar nahi: meter sirf roll ki width aur panels se nikalta hai.
 10. **Fabric aur paper ka tareeqa confirm karna (Printing / Cutting ke saath):** abhi fabric sirf area se (kg) aur paper asal layout se (m), is liye dono alag aate hain. Paper hi fabric par press hota hai, to dono ek layout se hone chahiye. Poori tafseel aur sawal: `specs/017-customer-catalog/fabric-paper-calculation.md`.
 11. **Ready Garment Weight ka istemal (baad mein):** tab ban gaya, sirf wazan save hota hai. Kahan dikhana hai, packing/carton, courier — sawal `specs/017-customer-catalog/fabric-paper-calculation.md` hissa 5 mein.
-12. **Production tablets (kiosk), 2026-11-26:** har department ka apna tablet, ManageEngine Free (Single Web App kiosk). App install (manifest), session 30 din, camera test page ban gaye (commit/deploy baaki). Step-by-step setup aur testing: `TABLET_KIOSK_PLAN.md`.
+12. **Production tablets (kiosk), 2026-11-26:** har department ka apna tablet, ManageEngine Free (Single Web App kiosk). App install (manifest), session 30 din, camera test page ban gaye (commit/deploy baaki). Step-by-step setup aur testing: `TABLET_KIOSK_PLAN.md`. **Kahan ruke:** ManageEngine account ban gaya; AFW par Gmail ko personal kaha, kal "Sign up for Android Enterprise only" dabana hai (plan ka "Kahan ruke" hissa).
 
 ## 2026-11-24: Customer catalog (spec 017) aur Fabric use
 

@@ -1,4 +1,5 @@
 import { and, asc, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import { cacheMaster } from "@/lib/cache/master";
 import { after } from "next/server";
 import { db, schema, withTx } from "@/lib/db/client";
 import { customerSignalId, signal } from "@/lib/realtime/signal";
@@ -7,6 +8,7 @@ import { withKinds } from "@/lib/domain/history-kind";
 import { storageFor } from "@/lib/storage";
 import type { ProviderName } from "@/lib/storage/provider";
 import type { ShipmentFile } from "@/lib/db/schema/shipment";
+import { ringAdmin } from "./ring";
 
 const { request, requestHistory, customer, courier, shipment, shipmentItem } = schema;
 
@@ -71,8 +73,12 @@ export async function nextShipmentCode() {
   return `SH-${r.rows[0].n}`;
 }
 
-export const activeCouriers = async () => (await db().select({ name: courier.name }).from(courier)
-  .where(eq(courier.active, true)).orderBy(asc(courier.sortOrder), asc(courier.name))).map((c) => c.name);
+export async function activeCouriers() {
+  "use cache: remote";
+  cacheMaster();
+  return (await db().select({ name: courier.name }).from(courier)
+    .where(eq(courier.active, true)).orderBy(asc(courier.sortOrder), asc(courier.name))).map((c) => c.name);
+}
 
 /**
  * Which shipments a list shows (owner 2026-11-23): every one, the ones still without pictures (Shipment Pictures' To
@@ -198,6 +204,6 @@ export async function createShipment(s: NewShipment, actorId: string): Promise<{
     })));
     return { ok: true, code } as const;
   });
-  if (res.ok) after(() => signal(customerSignalId(s.customerId)));
+  if (res.ok) { after(() => signal(customerSignalId(s.customerId))); ringAdmin(); }
   return res;
 }

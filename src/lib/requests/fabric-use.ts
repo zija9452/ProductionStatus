@@ -1,13 +1,16 @@
 import { and, asc, desc, eq, inArray, ne, or, sql, type SQL } from "drizzle-orm";
+import { after } from "next/server";
 import { alias } from "drizzle-orm/pg-core";
 import { db, schema } from "@/lib/db/client";
-import { codeTokens, fabricRows, fabricTiles, gsmOfText, type FabricLine, type FabricRedo, type FabricRow, type FabricTile, type Margin } from "@/lib/domain/fabric-use";
-import { layOut, orderPanels, paperRow, paperTotal, printedMetres, redoPanels, rollWidthOf, round2, type Layout, type OrderPaper, type PaperByWidth, type PaperTotal, type PaperUsed, type Panel } from "@/lib/domain/paper-layout";
+import { codeTokens, FABRIC_MARGIN, fabricRows, fabricTiles, gsmOfText, type FabricLine, type FabricRedo, type FabricRow, type FabricTile } from "@/lib/domain/fabric-use";
+import { hasGaps, settleMaterial, sizesDiff, type Fetch, type Material } from "@/lib/domain/material-lock";
+import { withKinds } from "@/lib/domain/history-kind";
+import { orderPanels, paperMetres, paperRow, paperTotal, printedMetres, redoPanels, rollWidthOf, round2, type OrderPaper, type PaperByWidth, type PaperTotal, type PaperUsed, type Panel } from "@/lib/domain/paper-layout";
 
-const { request, requestItem, customer, style, panelSize, fabric, shortfall, shortfallHistory, requestHistory, printRun, paperSize } = schema;
+const { request, requestItem, customer, style, panelSize, fabric, shortfall, shortfallHistory, requestHistory, printRun, paperSize, orderMaterial } = schema;
 
 
-/** One order part for the Fabric use search (spec 017): what the calculator needs, the margin is applied on the page. */
+/** One order part for the Fabric use search (spec 017): what the calculator needs (the fixed margin is applied by fabricRows). */
 export type FabricUseOrder = {
   id: string; code: string; customer: string; customerId: string; title: string; date: string;
   /** The fabric as the order keeps it ("Polyzone 160 GSM") and its GSM. */
@@ -24,6 +27,12 @@ export type FabricUseOrder = {
   lines: FabricLine[];
   redos: FabricRedo[];
   paper: OrderPaper;
+  /** Spec 018: when its sizes were copied from the style (ISO), null while they follow the style. */
+  lockedAt: string | null;
+  /** Locked with some size / panel with no width / height: Admin can fetch them from the style. */
+  gaps: boolean;
+  /** Its own fabric saved at Transfer / Cutting (spec 018). */
+  frozenKg?: number;
 };
 
 /** The roll widths in Administration → Printing's paper sizes ("64X400" → 64), narrowest first. */
@@ -32,18 +41,8 @@ async function rollWidths(): Promise<number[]> {
   return [...new Set(sizes.map((x) => rollWidthOf(x.name)).filter((x): x is number => x !== null))].sort((a, b) => a - b);
 }
 
-// The same panels on the same roll give the same layout: kept for a while, so a page load does not lay them out again.
-const laid = new Map<string, Layout | null>();
-function layOutCached(panels: Panel[], width: number): Layout | null {
-  const k = `${width}|${panels.map((p) => `${p.w}x${p.h}`).join(",")}`;
-  if (laid.has(k)) return laid.get(k)!;
-  const r = layOut(panels, width);
-  if (laid.size > 500) laid.delete(laid.keys().next().value!);
-  laid.set(k, r);
-  return r;
-}
 const byWidth = (panels: Panel[], widths: number[]): PaperByWidth =>
-  Object.fromEntries(widths.map((w) => [w, layOutCached(panels, w)?.m ?? null]));
+  Object.fromEntries(widths.map((w) => [w, paperMetres(panels, w)]));
 
 /** Stages at or after Transfer: a shortfall found there wasted the fabric the first time (owner 2026-11-24). */
 const AFTER_TRANSFER = ["transfer", "cutting", "received", "stitching", "finishing", "packing", "shipment"] as const;
@@ -66,7 +65,7 @@ const WAITING_SHORTFALL = sql`exists (select 1 from ${shortfall} s where s.reque
  * for a line straight to Cutting) and when, and the shortfalls found at Transfer or later: redone (through Transfer /
  * Cutting again) or still waiting for it (owner 2026-11-25: they need new fabric).
  */
-async function loadOrders(where: SQL | undefined): Promise<FabricUseOrder[]> {
+async function loadOrders(where: SQL | undefined, fetch?: Fetch): Promise<FabricUseOrder[]> {
   const src = alias(requestItem, "src");
   const rows = await db().select({
     id: request.id, code: request.code, title: request.title, at: request.at, date: request.submittedAt,
@@ -146,9 +145,13 @@ async function loadOrders(where: SQL | undefined): Promise<FabricUseOrder[]> {
       consumed: used.has(r.id), usedAt: used.get(r.id) ?? null, printedAt: printed.get(r.id) ?? null,
       style: s?.name ?? r.styleName ?? "", lines: [line],
       redos: redoRows.filter((x) => x.requestId === r.id).map((x) => ({ code: x.code, size: x.size, part: x.part, qty: x.qty, done: !!x.done, foundAt: x.foundAt, at: x.at, dept: x.dept })),
-      paper: { est: {}, redoEst: {}, used: null, redoUsed: {}, printed: false },
+      paper: { est: {}, redoEst: {}, used: null, redoUsed: {}, printed: false }, lockedAt: null, gaps: false,
     });
   }
+  // Spec 018: each part's saved copy of its sizes and its saved figures.
+  const saved = new Map((await db().select().from(orderMaterial).where(inArray(orderMaterial.requestId, [...out.keys()])))
+    .map((x) => [x.requestId, x]));
+  const writes: (typeof orderMaterial.$inferInsert)[] = [];
   for (const o of out.values()) {
     const own = runs.filter((x) => x.requestId === o.id && !x.shortfallId);
     const used = usedOf(own);
@@ -159,13 +162,37 @@ async function loadOrders(where: SQL | undefined): Promise<FabricUseOrder[]> {
       const code = sfCode.get(x.shortfallId!);
       if (code) redoUsed[code] = usedOf(runs.filter((y) => y.shortfallId === x.shortfallId))!;
     }
+    const printed = !!o.printedAt || !!used;
+    const redoWs = (code: string) => [...new Set([...ws, ...(redoUsed[code]?.width ? [redoUsed[code].width!] : [])])];
+    // Spec 018: sizes copied the first time through Printing / Transfer / Cutting, figures saved then; Admin fetches
+    // empty sizes (or takes all again) on one order.
+    const row = saved.get(o.id);
+    const prev: Material | null = row ? { lines: row.lines, paper: row.paper ?? null, fabric: row.fabric ?? null, redo: row.redo } : null;
+    const st = settleMaterial(prev, {
+      live: o.lines, printed, consumed: o.consumed, gsm: o.gsm, widths: [...new Set([...ws, ...o.redos.flatMap((x) => redoWs(x.code))])],
+      redos: o.redos.map((x) => ({ code: x.code, size: x.size, part: x.part, qty: x.qty, printed: !!redoUsed[x.code], done: x.done })),
+    }, fetch);
+    const m = st.material;
+    if (m && st.changed) writes.push({ requestId: o.id, lines: m.lines, paper: m.paper, fabric: m.fabric, redo: m.redo, ...(prev ? {} : { lockedAt: new Date() }), updatedAt: new Date() });
+    o.lines = st.lines;
+    o.lockedAt = m ? (row && fetch !== "all" ? row.lockedAt : new Date()).toISOString() : null;
+    o.gaps = !!m && hasGaps(st.lines);
+    if (m?.fabric && o.consumed) o.frozenKg = m.fabric.kg;
+    o.redos = o.redos.map((x) => { const f = m?.redo[x.code]?.fabric; return f && x.done ? { ...x, frozenKg: f.kg } : x; });
     o.paper = {
-      est: byWidth(orderPanels(o.lines), ws),
-      redoEst: Object.fromEntries(o.redos.map((x) => [x.code, byWidth(redoPanels(o.lines, x), [...new Set([...ws, ...(redoUsed[x.code]?.width ? [redoUsed[x.code].width!] : [])])])])),
+      est: m?.paper?.byWidth ?? byWidth(orderPanels(o.lines), ws),
+      redoEst: Object.fromEntries(o.redos.map((x) => [x.code, m?.redo[x.code]?.paper?.byWidth ?? byWidth(redoPanels(o.lines, x), redoWs(x.code))])),
       used, redoUsed,
       // Through Printing (or Printing wrote its paper): no paper needed any more.
-      printed: !!o.printedAt || !!used,
+      printed,
     };
+  }
+  if (writes.length) {
+    await db().insert(orderMaterial).values(writes).onConflictDoUpdate({
+      target: orderMaterial.requestId,
+      set: { lines: sql`excluded.lines`, paper: sql`excluded.paper`, fabric: sql`excluded.fabric`, redo: sql`excluded.redo`, updatedAt: sql`excluded.updated_at`,
+        ...(fetch === "all" ? { lockedAt: sql`excluded.locked_at` } : {}) },
+    });
   }
   return [...out.values()];
 }
@@ -177,7 +204,7 @@ async function loadOrders(where: SQL | undefined): Promise<FabricUseOrder[]> {
 export const estimateOrders = () => loadOrders(sql`(not ${USED} or ${WAITING_SHORTFALL})`);
 
 /** What the Consumed list asks for: a used-on range (Pakistan days), or order numbers (any date), and the filters. */
-export type ConsumedQuery = { from: string; to: string; codes: string; customerId: string; fabric: string; margin: Margin; offset: number };
+export type ConsumedQuery = { from: string; to: string; codes: string; customerId: string; fabric: string; offset: number };
 /** One page (50 rows) of Consumed, with the totals and filter choices of the whole range. */
 export type ConsumedPage = {
   rows: FabricRow<FabricUseOrder>[]; total: number; tiles: FabricTile[];
@@ -185,6 +212,8 @@ export type ConsumedPage = {
   customers: { id: string; name: string; n: number }[];
   /** Printing paper of the whole range, one total for every fabric (owner 2026-11-25). */
   paper: PaperTotal;
+  /** Orders in the range with some size / panel with no width / height yet (owner 2026-11-28). */
+  unmeasured: number;
 };
 
 export const CONSUMED_PAGE = 50;
@@ -207,24 +236,55 @@ export async function consumedPage(q: ConsumedQuery): Promise<ConsumedPage> {
   // Newest use first.
   const on = (o: FabricUseOrder) => o.usedAt ?? o.printedAt ?? "";
   orders.sort((a, b) => on(b).localeCompare(on(a)));
-  const all = fabricRows(orders, q.margin, "consumed");
+  const all = fabricRows(orders, FABRIC_MARGIN, "consumed");
   const ofCustomer = all.filter((x) => !q.customerId || x.o.customerId === q.customerId);
   const rows = ofCustomer.filter((x) => !q.fabric || x.o.fabric === q.fabric);
   const customers = [...all.filter((x) => !q.fabric || x.o.fabric === q.fabric).reduce((acc, x) =>
     acc.set(x.o.customerId, { id: x.o.customerId, name: x.o.customer, n: (acc.get(x.o.customerId)?.n ?? 0) + 1 }), new Map<string, { id: string; name: string; n: number }>()).values()]
     .sort((a, b) => a.name.localeCompare(b.name));
   const paper = paperTotal(rows.map((x) => paperRow(x.o.paper, undefined, "consumed")));
-  return { rows: rows.slice(q.offset, q.offset + CONSUMED_PAGE), total: rows.length, tiles: fabricTiles(ofCustomer.filter((x) => x.o.consumed)), customers, paper };
+  const unmeasured = new Set(rows.filter((x) => x.r.missing.some((m) => m !== "fabric has no GSM")).map((x) => x.o.id)).size;
+  return { rows: rows.slice(q.offset, q.offset + CONSUMED_PAGE), total: rows.length, tiles: fabricTiles(ofCustomer.filter((x) => x.o.consumed)), customers, paper, unmeasured };
 }
 
 /**
- * The layout of an order's panels (or one shortfall's) on a roll, for the side panel's picture (owner 2026-11-25):
- * fetched only when the panel opens.
+ * Spec 018: settle one order part after it went through Printing / Transfer / Cutting (its sizes copied, its figures
+ * saved). Run after the stage's response; a failure is logged and never undoes the move (the page settles it later).
  */
-export async function paperLayout(id: string, shortfallCode: string | null, width: number): Promise<Layout | null> {
-  const [o] = await loadOrders(eq(request.id, id));
-  if (!o) return null;
-  const sf = shortfallCode ? o.redos.find((x) => x.code === shortfallCode) : undefined;
-  if (shortfallCode && !sf) return null;
-  return layOutCached(sf ? redoPanels(o.lines, sf) : orderPanels(o.lines), width);
+export async function lockOrder(id: string): Promise<void> {
+  try { await loadOrders(eq(request.id, id)); } catch (e) { console.error("lockOrder", id, e); }
+}
+
+/** Stages whose completion locks an order's sizes / saves its figures (spec 018). */
+export const LOCK_STAGES: readonly string[] = ["printing", "transfer", "cutting"];
+/** `lockOrder` after the response (outside a request, e.g. a script: now, not awaited). */
+export function lockLater(id: string): void {
+  try { after(() => lockOrder(id)); } catch { void lockOrder(id); }
+}
+
+/** Spec 018 one-time fill (FR-012): every part through Printing / Transfer / Cutting; running it again changes nothing. */
+export async function lockAllOrders(): Promise<number> {
+  return (await loadOrders(or(USED, PRINTED))).length;
+}
+
+export const FETCH_ACTION = { missing: "Missing sizes fetched from the style", all: "Sizes taken from the style again" } as const;
+
+/**
+ * Admin on one locked order (owner 2026-11-28): fetch its empty sizes from the style ("missing"), or take all its sizes
+ * again to fix a mistake ("all"). Its saved figures are worked out again; the order's history says what changed.
+ */
+export async function fetchOrderSizes(id: string, mode: Fetch, actorId: string): Promise<{ ok: true; changed: string[] } | { ok: false; error: string }> {
+  const [before] = await db().select({ lines: orderMaterial.lines }).from(orderMaterial).where(eq(orderMaterial.requestId, id));
+  if (!before) return { ok: false, error: "This order's sizes are not locked yet: they still follow the style." };
+  const [o] = await loadOrders(eq(request.id, id), mode);
+  if (!o) return { ok: false, error: "This order could not be found." };
+  const [after] = await db().select({ lines: orderMaterial.lines }).from(orderMaterial).where(eq(orderMaterial.requestId, id));
+  const changed = sizesDiff(before.lines, after?.lines ?? before.lines);
+  if (changed.length) {
+    const [r] = await db().select({ rev: request.rev }).from(request).where(eq(request.id, id));
+    await db().insert(requestHistory).values(withKinds({
+      requestId: id, fromLabel: "Admin", toLabel: "Sizes", kind: "sizes_fetched", action: FETCH_ACTION[mode], note: changed.join("\n"), rev: r?.rev ?? 0, actorId,
+    }));
+  }
+  return { ok: true, changed };
 }
