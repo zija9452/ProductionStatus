@@ -62,18 +62,9 @@ If you skip this, that PC will **stop getting attendance**.
 
 ## Security issue: please take action
 
-Two things were found on the machine and checked. **Please act on them.**
+**The machine has no connection password (Comm Key = 0).** This means anyone on the office network can connect to it from a computer and read every staff name and all attendance, with no password asked. They could also change or delete records and staff. This can be shown live. **Please act on this.**
 
-**1. The machine has no connection password (Comm Key = 0).** This means anyone on the office network can connect to it from a computer and read every staff name and all attendance, with no password asked. They could also change or delete records and staff. This can be shown live. **Fix:** set the Comm Key (Part 1 above).
-
-**2. Telnet (port 23) is open.** Telnet is a way into the machine's internal system, separate from attendance. When we connect to it the machine shows a system login screen ("Welcome to Linux (ZLM60) … login:"). This was only looked at; nothing was entered.
-
-Why open Telnet matters (from security companies and government bodies, not our opinion):
-- Security research on ZKTeco-based biometric machines has found Telnet left open with shared or built-in system passwords. (Kaspersky research on ZKTeco terminals; a public 2016 report on ZKTeco-based FingerTec devices.)
-- Telnet sends the password across the network **in plain text**, so it can be read by others on the network.
-- **CISA and the FBI** (US cyber-security bodies) advise switching Telnet off on network devices.
-
-What to do about Telnet:
-1. **Separate network (IT — most important):** put the machine on its own network (VLAN), or behind a small router with a firewall, so **only the attendance PC** can reach it. Keep it off the shared and guest Wi-Fi. Then no one else can reach Telnet at all.
-2. **Ask the dealer / ZKTeco in writing:** Is Telnet on in this firmware? Is its login a shared factory default, or unique to this machine? Can Telnet be turned off? Can you supply firmware with Telnet off (and with the Cloud / ADMS option)? Give them: model MB20, serial EUF7235200042, firmware Ver 6.60 (Apr 13 2022).
-3. **Do not try to log in to Telnet** yourself. Breaking into the device is not our job and can damage it or wipe its data; let the dealer handle it.
+**Fixes:**
+1. **Set the Comm Key** (Part 1 above).
+2. **Separate network (IT — most important):** put the machine on its own network (VLAN), or behind a small router with a firewall, so **only the attendance PC** can reach it. Keep it off the shared and guest Wi-Fi.
+3. **Ask the dealer / ZKTeco in writing:** Can you supply firmware with the Cloud / ADMS option? Give them: model MB20, serial EUF7235200042, firmware Ver 6.60 (Apr 13 2022).
