@@ -56,3 +56,6 @@ next-env.d.ts
 
 # Kiosk setup screenshots: QR enrollment token + admin email, local only
 docs/kiosk-setup/screenshots/
+
+# Kiosk handover folder for management (copy of kiosk-adb tools + guides), local only
+Kiosk-Setup-For-Management/

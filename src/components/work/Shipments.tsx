@@ -319,7 +319,10 @@ const PIC_MAX = 20 * 1024 * 1024;
 const savedPics = (fs: ShipmentRow["photos"]): Pic[] => fs.map(({ url, ...f }) => ({ id: f.key, saved: f, url }));
 const pickedPic = (f: File): Pic => ({ id: crypto.randomUUID(), picked: f, preview: URL.createObjectURL(f) });
 
-/** A wide box with a camera icon that opens the phone's camera or gallery (owner 2026-11-24). */
+/**
+ * A wide box with a camera icon (owner 2026-11-24) that opens the phone's back camera only, no gallery
+ * (owner 2026-12-01); one photo per tap. A PC ignores `capture` and opens the file picker.
+ */
 function CameraPick({ label, disabled, onPick }: { label: string; disabled?: boolean; onPick: (fs: File[]) => void }) {
   return (
     <label aria-label={`Add ${label.toLowerCase()}`}
@@ -327,7 +330,7 @@ function CameraPick({ label, disabled, onPick }: { label: string; disabled?: boo
       <svg viewBox="0 0 24 24" className="size-7" fill="currentColor" aria-hidden>
         <path d="M9 3 7.2 5H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3.2L15 3H9Zm3 15a5 5 0 1 1 0-10 5 5 0 0 1 0 10Zm0-2a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z" />
       </svg>
-      <input type="file" accept="image/*" multiple disabled={disabled} className="sr-only"
+      <input type="file" accept="image/*" capture="environment" multiple disabled={disabled} className="sr-only"
         onChange={(e) => { onPick([...(e.target.files ?? [])]); e.target.value = ""; }} />
     </label>
   );

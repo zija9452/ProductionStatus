@@ -10,6 +10,15 @@ PHRs: 0807–0916 (`history/prompts/general/`).
 
 ---
 
+## 🛑 2026-11-30: ROKA GAYA
+- SM-T510 enroll hua, lekin kiosk browser (MDM Secure Browser) ka **WebView 87** tha, hamari Tailwind v4 CSS nahi chali. Chrome update ho gaya (kaam karta hai), lekin stable **Android System WebView** Managed Google Play me nahi mila.
+- Owner ke kehne par tablet **Deprovision → Complete Wipe → Retire** kiya (tablet normal).
+- ManageEngine account: delete karne ka faisla baaki (mashwara: rakho, free hai, setup bacha rahega).
+- **Final (2026-11-30 raat): purana account DELETE ho chuka** (sign in par "email not registered"). Ab **naya account** banana hai: Steps 1–6 + 4.2b, phir ADB (6.2) bina reset.
+- ~~Update: delete ka irada chhor diya, purana account hi chalayenge.~~ Delete button dabaya gaya tha, is liye pehle confirm karna ke deletion queue me na ho (email / Support), warna baad me account gayab ho sakta hai.
+- ~~Owner ka faisla (2026-11-30 sham):~~ purana ManageEngine account **poora delete** (pehle device entry + Managed Google Play unbind), phir **naya account** aur section 5 ke Steps 1–6 dobara + Step 4.2b (Chrome + WebView). Tablet ab normal aur **updated** hai, is liye enroll **ADB se (6.2, bina reset)** taake naya WebView rahe.
+- Dobara shuru karna ho to do raaste: (1) web shortcut ko **Chrome** me kholo + Web Content Filter, ya (2) site ko **Tailwind v3** par le jao (~1 din).
+
 ## ⏸ Abhi kahan hain: PENDING (2026-11-27 sham) → kal (2026-11-28) yahan se
 
 ### ✅ Ho chuka
@@ -24,7 +33,7 @@ PHRs: 0807–0916 (`history/prompts/general/`).
 - [x] SM-T510 par: Developer mode on; data backup ki zaroorat nahi (kuch nahi tha)
 
 ### ⛔ Ruka hua (blocker)
-- [ ] **SM-T510 ka Samsung account remove nahi ho raha.** Remove karte waqt code **manager ki Gmail** par jata hai, password kisi ko yaad nahi. **Manager kal (2026-11-28) denge.**
+- [x] **(HAL 2026-11-30: Samsung account remove ho gaya.)** ~~SM-T510 ka Samsung account remove nahi ho raha.~~ Remove karte waqt code **manager ki Gmail** par jata hai, password kisi ko yaad nahi. **Manager kal (2026-11-28) denge.**
   - Find My Mobile **On**, "Allow this tablet to be found" On, Offline finding On. Is liye **buttons (recovery mode) se reset MAT karna**, warna tablet Samsung account maang kar lock ho sakta hai.
   - Manager ke raaste: (1) apne phone par **accounts.google.com → Forgot password** (code un ke number par) → Gmail khol kar Samsung ka code do; (2) Samsung screen par "Try another way" (SMS); (3) aakhri: Samsung service center + khareed ki raseed.
   - Google account is tablet se hata diya gaya hai (confirm kar lena: Settings → Accounts me koi Google na ho).
@@ -33,7 +42,7 @@ PHRs: 0807–0916 (`history/prompts/general/`).
 1. [ ] Console: **Profiles → Production Kiosk → Associated Groups (1)** check. (0) ho to: Groups & Devices → Groups → Production Tablets → ⋯ → Associate Profile → Production Kiosk.
 2. [ ] Console: **Pause Kiosk Password** badlo (purana 4 akshar ka tha aur screenshot me aa gaya tha): Profiles → Production Kiosk → Modify → naya 6–8 akshar → Save → Publish → Associated Groups → Action → Upgrade. Sirf kaghaz par likho.
 3. [ ] Claude ko bolo: **app commit + deploy** (30 din login, camera-test page).
-4. [ ] Manager se code → SM-T510 se **Samsung account remove** → Accounts list khaali.
+4. [x] Manager se code → SM-T510 se **Samsung account remove** → Accounts list khaali. (ho gaya 2026-11-30)
 5. [ ] SM-T510 **factory reset** (Settings → General management → Reset → Factory data reset) → Welcome par **6 tap** → Wi-Fi → **Production Tablets QR** scan (section 6.1).
 6. [ ] `camera` se login → console me naam "Camera Tablet".
 7. [ ] Test **T4, T5, T11** (section 7), phir baaki tests.
@@ -178,6 +187,9 @@ Dono chalenge, agar:
 4. ✅ "Distributed Groups: 1", Failed 0. Devices (0) theek hai, kyunke tablet abhi enroll nahi hua.
 
    ![App distributed](docs/kiosk-setup/screenshots/04d-app-distributed.png)
+
+**4.2b Chrome + Android System WebView (2026-11-30 ka sabaq, zaroori)**
+Reset ke baad tablet ka Chrome purana (SM-T510: **87**) hota hai, aur hamari app ko **111+** chahiye (Tailwind v4). Isi tarah (4.1 + 4.2) **Google Chrome** aur **Android System WebView** add karo aur Production Tablets ko Silent distribute karo. Phir tablet par Chrome → ⋮ → Settings → About Chrome me version 111+ check. **Note:** Chrome pehle se tablet me hota hai, is liye console "Installed" dikhata hai lekin **khud update nahi karta** (Play auto-update tab hota hai jab tablet charge + Wi-Fi + idle ho, ghanton lag sakte hain). Jaldi chahiye to tablet par (kiosk pause) **Play Store → Chrome → Update**, ya console me **App Update Policy** banao (Production Tablets).
 
 **4.3 Camera permission**
 1. Isi app ke page par baayen **Permissions**.
@@ -354,6 +366,8 @@ Screenshot me **default** values hain. Neeche table ke hisaab se badlo:
 **Masle:**
 - "Getting ready for work setup" ke baad "Can't set up device": Wi-Fi / hotspot / firewall check karo (ManageEngine KB "Can't Setup Device").
 - Console me purani entry ho (Managed / Staged / Retired) to dobara enroll **block** hota hai. Pehle purani entry hatao.
+- **(2026-11-30) Ghalti se "QR Manual Template" scan ho gaya** → tablet **Staged** me, kiosk nahi laga. Hal: Enrollment → QR Code Enrollment → **Staged Devices** → tablet → Assign User (**Local User** JnS, email wala) + group Production Tablets. Reset ki zaroorat nahi.
+- **(2026-11-30) App khuli lekin CSS (design) nahi dikha** → reset ke baad tablet ka **purana WebView** (Android 9) hamari Tailwind v4 CSS nahi samajhta (Chrome 111+ chahiye). Hal: console → App Repository → Managed Google Play se **Android System WebView** aur **Google Chrome** add karo → group Production Tablets ko silent install/update. Phir tablet restart.
 
 ### 6.2 Bina reset (ADB, computer se) ← owner ka faisla 2026-11-27
 

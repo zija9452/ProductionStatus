@@ -121,7 +121,7 @@ function PhotosDialog({ d, onClose, onDone }: { d: StaffDetail; onClose: () => v
                   main={(main ?? picks[0]?.tmp) === p.tmp} onMain={busy ? undefined : () => setMain(p.tmp)}
                   onRemove={busy ? undefined : () => { URL.revokeObjectURL(p.preview); setPicks((x) => x.filter((y) => y.tmp !== p.tmp)); if (main === p.tmp) setMain(null); }} />
               ))}
-              {picks.length < 10 && <AddFileTile label="Photo" accept="image/*" onPick={add} />}
+              {picks.length < 10 && <AddFileTile label="Photo" accept="image/*" capture={d.role === "camera" ? "environment" : undefined} onPick={add} />}
             </div>
             <Field label="Note" optional>
               <Textarea rows={2} maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Anything for the Filing Incharge?" />
