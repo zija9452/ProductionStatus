@@ -323,7 +323,7 @@ const pickedPic = (f: File): Pic => ({ id: crypto.randomUUID(), picked: f, previ
  * The shipment's pictures (owner 2026-11-23): one or more shipment pictures and box images, each in its own box, both
  * needed. Shipment Pictures saves them once; Admin can change them later.
  */
-function PicturesForm({ r, onDone, head }: { r: ShipmentRow; onDone?: () => void; head?: ReactNode }) {
+function PicturesForm({ r, onDone, head, files = false }: { r: ShipmentRow; onDone?: () => void; head?: ReactNode; files?: boolean }) {
   const { run, error, pending, setError } = useRun();
   const [photos, setPhotos] = useState<Pic[]>(() => savedPics(r.photos));
   const [boxes, setBoxes] = useState<Pic[]>(() => savedPics(r.boxImages));
@@ -376,7 +376,7 @@ function PicturesForm({ r, onDone, head }: { r: ShipmentRow; onDone?: () => void
           ))}
         </div>
       )}
-      <CameraPick disabled={busy} label={label} onPick={(fs) => set((xs) => [...xs, ...fs.map(pickedPic)])} />
+      <CameraPick disabled={busy} label={label} files={files} onPick={(fs) => set((xs) => [...xs, ...fs.map(pickedPic)])} />
     </FieldGroup>
   );
   // Cancel and Save in the panel's head bar (owner 2026-11-24, like every other user's panels); in place without one.
@@ -466,7 +466,8 @@ function ShipmentView({ r, edit = false }: { r: ShipmentRow; edit?: boolean }) {
       </DetailList>
       {/* Shipment pictures and box images (owner 2026-11-17): added by Shipment Pictures, seen here. */}
       <Sec title="Pictures">
-        {editing ? <PicturesForm r={r} onDone={() => setEditing(false)} /> : <Pictures r={r} />}
+        {/* Admin edits on a PC (owner 2026-12-01): files allowed; Shipment Pictures gets the camera only. */}
+        {editing ? <PicturesForm r={r} files onDone={() => setEditing(false)} /> : <Pictures r={r} />}
         {edit && !editing && <Button type="button" className="self-start" onClick={() => setEditing(true)}>{r.photos.length ? "Edit pictures" : "Add pictures"}</Button>}
       </Sec>
       <Sec title={`Related shipment items · ${r.items.length}`}>

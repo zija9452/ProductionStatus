@@ -1,7 +1,8 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { ImageLink } from "@/components/ui/ImageViewer";
+import { LiveCamera } from "@/components/ui/LiveCamera";
 
 /** Prototype `.stepper`: pills, current is dark, finished are green. */
 export function Stepper({ steps, current }: { steps: readonly string[]; current: number }) {
@@ -99,18 +100,28 @@ export const AddFileTile = ({ onPick, label = "Add file", accept, multiple = tru
 );
 
 /**
- * A wide box with a camera icon (owner 2026-11-24) that opens the phone's back camera only, no gallery
- * (owner 2026-12-01); one photo per tap. A PC ignores `capture` and opens the file picker.
+ * A wide box with a camera icon (owner 2026-11-24). Staff get the in-page camera only, no gallery or files
+ * (owner 2026-12-01: so pictures can't be swapped). `files` (Admin, on a PC) opens the file picker instead.
  */
-export function CameraPick({ label, disabled, onPick }: { label: string; disabled?: boolean; onPick: (fs: File[]) => void }) {
-  return (
-    <label aria-label={`Add ${label.toLowerCase()}`}
-      className={`flex h-16 w-full items-center justify-center rounded-md border border-line bg-surface text-muted ${disabled ? "cursor-not-allowed opacity-50" : "cursor-pointer hover:border-accent hover:text-accent"}`}>
-      <svg viewBox="0 0 24 24" className="size-7" fill="currentColor" aria-hidden>
-        <path d="M9 3 7.2 5H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3.2L15 3H9Zm3 15a5 5 0 1 1 0-10 5 5 0 0 1 0 10Zm0-2a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z" />
-      </svg>
-      <input type="file" accept="image/*" capture="environment" multiple disabled={disabled} className="sr-only"
+export function CameraPick({ label, disabled, onPick, files = false }: { label: string; disabled?: boolean; onPick: (fs: File[]) => void; files?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const cls = `flex h-16 w-full items-center justify-center rounded-md border border-line bg-surface text-muted ${disabled ? "cursor-not-allowed opacity-50" : "cursor-pointer hover:border-accent hover:text-accent"}`;
+  const icon = (
+    <svg viewBox="0 0 24 24" className="size-7" fill="currentColor" aria-hidden>
+      <path d="M9 3 7.2 5H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3.2L15 3H9Zm3 15a5 5 0 1 1 0-10 5 5 0 0 1 0 10Zm0-2a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z" />
+    </svg>
+  );
+  if (files) return (
+    <label aria-label={`Add ${label.toLowerCase()}`} className={cls}>
+      {icon}
+      <input type="file" accept="image/*" multiple disabled={disabled} className="sr-only"
         onChange={(e) => { onPick([...(e.target.files ?? [])]); e.target.value = ""; }} />
     </label>
+  );
+  return (
+    <>
+      <button type="button" aria-label={`Take ${label.toLowerCase()}`} disabled={disabled} onClick={() => setOpen(true)} className={cls}>{icon}</button>
+      {open && <LiveCamera onPhoto={(f) => onPick([f])} onClose={() => setOpen(false)} />}
+    </>
   );
 }
