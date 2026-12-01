@@ -12,6 +12,7 @@ import { createMasterOrder, MASTER_STEPS, type MasterStep } from "@/lib/requests
 import { and, eq, sql } from "drizzle-orm";
 import { db, schema } from "@/lib/db/client";
 import { safe } from "@/lib/safe-action";
+import { trackingPage } from "@/lib/tracking";
 
 const NewShipment = z.object({
   customerId: z.uuid("Choose the client."),
@@ -154,3 +155,15 @@ export type ShipmentOrderInfo = {
   items: { product: string; itemName: string; fabric: string | null; colorType: string; sizes: Record<string, number> }[];
   shipments: Awaited<ReturnType<typeof dispatchesOf>>;
 };
+
+/**
+ * A shipment's live tracking in its side panel (owner 2026-12-01: same as the customer sees, plus every detail FedEx
+ * sends). Shipment and Admin only.
+ */
+export const shipmentTracking = safe(async function shipmentTracking(code: string): Promise<{ ok: true; data: NonNullable<Awaited<ReturnType<typeof trackingPage>>> } | { ok: false; error: string }> {
+  const s = await requireStaff();
+  if (s.activeRole !== "shipment" && s.activeRole !== "admin") return { ok: false, error: "Not allowed." };
+  if (typeof code !== "string" || code.length > 40) return { ok: false, error: "Shipment not found." };
+  const t = await trackingPage(code);
+  return t ? { ok: true, data: t } : { ok: false, error: "Shipment not found." };
+});

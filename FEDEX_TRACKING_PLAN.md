@@ -1,12 +1,24 @@
 # FedEx live tracking — plan
 
-Status (2026-11-30): **FedEx sandbox set up, code not started.**
+Status (2026-12-01): **FedEx tracking built, tested (sandbox + 22 unit tests), not deployed yet. Production keys pending.**
+
+How it works now:
+- `src/lib/tracking/`: `types.ts` (our 5 steps), `fedex.ts` (FedEx client, code → step, all FedEx details), `format.ts`
+  (times shown as the local time where the scan happened, same on any server), `index.ts` (courier name → tracker,
+  10-minute in-memory cache, `trackingPage`).
+- Customer: clicks the tracking number on the order page → `/portal/track/SH-…` (own shipments only), Back button.
+- Staff (Shipment/Admin): clicks the tracking number in the shipment side panel → Tracking opens in the panel
+  (`shipmentTracking` action), with "All FedEx details". No scan history anywhere (owner).
+- FedEx is asked only when tracking is opened; nothing is saved in the database (migration 0112 added status columns,
+  0113 dropped them again).
+- Add UPS/DHL: a file like `fedex.ts` and one line in `TRACKERS`.
+- Tests: `tests/unit/tracking.test.ts`.
 
 ## Pending (in order)
 
-- [ ] Put the sandbox keys in `.env.local` (see "Keys" below)
-- [ ] Build tracking with sandbox keys (see "Build plan")
-- [ ] Test with FedEx's mock tracking numbers (Track docs → sandbox / mock numbers)
+- [x] Put the sandbox keys in `.env.local`
+- [x] Build tracking with sandbox keys
+- [x] Test against the sandbox (token, track, save, cache all OK)
 - [ ] Company agrees → their admin creates the production project, gives only API Key + Secret
 - [ ] Swap to production keys, `FEDEX_ENV=production`
 

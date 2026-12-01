@@ -2,9 +2,10 @@
 
 import { Fragment, useCallback, useContext, useEffect, useId, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { addCourier, createShipmentPhotoUpload, saveShipment, saveShipmentPhotos, shipmentOrder, type ShipmentOrderInfo } from "@/app/(staff)/app/shipment-actions";
+import { addCourier, createShipmentPhotoUpload, saveShipment, saveShipmentPhotos, shipmentOrder, shipmentTracking, type ShipmentOrderInfo } from "@/app/(staff)/app/shipment-actions";
 import { uploadPicked } from "@/components/ui/FilePicker";
 import { CameraPick, FileTile } from "@/components/requests/parts";
+import { TrackingBody } from "@/components/requests/TrackingBox";
 import type { ShipmentFile } from "@/lib/db/schema/shipment";
 import { AdminList, useRun } from "@/components/admin/AdminList";
 import { Button } from "@/components/ui/Button";
@@ -259,7 +260,27 @@ function LinesTable({ rows, onOpen }: { rows: { key: string; qty: number; shipme
 }
 
 /** An order's details from a shipment (owner 2026-11-17: Order ref clicked). */
-function OrderInfo({ code }: { code: string }) {
+/** A tracking number that opens its live tracking in the side panel (owner 2026-12-01). */
+const TrackLink = ({ no, onOpen }: { no: string; onOpen: () => void }) => (
+  <button type="button" onClick={onOpen} title="See tracking"
+    className="cursor-pointer font-mono font-semibold underline decoration-dotted decoration-accent underline-offset-4 hover:text-accent">{no}</button>
+);
+
+/** A shipment's live tracking in the side panel: what the customer sees, plus every FedEx detail and the scans. */
+function ShipmentTracking({ code }: { code: string }) {
+  const [t, setT] = useState<{ code: string; data?: Extract<Awaited<ReturnType<typeof shipmentTracking>>, { ok: true }>["data"]; err?: string } | null>(null);
+  useEffect(() => {
+    let live = true;
+    shipmentTracking(code).then((r) => { if (live) setT(r.ok ? { code, data: r.data } : { code, err: r.error }); })
+      .catch(() => { if (live) setT({ code, err: "Couldn't load tracking. Check the internet and try again." }); });
+    return () => { live = false; };
+  }, [code]);
+  if (!t || t.code !== code) return <Note>Getting the latest from the courier…</Note>;
+  if (t.err || !t.data) return <ErrorBox>{t.err}</ErrorBox>;
+  return <TrackingBody info={t.data.info} d={t.data.detail} full />;
+}
+
+function OrderInfo({ code, onTrack }: { code: string; onTrack: (shipment: string) => void }) {
   const [o, setO] = useState<ShipmentOrderInfo | null>(null);
   const [err, setErr] = useState("");
   useEffect(() => {
@@ -298,7 +319,7 @@ function OrderInfo({ code }: { code: string }) {
               <tbody>{o.shipments.map((x) => (
                 <tr key={x.code}>
                   <td className={`${TD} font-mono whitespace-nowrap`}>{x.code}</td><td className={`${TD} whitespace-nowrap`}>{showDate(x.date)}</td>
-                  <td className={`${TD} tabular-nums`}>{x.qty}</td><td className={TD}>{x.courier}</td><td className={`${TD} font-mono`}>{x.trackingNo}</td>
+                  <td className={`${TD} tabular-nums`}>{x.qty}</td><td className={TD}>{x.courier}</td><td className={TD}><TrackLink no={x.trackingNo} onOpen={() => onTrack(x.code)} /></td>
                 </tr>
               ))}</tbody>
             </table>
@@ -418,12 +439,14 @@ function Pictures({ r }: { r: ShipmentRow }) {
 function ShipmentView({ r, edit = false }: { r: ShipmentRow; edit?: boolean }) {
   const [editing, setEditing] = useState(false);
   // What is open inside the panel, like the old app's tabs: the shipment, one of its items, or an item's order.
-  const [path, setPath] = useState<{ item?: string; order?: boolean }>({});
+  // track: a shipment's live tracking (owner 2026-12-01: in this panel with a way back, not a pop-up or a page).
+  const [path, setPath] = useState<{ item?: string; order?: boolean; track?: string }>({});
   const item = r.items.find((i) => i.code === path.item);
   const crumbs: { label: string; go: () => void }[] = [
     { label: r.code, go: () => setPath({}) },
     ...(item ? [{ label: `${item.qty}`, go: () => setPath({ item: item.code }) }] : []),
-    ...(item && path.order ? [{ label: item.code, go: () => {} }] : []),
+    ...(item && path.order ? [{ label: item.code, go: () => setPath({ item: item.code, order: true }) }] : []),
+    ...(path.track ? [{ label: `Tracking ${path.track === r.code ? "" : path.track}`.trim(), go: () => {} }] : []),
   ];
   const bar = crumbs.length > 1 && (
     <nav aria-label="Open in this panel" className="flex flex-wrap items-center gap-1.5 text-[15px]">
@@ -437,7 +460,8 @@ function ShipmentView({ r, edit = false }: { r: ShipmentRow; edit?: boolean }) {
       ))}
     </nav>
   );
-  if (item && path.order) return <>{bar}<OrderInfo code={item.code} /></>;
+  if (path.track) return <>{bar}<ShipmentTracking code={path.track} /></>;
+  if (item && path.order) return <>{bar}<OrderInfo code={item.code} onTrack={(s) => setPath({ ...path, track: s })} /></>;
   if (item) {
     return (
       <>
@@ -459,7 +483,7 @@ function ShipmentView({ r, edit = false }: { r: ShipmentRow; edit?: boolean }) {
         <F k="Customer">{r.customerName}</F>
         <F k="Date">{showDate(r.date)}</F>
         <F k="Courier">{r.courier}</F>
-        <F k="Tracking #"><span className="font-mono">{r.trackingNo}</span></F>
+        <F k="Tracking #"><span className="flex items-center justify-between gap-3"><TrackLink no={r.trackingNo} onOpen={() => setPath({ track: r.code })} /><OpenBtn label="Open the tracking" onOpen={() => setPath({ track: r.code })} /></span></F>
         <F k="Box #">{r.boxNo}</F>
         <F k="Box weight">{r.weight} kg</F>
         <F k="Total qty">{r.qty}</F>

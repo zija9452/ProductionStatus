@@ -785,6 +785,20 @@
       "when": 1795848891965,
       "tag": "0111_garment_weight_fabric",
       "breakpoints": true
+    },
+    {
+      "idx": 112,
+      "version": "7",
+      "when": 1796112731069,
+      "tag": "0112_shipment_tracking",
+      "breakpoints": true
+    },
+    {
+      "idx": 113,
+      "version": "7",
+      "when": 1796121584845,
+      "tag": "0113_drop_shipment_tracking",
+      "breakpoints": true
     }
   ]
 }
