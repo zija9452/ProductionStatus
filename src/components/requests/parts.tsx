@@ -89,13 +89,28 @@ export function FileTile({ name, mime, url, href, onRemove, progress, error, mai
 }
 
 /** Prototype `.add` tile that opens the file picker. */
-export const AddFileTile = ({ onPick, label = "Add file", accept, multiple = true, capture }: {
+export const AddFileTile = ({ onPick, label = "Add file", accept, multiple = true }: {
   onPick: (files: File[]) => void; label?: string; accept?: string; multiple?: boolean;
-  /** Opens the phone's camera directly, no gallery (owner 2026-12-01: Camera role). PCs ignore it. */
-  capture?: "environment" | "user";
 }) => (
   <label className="flex size-[76px] cursor-pointer flex-col items-center justify-center gap-0.5 rounded-md border-[1.5px] border-dashed border-line text-[11px] text-muted hover:border-accent">
     <b className="text-xl leading-none text-accent">+</b>{label}
-    <input type="file" multiple={multiple} accept={accept} capture={capture} className="sr-only" onChange={(e) => { onPick([...(e.target.files ?? [])]); e.target.value = ""; }} />
+    <input type="file" multiple={multiple} accept={accept} className="sr-only" onChange={(e) => { onPick([...(e.target.files ?? [])]); e.target.value = ""; }} />
   </label>
 );
+
+/**
+ * A wide box with a camera icon (owner 2026-11-24) that opens the phone's back camera only, no gallery
+ * (owner 2026-12-01); one photo per tap. A PC ignores `capture` and opens the file picker.
+ */
+export function CameraPick({ label, disabled, onPick }: { label: string; disabled?: boolean; onPick: (fs: File[]) => void }) {
+  return (
+    <label aria-label={`Add ${label.toLowerCase()}`}
+      className={`flex h-16 w-full items-center justify-center rounded-md border border-line bg-surface text-muted ${disabled ? "cursor-not-allowed opacity-50" : "cursor-pointer hover:border-accent hover:text-accent"}`}>
+      <svg viewBox="0 0 24 24" className="size-7" fill="currentColor" aria-hidden>
+        <path d="M9 3 7.2 5H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3.2L15 3H9Zm3 15a5 5 0 1 1 0-10 5 5 0 0 1 0 10Zm0-2a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z" />
+      </svg>
+      <input type="file" accept="image/*" capture="environment" multiple disabled={disabled} className="sr-only"
+        onChange={(e) => { onPick([...(e.target.files ?? [])]); e.target.value = ""; }} />
+    </label>
+  );
+}

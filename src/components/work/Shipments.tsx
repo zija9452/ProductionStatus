@@ -4,7 +4,7 @@ import { Fragment, useCallback, useContext, useEffect, useId, useState, type Rea
 import { createPortal } from "react-dom";
 import { addCourier, createShipmentPhotoUpload, saveShipment, saveShipmentPhotos, shipmentOrder, type ShipmentOrderInfo } from "@/app/(staff)/app/shipment-actions";
 import { uploadPicked } from "@/components/ui/FilePicker";
-import { FileTile } from "@/components/requests/parts";
+import { CameraPick, FileTile } from "@/components/requests/parts";
 import type { ShipmentFile } from "@/lib/db/schema/shipment";
 import { AdminList, useRun } from "@/components/admin/AdminList";
 import { Button } from "@/components/ui/Button";
@@ -318,23 +318,6 @@ type Pic = { id: string; saved?: ShipmentFile; url?: string | null; picked?: Fil
 const PIC_MAX = 20 * 1024 * 1024;
 const savedPics = (fs: ShipmentRow["photos"]): Pic[] => fs.map(({ url, ...f }) => ({ id: f.key, saved: f, url }));
 const pickedPic = (f: File): Pic => ({ id: crypto.randomUUID(), picked: f, preview: URL.createObjectURL(f) });
-
-/**
- * A wide box with a camera icon (owner 2026-11-24) that opens the phone's back camera only, no gallery
- * (owner 2026-12-01); one photo per tap. A PC ignores `capture` and opens the file picker.
- */
-function CameraPick({ label, disabled, onPick }: { label: string; disabled?: boolean; onPick: (fs: File[]) => void }) {
-  return (
-    <label aria-label={`Add ${label.toLowerCase()}`}
-      className={`flex h-16 w-full items-center justify-center rounded-md border border-line bg-surface text-muted ${disabled ? "cursor-not-allowed opacity-50" : "cursor-pointer hover:border-accent hover:text-accent"}`}>
-      <svg viewBox="0 0 24 24" className="size-7" fill="currentColor" aria-hidden>
-        <path d="M9 3 7.2 5H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3.2L15 3H9Zm3 15a5 5 0 1 1 0-10 5 5 0 0 1 0 10Zm0-2a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z" />
-      </svg>
-      <input type="file" accept="image/*" capture="environment" multiple disabled={disabled} className="sr-only"
-        onChange={(e) => { onPick([...(e.target.files ?? [])]); e.target.value = ""; }} />
-    </label>
-  );
-}
 
 /**
  * The shipment's pictures (owner 2026-11-23): one or more shipment pictures and box images, each in its own box, both

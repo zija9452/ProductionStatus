@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Dialog } from "@/components/ui/Dialog";
 import { createStaffMessageUpload, decideTestPrintChangeAction, runStaffAction, type StaffDetail } from "@/app/(staff)/app/work-actions";
-import { AddFileTile, FileTile } from "@/components/requests/parts";
+import { AddFileTile, CameraPick, FileTile } from "@/components/requests/parts";
 import { uploadToTarget } from "@/components/requests/uploads";
 import { Button } from "@/components/ui/Button";
 import { ErrorBox, Field, Select, Textarea } from "@/components/ui/Field";
@@ -121,8 +121,10 @@ function PhotosDialog({ d, onClose, onDone }: { d: StaffDetail; onClose: () => v
                   main={(main ?? picks[0]?.tmp) === p.tmp} onMain={busy ? undefined : () => setMain(p.tmp)}
                   onRemove={busy ? undefined : () => { URL.revokeObjectURL(p.preview); setPicks((x) => x.filter((y) => y.tmp !== p.tmp)); if (main === p.tmp) setMain(null); }} />
               ))}
-              {picks.length < 10 && <AddFileTile label="Photo" accept="image/*" capture={d.role === "camera" ? "environment" : undefined} onPick={add} />}
+              {picks.length < 10 && d.role !== "camera" && <AddFileTile label="Photo" accept="image/*" onPick={add} />}
             </div>
+            {/* Camera (owner 2026-12-01): the wide camera box like Shipment Pictures, the phone's camera only. */}
+            {picks.length < 10 && d.role === "camera" && <CameraPick label="Photo" disabled={busy} onPick={add} />}
             <Field label="Note" optional>
               <Textarea rows={2} maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Anything for the Filing Incharge?" />
             </Field>
