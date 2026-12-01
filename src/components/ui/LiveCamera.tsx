@@ -6,8 +6,8 @@ import { createPortal } from "react-dom";
 /**
  * A camera inside the page (owner 2026-12-01): a full-screen live view with "Take photo", no file chooser, so staff
  * can't pick old or edited pictures from the gallery. The kiosk browser ignores `capture` and always offers Files,
- * so a file input can't do this. Each photo is handed over as a JPEG as soon as it is taken; the view stays open
- * for the next one until Done.
+ * so a file input can't do this. Like the phone's camera (owner 2026-12-01): take a photo, see it, ✓ keeps it and
+ * closes the camera, ✕ throws it away to take it again. One photo each time the camera box is tapped.
  */
 export function LiveCamera({ onPhoto, onClose }: { onPhoto: (f: File) => void; onClose: () => void }) {
   const video = useRef<HTMLVideoElement>(null);
@@ -16,8 +16,8 @@ export function LiveCamera({ onPhoto, onClose }: { onPhoto: (f: File) => void; o
   const noApi = !navigator.mediaDevices?.getUserMedia;
   const error = failed ?? (noApi ? "This browser has no camera access. Open the app over https in the kiosk or Chrome." : null);
   const [ready, setReady] = useState(false);
-  const [taken, setTaken] = useState(0);
-  const [flash, setFlash] = useState(false);
+  // The photo just taken, waiting for ✓ or ✕.
+  const [shot, setShot] = useState<{ file: File; url: string } | null>(null);
 
   useEffect(() => {
     let stream: MediaStream | null = null, stopped = false;
@@ -46,26 +46,41 @@ export function LiveCamera({ onPhoto, onClose }: { onPhoto: (f: File) => void; o
     c.getContext("2d")!.drawImage(v, 0, 0);
     c.toBlob((b) => {
       if (!b) return;
-      onPhoto(new File([b], `photo-${new Date().toISOString().replace(/[:.]/g, "-")}.jpg`, { type: "image/jpeg" }));
-      setTaken((n) => n + 1);
-      setFlash(true); setTimeout(() => setFlash(false), 150);
+      const file = new File([b], `photo-${new Date().toISOString().replace(/[:.]/g, "-")}.jpg`, { type: "image/jpeg" });
+      setShot({ file, url: URL.createObjectURL(b) });
     }, "image/jpeg", 0.9);
   };
+  const retake = () => { if (shot) URL.revokeObjectURL(shot.url); setShot(null); };
+  const keep = () => { if (!shot) return; URL.revokeObjectURL(shot.url); onPhoto(shot.file); onClose(); };
+  const close = () => { if (shot) URL.revokeObjectURL(shot.url); onClose(); };
 
+  const round = "grid size-18 place-items-center rounded-full";
   return createPortal(
     <div className="fixed inset-0 z-[95] flex flex-col bg-black text-white" role="dialog" aria-modal aria-label="Camera">
       <div className="relative min-h-0 flex-1">
-        <video ref={video} playsInline muted onLoadedMetadata={() => setReady(true)} className="size-full object-contain" />
-        {flash && <div className="absolute inset-0 bg-white/70" />}
+        <video ref={video} playsInline muted onLoadedMetadata={() => setReady(true)} className="size-full object-cover" />
+        {/* eslint-disable-next-line @next/next/no-img-element -- a local blob preview */}
+        {shot && <img src={shot.url} alt="Photo taken" className="absolute inset-0 size-full bg-black object-contain" />}
         {error && <p className="absolute inset-x-4 top-1/3 m-0 rounded-md bg-black/80 p-4 text-center text-sm">{error}</p>}
+        {!shot && (
+          <button type="button" aria-label="Close camera" onClick={close}
+            className="absolute right-3 top-3 grid size-11 place-items-center rounded-full bg-black/50 text-2xl leading-none">×</button>
+        )}
       </div>
-      <div className="flex items-center justify-between gap-4 p-4">
-        <span className="w-24 text-sm">{taken ? `${taken} taken` : ""}</span>
-        <button type="button" aria-label="Take photo" disabled={!ready || !!error} onClick={shoot}
-          className="size-18 rounded-full border-4 border-white bg-white/30 active:bg-white disabled:opacity-40" />
-        <button type="button" onClick={onClose} className="w-24 rounded-md bg-white/15 px-4 py-2.5 text-sm font-semibold">
-          {taken ? "Done" : "Close"}
-        </button>
+      <div className="flex items-center justify-center gap-16 p-4">
+        {shot ? (
+          <>
+            <button type="button" aria-label="Take again" onClick={retake} className={`${round} bg-white/15`}>
+              <svg viewBox="0 0 24 24" className="size-8" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden><path d="M6 6l12 12M18 6 6 18" /></svg>
+            </button>
+            <button type="button" aria-label="Use this photo" onClick={keep} className={`${round} bg-accent`}>
+              <svg viewBox="0 0 24 24" className="size-9" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>
+            </button>
+          </>
+        ) : (
+          <button type="button" aria-label="Take photo" disabled={!ready || !!error} onClick={shoot}
+            className={`${round} border-4 border-white bg-white/30 active:bg-white disabled:opacity-40`} />
+        )}
       </div>
     </div>,
     document.body,
