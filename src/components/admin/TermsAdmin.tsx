@@ -39,7 +39,7 @@ export function TermsAdmin({ customerId, versions }: { customerId: string | null
           {versions.map((v) => (
             <li key={v.version} className="flex justify-between gap-2 border-b border-line py-1.5">
               <span><b>Version {v.version}</b>{v.by ? ` · ${v.by}` : ""}</span>
-              <span className="font-mono text-xs text-muted">{new Date(v.publishedAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}</span>
+              <span className="font-mono text-xs text-muted">{new Date(v.publishedAt).toLocaleDateString("en-GB", { timeZone: "Asia/Karachi", day: "numeric", month: "short", year: "numeric" })}</span>
             </li>
           ))}
         </ul>

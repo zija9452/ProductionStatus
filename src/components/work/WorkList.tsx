@@ -59,7 +59,7 @@ import type { OrderSummary } from "@/lib/offline/db";
 import { hiddenCodes, useOutbox } from "@/lib/offline/hooks";
 
 
-const when = (d: Date | string) => ampm(new Date(d).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true }));
+const when = (d: Date | string) => ampm(new Date(d).toLocaleString("en-GB", { timeZone: "Asia/Karachi", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true }));
 
 /** Inbox reason groups. */
 type ReasonKey = "message" | "review" | "new" | "changes" | "replied" | "other";
@@ -305,7 +305,7 @@ const ORDER_COLUMNS = (printed: boolean): Column<RequestRow>[] => [
   ...(printed ? [PRINTED_COLUMN] : []), ...COLUMNS.map((c) => (c.key === "rev" ? TP_REV_COLUMN : c))];
 
 /** 11 Nov 2026, 3:02 pm (owner 2026-11-11: 12-hour time). */
-const dateTime = (d: string | Date) => ampm(new Date(d).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit", hour12: true }));
+const dateTime = (d: string | Date) => ampm(new Date(d).toLocaleString("en-GB", { timeZone: "Asia/Karachi", day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit", hour12: true }));
 
 /** Orders have no revisions, only test print Revs (owner 2026-11-12): "2 · ✓ approved", "–" without a test print. */
 const tpRev = (r: { testPrint: string }, v: string | number | null) => (r.testPrint === "none" ? null : `${v ?? "–"}${r.testPrint === "approved" ? " · ✓ approved" : ""}`);

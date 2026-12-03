@@ -4,6 +4,8 @@ const nextConfig: NextConfig = {
   /* config options here */
   cacheComponents: true,
   // pdfmake (reports PDF) reads its PDFKit font data from node_modules at run time: not bundled.
+  // pdfmake is pinned to 0.3.14 (2026-12-03): 0.3.15 brings pdfkit 0.21, which require()s the ES-only fontkit 3, and
+  // Vercel's Node refuses that (ERR_REQUIRE_ESM): every PDF report was a blank 500. tests/unit/pdfmake-load.test.ts.
   serverExternalPackages: ["pdfmake"],
   // Dev-only Next.js indicator: keep it away from the sidebar's Log out button (bottom-left).
   devIndicators: { position: "bottom-right" },

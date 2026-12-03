@@ -8,7 +8,7 @@ import { testPrintRounds, tpApproved, tpChangePending, tpPhotos, type TestPrintR
 import { NET_ERROR } from "@/lib/domain/request";
 import type { RequestDetail } from "@/lib/requests/queries";
 
-const day = (d: Date | string) => new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+const day = (d: Date | string) => new Date(d).toLocaleDateString("en-GB", { timeZone: "Asia/Karachi", day: "numeric", month: "short" });
 
 /**
  * The customer's test print in its own section under the article's card (owner 2026-11-06 / 2026-11-13: like "Your mockup" — the same block,

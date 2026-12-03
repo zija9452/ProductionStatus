@@ -29,7 +29,7 @@ import { SidePanel } from "./StageTop";
 import { friendlyError } from "@/lib/domain/errors";
 
 type Flt = "open" | "confirmed" | "all";
-const when = (s: string) => ampm(new Date(s).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true }));
+const when = (s: string) => ampm(new Date(s).toLocaleString("en-GB", { timeZone: "Asia/Karachi", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true }));
 
 
 const COLUMNS: Column<CfRow>[] = [

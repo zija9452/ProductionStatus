@@ -20,7 +20,7 @@ import { STAGE_NAME, type Stage } from "@/lib/domain/roles";
 import { holderName, isCfEntry, splitPieceLabel } from "@/lib/domain/shortfall";
 import type { SfPage, SfRow } from "@/lib/requests/shortfalls";
 
-const when = (d: Date | string) => ampm(new Date(d).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true }));
+const when = (d: Date | string) => ampm(new Date(d).toLocaleString("en-GB", { timeZone: "Asia/Karachi", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true }));
 
 const STATUS: Record<SfRow["status"], [string, PillTone]> = {
   open: ["Open", "bad"], merged: ["Merged", "ok"], cancelled: ["Cancelled", "prog"], moved: ["Moved", "prog"],

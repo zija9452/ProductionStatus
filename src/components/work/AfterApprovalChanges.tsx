@@ -39,7 +39,7 @@ function Thumb({ url, label, ok = false }: { url: string | null; label: string; 
 }
 
 /** "6 Nov, 3:40 pm" */
-const when = (d: Date | string) => new Date(d).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true });
+const when = (d: Date | string) => new Date(d).toLocaleString("en-GB", { timeZone: "Asia/Karachi", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true });
 
 /**
  * "After approval" (owner 2026-11-05/06): two tabs. In review = customers' open change requests on approved articles

@@ -14,7 +14,7 @@ import { StatusPill } from "./UsersAdmin";
 
 const methodLabel = (methods: string[]) =>
   methods.map((m) => (m === "credential" ? "Password" : m === "google" ? "Google" : m)).join(" + ") || "—";
-const day = (d: Date | string) => new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+const day = (d: Date | string) => new Date(d).toLocaleDateString("en-GB", { timeZone: "Asia/Karachi", day: "numeric", month: "short", year: "numeric" });
 
 const COLUMNS: Column<CustomerRow>[] = [
   // S.No counts the rows (owner 2026-11-14); AdminList fills it in.

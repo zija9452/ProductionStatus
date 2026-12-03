@@ -8,7 +8,7 @@ import { SecretInput } from "@/components/ui/SecretInput";
 import { useToast } from "@/components/ui/Toast";
 import { NET_ERROR } from "@/lib/domain/request";
 
-const when = (d: string) => new Date(d).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit", hour12: true });
+const when = (d: string) => new Date(d).toLocaleString("en-GB", { timeZone: "Asia/Karachi", day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit", hour12: true });
 
 type PinInfo = { set: boolean; pin: string | null; at: string | null; by: string | null };
 

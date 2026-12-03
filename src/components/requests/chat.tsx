@@ -34,7 +34,7 @@ const day = (d: Date) => {
   const same = (a: Date, b: Date) => a.toDateString() === b.toDateString();
   return same(d, today) ? "Today" : same(d, y) ? "Yesterday" : d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: d.getFullYear() === today.getFullYear() ? undefined : "numeric" });
 };
-const time = (d: Date) => ampm(d.toLocaleTimeString("en-GB", { hour: "numeric", minute: "2-digit", hour12: true }));
+const time = (d: Date) => ampm(d.toLocaleTimeString("en-GB", { timeZone: "Asia/Karachi", hour: "numeric", minute: "2-digit", hour12: true }));
 
 /** How a message is drawn for the viewer: on their side ("mine"), the other side, or a staff note. */
 /** `tone` (spec 016): a confirmation card, yellow while asking, green with an answer; red: the Checker found a mistake. */

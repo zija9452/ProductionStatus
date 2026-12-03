@@ -117,7 +117,7 @@ function EditUser({ row, meId }: { row: StaffRow; meId: string }) {
       {error && <ErrorBox>{error}</ErrorBox>}
       <dl className="m-0 grid grid-cols-[150px_minmax(0,1fr)] gap-x-5 gap-y-4 text-sm">
         <dt className="text-muted">Status</dt><dd className="m-0"><StatusPill status={row.status} /></dd>
-        <dt className="text-muted">Since</dt><dd className="m-0">{new Date(row.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}</dd>
+        <dt className="text-muted">Since</dt><dd className="m-0">{new Date(row.createdAt).toLocaleDateString("en-GB", { timeZone: "Asia/Karachi", day: "numeric", month: "short", year: "numeric" })}</dd>
       </dl>
       <Section title="Details">
         <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); run(() => updateStaff({ id: row.id, ...f }), "Saved"); }}>

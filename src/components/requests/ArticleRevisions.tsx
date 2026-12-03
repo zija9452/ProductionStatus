@@ -76,7 +76,7 @@ export function ArticleWork({ r, it, actions, pick, customer = false, revActions
 }
 
 const WHO_ASKED = (a: string, from: string) => (a.startsWith("Customer requested changes") ? "Customer" : from);
-const day = (d: Date | string) => new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+const day = (d: Date | string) => new Date(d).toLocaleDateString("en-GB", { timeZone: "Asia/Karachi", day: "numeric", month: "short" });
 
 /**
  * "Revision history" under an article's mockup (owner 2026-11-04): every earlier revision with its pictures, who made it

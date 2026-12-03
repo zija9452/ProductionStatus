@@ -193,7 +193,7 @@ export function History({ items }: { items: { id: string; action: string; at: Da
       {items.map((h) => (
         <li key={h.id} className="flex justify-between gap-2 border-b border-line py-1">
           <span>{h.action}{h.actor ? ` · ${h.actor}` : ""}</span>
-          <span className="font-mono text-muted">{ampm(new Date(h.at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true }))}</span>
+          <span className="font-mono text-muted">{ampm(new Date(h.at).toLocaleString("en-GB", { timeZone: "Asia/Karachi", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true }))}</span>
         </li>
       ))}
     </ul>

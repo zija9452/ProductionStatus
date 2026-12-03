@@ -67,7 +67,7 @@ export type ArtworkView = { header: ArtworkHeader; parts: ArtworkPart[]; instruc
   shareDir: string;
 };
 
-const today = () => new Date().toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+const today = () => new Date().toLocaleDateString("en-GB", { timeZone: "Asia/Karachi", day: "numeric", month: "short", year: "numeric" });
 
 /** The artwork to show or edit: the saved one, else built from the order and its part pictures. */
 export async function loadArtwork(code: unknown): Promise<ArtworkView | null> {
