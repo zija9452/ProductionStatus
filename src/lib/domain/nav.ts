@@ -103,7 +103,8 @@ export function navFor(role: Role, department: Department | null): NavItem[] {
   return [
     // Packing sends nothing on (owner 2026-11-17: Shipment takes packed orders), so no "Complete a job…" line there.
     { page: "queue", label: `${name} queue`, title: `${name} queue`, ...(role === "packing" ? {} : { subtitle: "Complete a job to send it to the next stage" }), empty: "Queue is empty." },
-    { page: "completed", label: "Completed", title: "Completed", empty: "Nothing completed yet." },
+    // Packed has no Completed (owner 2026-12-03): Packing sends nothing on, so nothing ever arrived there.
+    ...(role === "packing" ? [] : [{ page: "completed", label: "Completed", title: "Completed", empty: "Nothing completed yet." }]),
   ];
 }
 

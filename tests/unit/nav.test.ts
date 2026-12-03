@@ -93,3 +93,10 @@ describe("roleOnPage (offline saving reads each page in its own hat, owner 2026-
     expect(roleOnPage(["cutting"], "cutting", "queue")).toBe("cutting");
   });
 });
+
+describe("Packed (owner 2026-12-03: nothing is ever completed there)", () => {
+  it("has its queue only, no Completed", () => {
+    expect(navFor("packing", null).map((n) => n.page)).toEqual(["queue"]);
+    expect(navFor("cutting", null).map((n) => n.page)).toEqual(["queue", "completed"]);
+  });
+});
