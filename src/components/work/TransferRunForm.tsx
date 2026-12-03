@@ -51,7 +51,7 @@ export function TransferRunForm({ d, lists, label, onDone, onBusy, submit }: { d
     const res = await (submit ? submit(v) : completeOrderStage(d.r.code, "", v)).catch(() => ({ ok: false as const, error: NET_ERROR }));
     setBusy(false); onBusy?.(false);
     if (!res.ok) return setError(res.error);
-    toast(`${d.r.code} · ${label}`);
+    toast(`${d.r.code} · ${label}${"queued" in res && res.queued ? " · will send when online" : ""}`);
     onDone();
   }
 

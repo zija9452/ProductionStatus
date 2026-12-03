@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { cfKey, loadDetail } from "@/lib/offline/details";
 import { useRouter } from "next/navigation";
 import { Fragment, useEffect, useState } from "react";
 import {
@@ -99,7 +100,8 @@ export function ConfirmationList({ rows, canCreate, empty, inbox = false }: { ro
   useEffect(() => {
     if (!sel) return;
     let live = true;
-    confirmationDetailAction(sel).then((d) => live && setDetail(d)).catch(() => live && setDetail(null));
+    // Spec 019: the saved copy when there is no internet (saved in the background).
+    loadDetail(cfKey(sel), () => confirmationDetailAction(sel)).then(({ data }) => live && setDetail(data)).catch(() => live && setDetail(null));
     return () => { live = false; };
   }, [sel, version]);
 

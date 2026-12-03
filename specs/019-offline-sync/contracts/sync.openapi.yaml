@@ -1,0 +1,84 @@
+openapi: 3.1.0
+info:
+  title: J&S offline sync
+  version: "1"
+  description: >
+    Fixed-URL sync endpoint for staff devices (spec 019). Not a Server Action, so actions queued before a deploy
+    still work after it. Same-origin, session cookie auth (Better Auth). Customers get 403.
+paths:
+  /api/sync:
+    post:
+      summary: Apply queued actions in order, each at most once
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SyncRequest" }
+      responses:
+        "200":
+          description: One result per item, same order. Item-level refusals are 200 with ok=false.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SyncResponse" }
+        "400": { description: Body invalid (zod). Device marks the whole batch attention with "invalid". }
+        "401": { description: Not signed in. Device pauses and keeps the list. }
+        "403": { description: Customer account or no staff role. }
+        "409": { description: An item's userId is not the session user. Device keeps it, never sends it for this user. }
+        "413": { description: More than 50 items. }
+        "5XX": { description: Server error. Device retries with backoff; nothing was half-applied (per-item transactions). }
+  /api/sync/state:
+    get:
+      summary: Connectivity probe + server time (also used by HEAD)
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  now: { type: string, format: date-time }
+                  v: { type: integer, const: 1 }
+        "401": { description: Signed out }
+components:
+  schemas:
+    SyncRequest:
+      type: object
+      required: [v, items]
+      properties:
+        v: { type: integer, const: 1 }
+        items:
+          type: array
+          maxItems: 50
+          items: { $ref: "#/components/schemas/Item" }
+    Item:
+      type: object
+      required: [id, group, userId, kind, code, expectAt, note, doneAt]
+      properties:
+        id: { type: string, format: uuid }
+        group: { type: string, description: "Same group = applied together in one transaction, all or nothing" }
+        userId: { type: string }
+        kind: { type: string, enum: [complete_stage, complete_shortfall, report_shortfall, staff_action] }
+        expectRev: { type: integer, description: "staff_action: the Rev the person saw" }
+        code: { type: string, maxLength: 40 }
+        expectAt: { type: string, enum: [printing, transfer, cutting, received, stitching, finishing, packing] }
+        note: { type: string, maxLength: 2000 }
+        form:
+          description: Printing (PrintRunInput) / Transfer / Finishing form, same zod schemas as completeOrderStage
+          type: object
+        doneAt: { type: string, format: date-time }
+    SyncResponse:
+      type: object
+      required: [results]
+      properties:
+        results:
+          type: array
+          items:
+            type: object
+            required: [id, ok]
+            properties:
+              id: { type: string, format: uuid }
+              ok: { type: boolean }
+              outcome: { type: string, enum: [applied, already_done, refused] }
+              message: { type: string, description: "Plain words for the Sync menu, e.g. 'Already completed by Ali', 'Taken back by Admin'" }
+              reason: { type: string, enum: [shortfall_open, taken_back, moved, not_found, invalid] }

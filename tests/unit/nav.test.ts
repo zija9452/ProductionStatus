@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { defaultPage, navFor, navForUser, PORTAL_TABS } from "@/lib/domain/nav";
+import { defaultPage, navFor, navForUser, PORTAL_TABS, roleOnPage } from "@/lib/domain/nav";
 
 const labels = (...a: Parameters<typeof navFor>) => navFor(...a).map((n) => n.label);
 
@@ -75,5 +75,21 @@ describe("Incharge + Designer", () => {
     expect(pageRole("all")).toBe("incharge");
     expect(isInchargeDesigner(["incharge", "designer"])).toBe(true);
     expect(isInchargeDesigner(["incharge"])).toBe(false);
+  });
+});
+
+describe("roleOnPage (offline saving reads each page in its own hat, owner 2026-12-03)", () => {
+  const both = ["incharge", "designer"] as const;
+  it("Incharge + Designer: design pages and their lists as Designer, the rest as Incharge, whatever page is open", () => {
+    for (const page of ["tasks", "to-check", "submitted", "shortfall-fixes", "shortfalls-check", "confirmations-check"]) {
+      expect(roleOnPage(both, "incharge", page)).toBe("designer");
+    }
+    for (const page of ["queue", "designers", "all", "confirmations", "shortfalls"]) expect(roleOnPage(both, "designer", page)).toBe("incharge");
+  });
+  it("everyone else keeps the active role", () => {
+    expect(roleOnPage(["incharge"], "incharge", "tasks")).toBe("incharge");
+    expect(roleOnPage(["designer"], "designer", "queue")).toBe("designer");
+    expect(roleOnPage(["admin"], "admin", "production/cutting")).toBe("admin");
+    expect(roleOnPage(["cutting"], "cutting", "queue")).toBe("cutting");
   });
 });

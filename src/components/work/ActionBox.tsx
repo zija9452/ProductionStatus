@@ -1,8 +1,9 @@
 "use client";
 
 import { useContext, useEffect, useState, useTransition } from "react";
+import { staffAction } from "@/lib/offline/actions";
 import { createPortal } from "react-dom";
-import { completeOrderStage, createRevisionUpload, removeRevisionDraft, runStaffAction, saveDraftMachine, savePrintDraft, saveRevisionDraft, type StaffDetail } from "@/app/(staff)/app/work-actions";
+import { completeOrderStage, createRevisionUpload, removeRevisionDraft, saveDraftMachine, savePrintDraft, saveRevisionDraft, type StaffDetail } from "@/app/(staff)/app/work-actions";
 import { AddFileTile, FileTile } from "@/components/requests/parts";
 import { uploadToTarget } from "@/components/requests/uploads";
 import { Button } from "@/components/ui/Button";
@@ -249,7 +250,7 @@ export function ActionBox({ d, onDone, plain = false, onCancel }: { d: StaffDeta
           return setError(friendlyError(e));
         }
       }
-      const res = await runStaffAction({
+      const res = await staffAction({
         code: r.code, action, note: text, designerId: action === "assign" ? designer : null,
         files: action === "submit" ? [...ups.flatMap((u) => (u.done ? [u.done] : [])), ...(isO ? shareFiles : [])] : undefined,
         routes: ["produce", "reuse", "release"].includes(action) ? routes : undefined,

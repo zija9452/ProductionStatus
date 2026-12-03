@@ -22,6 +22,8 @@ import { PORTAL_DIR, safeSegment, shareFolder, type ShareRequest } from "@/lib/s
 
 const { employee, request, requestItem, requestHistory, shortfall, shortfallPiece, shortfallHistory, shortfallReason, user } = schema;
 type Tx = Parameters<Parameters<typeof withTx>[0]>[0];
+/** Spec 019: run inside a device sync group's transaction; `offline` accepts list values removed meanwhile (FR-025). */
+export type InTxOpts = { tx?: Tx; offline?: boolean };
 type Sf = typeof shortfall.$inferSelect;
 
 export const SF_MOVED = "This shortfall was moved by someone else. Refresh and try again.";
@@ -103,8 +105,9 @@ export async function reportGroups(requestId: string, a: { itemId: string; artic
 }
 
 /** Open shortfalls of an order; Packing cannot dispatch while any is open. */
-export async function openShortfallCount(requestId: string): Promise<number> {
-  const [r] = await db().select({ n: count() }).from(shortfall).where(and(eq(shortfall.requestId, requestId), eq(shortfall.status, "open")));
+export async function openShortfallCount(requestId: string, q: Tx | ReturnType<typeof db> = db()): Promise<number> {
+  // `q`: inside a sync group (spec 019) a shortfall reported a moment ago in the same transaction must count.
+  const [r] = await q.select({ n: count() }).from(shortfall).where(and(eq(shortfall.requestId, requestId), eq(shortfall.status, "open")));
   return r?.n ?? 0;
 }
 
@@ -144,7 +147,7 @@ export type ReportArgs = {
  * Reports a shortfall (spec 008 US1): the user of the stage where the order — or, for a child, the parent shortfall —
  * is now. In one transaction: the shortfall, its pieces, both histories; a child takes its pieces from the parent.
  */
-export async function reportShortfall(a: ReportArgs): Promise<FlowResult & { code?: string }> {
+export async function reportShortfall(a: ReportArgs, opts: InTxOpts = {}): Promise<FlowResult & { code?: string; effects?: () => void }> {
   const r = await db().query.request.findFirst({ where: and(eq(request.code, a.code), eq(request.type, "order")) });
   if (!r) return { ok: false, error: "Request not found." };
   if (a.dept && !DEPTS.includes(a.dept)) return { ok: false, error: "Select whose mistake it was." };
@@ -219,8 +222,10 @@ export async function reportShortfall(a: ReportArgs): Promise<FlowResult & { cod
   if (!a.mistakeEmployeeId) return { ok: false, error: "Choose the person whose mistake it was." };
   {
     const ok = (await mistakeStaff(a.dept as Dept)).find((u) => u.id === a.mistakeEmployeeId);
-    if (!ok) return { ok: false, error: "Choose a person from that department." };
-    mistakeName = ok.name;
+    // Spec 019 (FR-025): a person removed from the list while the device was offline is accepted as they were.
+    const was = !ok && opts.offline ? await db().query.user.findFirst({ where: eq(user.id, a.mistakeEmployeeId) }) : null;
+    if (!ok && !was) return { ok: false, error: "Choose a person from that department." };
+    mistakeName = ok?.name ?? was!.name;
   }
 
   const sendTo = a.sendTo as SendTo;
@@ -231,14 +236,15 @@ export async function reportShortfall(a: ReportArgs): Promise<FlowResult & { cod
   let reason = a.reason.trim();
   if (a.reasonId) {
     const hit = await db().query.shortfallReason.findFirst({
-      where: and(eq(shortfallReason.id, a.reasonId), eq(shortfallReason.dept, a.dept as Dept), eq(shortfallReason.active, true)),
+      // Spec 019 (FR-025): a reason switched off while the device was offline is accepted with its words.
+      where: and(eq(shortfallReason.id, a.reasonId), eq(shortfallReason.dept, a.dept as Dept), opts.offline ? undefined : eq(shortfallReason.active, true)),
     });
     if (!hit) return { ok: false, error: "That reason is no longer in the list. Choose another." };
     reasonId = hit.id; reason = hit.text;
   }
   if (!reason) return { ok: false, error: "Choose a reason, or Other and write it." };
   const note = reason;
-  const res = await withTx(async (tx) => {
+  const body = async (tx: Tx) => {
     // Numbered after its order (owner 2026-11-06): OR-1001-1-S1, S2… Confirmation entries (-C1…) are numbered apart
     // (spec 016). The order row is locked first, so two reports at once get the next numbers in turn (owner 2026-11-21).
     await tx.select({ id: request.id }).from(request).where(eq(request.id, r.id)).for("update");
@@ -297,8 +303,11 @@ export async function reportShortfall(a: ReportArgs): Promise<FlowResult & { cod
       note: [detail, parent ? `from ${parent.code}` : "", reason].filter(Boolean).join(" · "), rev: r.rev, actorId: a.actorId,
     }));
     return { ok: true, code } as const;
-  });
+  };
+  // Spec 019: inside a device's sync group the caller's transaction is used and the bell rings after it commits.
+  const res = opts.tx ? await body(opts.tx) : await withTx(body);
   // Admin sees every new shortfall (owner 2026-11-28).
+  if (res.ok && opts.tx) return { ...res, effects: ringAdmin };
   if (res.ok) ringAdmin();
   return res;
 }
@@ -375,7 +384,7 @@ export async function moveShortfall(a: { code: string; action: SfAction; actor: 
   /** "File fixed": who checks it (owner 2026-11-21: as on an order), the Incharge straight when not given. */
   checkTo?: SfCheckTo;
   /** Printing's / Transfer's form for "next" there (owner 2026-11-18: the same forms as an order). */
-  print?: PrintRunData; transfer?: TransferRunData }): Promise<FlowResult> {
+  print?: PrintRunData; transfer?: TransferRunData }, opts: InTxOpts = {}): Promise<FlowResult & { effects?: () => void }> {
   const sf = await db().query.shortfall.findFirst({ where: eq(shortfall.code, a.code) });
   if (!sf) return { ok: false, error: "Shortfall not found." };
   const waiting = sf.kind === "confirmation"
@@ -455,7 +464,7 @@ export async function moveShortfall(a: { code: string; action: SfAction; actor: 
     }
   }
   const toDesigner = a.action === "assign" ? await nameOf(set.designerId ?? null) : designer;
-  const res = await withTx(async (tx) => {
+  const body = async (tx: Tx) => {
     const moved = await tx.update(shortfall).set(set)
       .where(and(eq(shortfall.id, sf.id), eq(shortfall.status, "open"), eq(shortfall.at, sf.at), eq(shortfall.fixed, sf.fixed)))
       .returning({ id: shortfall.id });
@@ -477,11 +486,17 @@ export async function moveShortfall(a: { code: string; action: SfAction; actor: 
     }
     if (a.action === "next" || a.action === "approve") await mergeArrivals(tx, sf.requestId, a.actor.userId);
     return { ok: true } as const;
-  });
-  // Spec 018: a redo through Printing / Transfer / Cutting saves its own paper / fabric.
-  if (res.ok && a.action === "next" && LOCK_STAGES.includes(from)) lockLater(sf.requestId);
-  // Admin sees every shortfall move (owner 2026-11-28).
-  if (res.ok) ringAdmin();
+  };
+  const res = opts.tx ? await body(opts.tx) : await withTx(body);
+  const effects = () => {
+    // Spec 018: a redo through Printing / Transfer / Cutting saves its own paper / fabric.
+    if (a.action === "next" && LOCK_STAGES.includes(from)) lockLater(sf.requestId);
+    // Admin sees every shortfall move (owner 2026-11-28).
+    ringAdmin();
+  };
+  // Spec 019: inside a device's sync group the effects run after the caller's transaction commits.
+  if (res.ok && opts.tx) return { ...res, effects };
+  if (res.ok) effects();
   return res;
 }
 

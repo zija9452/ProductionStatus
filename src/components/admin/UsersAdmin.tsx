@@ -21,6 +21,10 @@ const COLUMNS: Column<StaffRow>[] = [
   { key: "role", header: "Role", cell: roleLabel },
   { key: "status", header: "Status", cell: (r) => <StatusPill status={r.status} /> },
   { key: "email", header: "Email", cell: (r) => r.email ?? "—" },
+  // Spec 019 (FR-030): a device that stopped sending its offline work shows here.
+  { key: "sync", header: "Offline sync", cell: (r) => r.lastSync
+    ? <span className="text-xs">{new Date(r.lastSync).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: "Asia/Karachi" })}{r.refused ? <span className="ml-1.5 text-bad">· {r.refused} not applied</span> : null}</span>
+    : <span className="text-xs text-muted">—</span> },
 ];
 
 /**

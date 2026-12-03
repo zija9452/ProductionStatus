@@ -10,6 +10,7 @@ const CASES: [string, string, Record<string, unknown>?][] = [
   ["Sent back", "sent_back"], ["Sent back to Printing", "sent_back"], ["Article added", "article_added"],
   ["Old design ordered in OR-1004", "old_design_ordered"], ["Added 2 office pictures", "office_pictures_added"],
   ["Machine changed · Epson → Mimaki", "machine_changed"],
+  ["Already done (offline)", "offline_already_done"], ["Not applied (offline)", "offline_not_applied"],
   ["Sent to customer", "sent_to_customer"], ["Question to customer", "question_to_customer"], ["Customer replied", "customer_replied"],
   ["Approved", "customer_approved"], ["Approved (recorded by Admin)", "customer_approved", { byAdmin: true }],
   ["Approved by Admin for the customer", "admin_approved_for_customer"],

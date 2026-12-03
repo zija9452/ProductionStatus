@@ -111,3 +111,39 @@ export async function doneAlert(title: string, text: string) {
   const Swal = await swal();
   await Swal.fire({ title, text, icon: "success", theme: "auto", timer: 2000, timerProgressBar: true, showConfirmButton: false });
 }
+
+/**
+ * Spec 019: before signing out with actions still waiting on this device. True = sign out anyway (they are dropped).
+ */
+export async function confirmSignOutWithWaiting(n: number): Promise<boolean> {
+  const Swal = await swal();
+  const r = await Swal.fire({
+    title: `${n} action${n === 1 ? "" : "s"} not sent yet`,
+    text: "They are saved on this device and will be sent when the internet is back. If you log out now they are lost.",
+    icon: "warning",
+    theme: "auto",
+    showCancelButton: true,
+    confirmButtonColor: "#d33",
+    confirmButtonText: "Log out anyway",
+    cancelButtonText: "Stay",
+    focusCancel: true,
+  });
+  return r.isConfirmed;
+}
+
+/** Owner 2026-12-02: logging out always asks first ("sweet alert aye, again confirmation le kr logout kro"). */
+export async function confirmSignOut(): Promise<boolean> {
+  const Swal = await swal();
+  const r = await Swal.fire({
+    title: "Log out?",
+    text: "You will need to sign in again to use the app.",
+    icon: "question",
+    theme: "auto",
+    showCancelButton: true,
+    confirmButtonColor: "#d33",
+    confirmButtonText: "Yes, log out",
+    cancelButtonText: "Cancel",
+    focusCancel: true,
+  });
+  return r.isConfirmed;
+}

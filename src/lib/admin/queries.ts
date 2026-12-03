@@ -28,6 +28,10 @@ export async function listStaff() {
   return db().select({
     id: user.id, name: user.name, username: user.username, email: user.contactEmail, roles: user.roles,
     department: user.department, status: user.status, createdAt: user.createdAt,
+    // Spec 019 (FR-030): when this account's device last sent offline work, and how much of it was not applied.
+    // "user"."id" written out: inside a sub-select a bare "id" means offline_op.id (a uuid), which broke the page.
+    lastSync: sql<string | null>`(select max(o.synced_at) from offline_op o where o.user_id = "user"."id")`,
+    refused: sql<number>`(select count(*)::int from offline_op o where o.user_id = "user"."id" and o.outcome = 'refused')`,
   }).from(user).where(eq(user.kind, "staff")).orderBy(asc(user.name));
 }
 

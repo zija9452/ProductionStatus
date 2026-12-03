@@ -3,7 +3,12 @@
 import { F } from "@/components/ui/Detail";
 import { ShareFiles } from "./ShareUpload";
 import { ampm } from "@/lib/domain/time";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useOfflineSession } from "@/components/offline/OfflineSession";
+import { useOffline } from "@/lib/offline/connectivity";
+import { loadDetail, sfKey, warmDetails } from "@/lib/offline/details";
+import { sfVer } from "@/lib/offline/versions";
+import { sentOnCodes, useOutbox } from "@/lib/offline/hooks";
 import { moreShortfalls, shortfallDetail, type ShortfallDetail } from "@/app/(staff)/app/shortfall-actions";
 import { DataTable, DetailPanel, type Column } from "@/components/ui/DataTable";
 import { SfTop } from "./SfTop";
@@ -151,12 +156,28 @@ export function ShortfallList({ rows, paging, page, empty, filters, fit = false,
   const [detail, setDetail] = useState<ShortfallDetail | null | undefined>(undefined);
   const [version, setVersion] = useState(0);
 
+  // Spec 019: from the server (saved on this device too), or the saved copy with no internet.
   useEffect(() => {
     if (!sel) return;
     let live = true;
-    shortfallDetail(page, sel).then((d) => live && setDetail(d));
+    loadDetail(sfKey(page, sel), () => shortfallDetail(page, sel)).then(({ data }) => live && setDetail(data)).catch(() => live && setDetail(null));
     return () => { live = false; };
   }, [page, sel, version]);
+  const offline = useOffline();
+  const session = useOfflineSession();
+  const outbox = useOutbox(session?.userHash);
+  // A card this device sent on leaves the list at once (as online); new shortfalls wait for their code.
+  const sentOn = useMemo(() => sentOnCodes(outbox), [outbox]);
+  const newOnes = outbox.filter((x) => x.kind === "report_shortfall" && x.state !== "done");
+  // The stage's own shortfall cards are saved in the background, so they open with no internet.
+  const cardCodes = page === "shortfalls" ? JSON.stringify(rows.map((x) => ({ code: x.code, ver: sfVer(x) }))) : "";
+  useEffect(() => {
+    if (!cardCodes || offline) return;
+    let live = true;
+    const list = (JSON.parse(cardCodes) as { code: string; ver: string }[]).map(({ code: c, ver }) => ({ key: sfKey(page, c), ver, what: "sf-detail" as const, code: c, page }));
+    const t = setTimeout(() => void warmDetails(list, () => live), 2000);
+    return () => { live = false; clearTimeout(t); };
+  }, [cardCodes, offline, page]);
 
   // ---- Server paging: `data` is the list for the current search / chip (null = the first page the page sent).
   const [data, setData] = useState<SfPage | null>(null);
@@ -219,7 +240,8 @@ export function ShortfallList({ rows, paging, page, empty, filters, fit = false,
   // Nothing at all (not a search or chip with no match): the list's own message.
   if (first.total === 0 && rows.length === 0 && isFirst(q, flt) && !data) return <>{bar}<EmptyState>{empty}</EmptyState></>;
   // Without server paging (a list given whole), search and the chip work here.
-  const shown = paging ? view.rows : rows.filter((s) => (!filters || flt === "all" || s.status === flt)
+  // Spec 019: a card this device sent on is left out (as online).
+  const shown = paging ? view.rows.filter((s) => !sentOn.has(s.code)) : rows.filter((s) => !sentOn.has(s.code) && (!filters || flt === "all" || s.status === flt)
     && `${s.code} ${s.orderCode} ${s.customer} ${s.article}`.toLowerCase().includes(q.trim().toLowerCase()));
   const i = shown.findIndex((s) => s.code === sel);
   const go = (n: number) => (shown[n] ? () => { setDetail(undefined); setSel(shown[n].code); } : undefined);
@@ -234,6 +256,8 @@ export function ShortfallList({ rows, paging, page, empty, filters, fit = false,
     }
     setDetail(undefined); setSel(code);
   };
+  // `openCode` reads its refs only when a row's link is clicked, never while rendering (the lint can't tell).
+  // eslint-disable-next-line react-hooks/refs
   const canOpen = (s: SfRow | undefined) => (s?.movedTo && (filters || shown.some((x) => x.code === s.movedTo)) ? openCode : undefined);
   const panel = current ? (
     <DetailPanel title={`${current.code} · ${current.article} ${current.size} ${current.part}`} full={full} onToggleFull={() => setFull(!full)}
@@ -241,13 +265,29 @@ export function ShortfallList({ rows, paging, page, empty, filters, fit = false,
       onClose={close} onPrev={go(i - 1)} onNext={go(i + 1)}>
       {detail?.sf.code === current.code
         ? <Detail d={detail} onOpen={canOpen(detail.sf)} />
-        : <p className="m-0 text-xs text-muted">{detail === undefined ? "Loading…" : "This shortfall has moved on. Refresh the list."}</p>}
+        : <p className="m-0 text-xs text-muted">{detail === undefined ? "Loading…" : offline ? "No internet connection. This shortfall is not saved on this device yet." : "This shortfall has moved on. Refresh the list."}</p>}
     </DetailPanel>
+  ) : null;
+
+  // Spec 019 (FR-002a): shortfalls reported with no internet, until the server gives them their code.
+  const pcs = (input: unknown) => {
+    const x = (input ?? {}) as { rows?: unknown[]; plainQty?: number; pieces?: Record<string, number> };
+    return x.rows?.length || x.plainQty || Object.values(x.pieces ?? {}).reduce((a, b) => a + b, 0);
+  };
+  const waitingNew = page === "shortfalls" && newOnes.length > 0 ? (
+    <ul className="m-0 mb-2 flex list-none flex-col gap-1 p-0">
+      {newOnes.map((x) => (
+        <li key={x.id} className={`rounded-md border px-3 py-2 text-[13px] ${x.state === "attention" ? "border-accent bg-accent-soft" : "border-line bg-sunken"}`}>
+          <b>New shortfall</b> · <span className="font-mono">{x.code}</span> · {pcs(x.input)} pcs · {x.state === "attention" ? x.message : "code after sync"}
+        </li>
+      ))}
+    </ul>
   ) : null;
 
   return (
     <>
       {bar}
+      {waitingNew}
       {full && panel ? panel : shown.length === 0
         ? <EmptyState>{loading ? "Loading…" : "Nothing here."}</EmptyState>
         // Same row height as the other work lists (owner 2026-11-21), no longer the big rows.

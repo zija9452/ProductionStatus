@@ -1,6 +1,9 @@
 # Offline Sync Plan — Production Tablets
 
-Status: plan only, no code yet (2026-12-01).
+Status: plan only, no code yet (2026-12-01). **Superseded (2026-12-03):** built as spec 019, see
+`specs/019-offline-sync/` (plan, research, tasks). Names below are the early draft; as built: `POST /api/sync`
+(not `/api/offline/sync`), no `/api/offline/snapshot` (pages are saved by the service worker `src/sw/sw.ts` from the
+real screens, details via Server Actions), Dexie (not `idb-keyval`), Serwist (not a hand-written `public/sw.js`).
 
 ## 1. Goal (one sentence)
 When a production tablet loses internet, the worker can still see their stage's orders and press **Complete**; the
@@ -36,6 +39,88 @@ Complete moves an order to the next department, so a stale Complete must be reje
 
 Later phases add more actions to the same outbox one by one (shortfall report, fabric use, then others), each with
 its own server check — that is how it grows toward "whole app offline" like AppSheet.
+
+## 2b. Owner flow (2026-12-02) — "workers must not panic"
+
+Owner's words: if the internet goes on the PD side, the screen must not show an internet error; the flow stays the
+same as with internet; screens keep showing and workers do normal work; requests wait in IndexedDB; the screen shows
+the updated UI.
+
+What this changes in the plan:
+- **No error screen, no separate-looking offline page.** The stage screen looks and works the same online and offline.
+- **Updated UI at once (optimistic).** Complete moves the card off the list straight away (as online), and the
+  request goes to the outbox. It is sent now if online, later if not.
+- **Only a quiet sign** of being offline: the Sync button shows the waiting count (AppSheet style). No red alerts.
+- **One thing must still be shown:** an item the server rejects later (order already moved / on hold). Otherwise
+  work is lost silently. It is shown calmly in the Sync menu ("1 needs attention").
+- Cannot work offline (by nature): new orders sent by others don't appear until the internet is back; first sign-in;
+  photo/file uploads (phase 2: queue them too).
+
+Open questions (owner to answer before tasks):
+1. "PD side" = only the stage tablets (Printing → Packed), or also Incharge / PD office PCs?
+2. Which actions offline in phase 1: only Complete, or also shortfall, fabric use, photos?
+3. Approach: (A) separate offline copy of the stage page, less work, or (B) **recommended** the stage page always
+   reads its own local copy and refreshes it in the background, so online and offline are truly the same screen.
+
+Owner answers / notes (2026-12-02):
+- An order is with one stage at a time, so other tablets never see it → conflicts are rare. Owner wants AppSheet
+  style "last one wins" + double-click protection. Proposed: keep only the existing cheap server check
+  (`completeStage` moves only `where at = <old stage>`), because Admin/Incharge can still hold or move an order while
+  a tablet is offline. Double click / resend → solved by the op id (`offline_op`). Owner to confirm.
+  Owner: Hold only happens up to the Designer stage, never in production (checked: true, `hold` is a pre-production
+  part state). But a production order **can** still be pulled back while a tablet is offline: test-print change
+  accepted by Admin / customer approves an earlier Rev (`decideTestPrintChange`, `approveTestPrintRev` in
+  `src/lib/requests/workflow.ts`, both move `where at = r.at` from any stage back to Admin / Filing Incharge).
+  So the check stays (it is already there, no extra work).
+  Owner (2026-12-02): "once the Incharge gives an order to production it does not return." Code disagrees:
+  `requestTestPrintChange` (workflow.ts ~1272) has no stage limit after TP approval (comment: "ask for a change at
+  any time"), and Admin accepting it moves the order back from any stage. Open: is the code right, or should a
+  TP change be blocked once production started? Either way the check stays (free safety net).
+  Owner asked "last one wins or both win?" Proposed **"both are kept"**: an order is in one place only, so Admin's
+  move wins (order stays with Admin), but the offline Complete is **not thrown away**: saved in the order history
+  ("Printing completed offline at 10:10 · not applied, order was taken back by Admin") + Admin notified. Worker sees
+  a calm "Taken back by Admin" in the Sync menu. Owner to confirm.
+- Owner (2026-12-02): "every request should just be accepted, no conflict, each person has their own orders."
+  Code review result:
+  | Case | Code | Proposed |
+  |------|------|----------|
+  | Receiving reports a shortfall on an order not with them yet | `reportShortfall` needs `r.at === role` (shortfalls.ts:159) | No conflict: only possible once the order is in their list |
+  | Same action sent twice / double tap | — | Accept once (op id) |
+  | Two tablets of the same stage complete the same order | `completeStage` `where at = r.at` | **Decided (owner 2026-12-02): success.** Dynamic, works for 1 or many tablets (one per stage today, more later). Server: order no longer at `expectAt` and history shows it left `expectAt` by a normal forward move → answer ok + note "Already completed by <name>" (no second move, the offline form data is kept in the note) |
+  | Admin removed a machine / list item while Printing offline | print form check | **Accept** with the old value |
+  | Admin creates a shortfall on an order at Packing while Packing is offline | `planComplete` blocks Packed while shortfalls open (production.ts:36) | Real conflict: keep order at Packing, tell worker calmly |
+  | TP change accepted by Admin while a stage is offline | `decideTestPrintChange` | Real conflict: "both kept" rule |
+  | Shortfall card merged / moved while offline | `mergeArrivals`, `moveShortfall` SF_MOVED | Treat as success if it moved the same way, else calm notice |
+- Online → offline: nothing changes on screen; actions just go to a pending list (Sync button count). Agreed.
+- IndexedDB: no hashing (hash is one-way, data could not be read back). Encryption proposed **off**: the key would
+  sit on the same tablet. Instead: store no secrets (no passwords/tokens/prices/customer phones), clear on sign-out
+  or user change. **Confirmed by owner.**
+- **Scope widened (owner):** every account except customers gets the sync logic (Admin, Incharge, Designer, Checker,
+  Camera, Shipment, stage tablets). Proposed phases: (1) all staff: Sync button + pending list + last-seen screens
+  with no error page; offline actions: stage Complete. (2+) add offline actions one by one, each with its own
+  server check. Uploads (photos/files) last. Owner to confirm phasing.
+
+Owner decisions (2026-12-02, later):
+1. Packing + shortfall added by Admin while Packing offline → order stays in Packing, calm message. **OK.**
+2. TP taken back by Admin → **"both kept"**. (Still open: allow or block a TP change once production started.)
+3. Phasing (phase 1 = all staff Sync button + pending list + no error screens + offline Complete) → **OK.**
+4. Sync is **per account, not per page**: one pending list and one local copy per signed-in account, covering every
+   screen that account uses. Sync button sends all of that account's pending actions and refreshes all its data.
+   Admin's local copy holds open/recent work only, not all history. Approach A/B explained again; owner said "ok"
+   → **B (local-first screens)**.
+5. Local copy size — **final rule (owner 2026-12-02), same for every staff account incl. Admin:**
+   the account's **work page** (where current requests arrive: `inbox` for Admin, `queue` pages such as
+   "Cutting queue" / Incharge "Inbox" / Checker "Inbox" / Camera "Test prints" / Shipments / "To photograph", and
+   Designer "My tasks") keeps **all** its items offline; **every other page/tab keeps its first 50** (same order as
+   the screen; the app already pages 50 at a time). Page list from `src/lib/domain/nav.ts`.
+   TP change after production started: **keep current logic (allowed)**; the "both kept" rule covers the offline case.
+   Owner confirmed the work-page table (2026-12-02).
+6. Size budget: text only in IndexedDB (no pictures/files). Estimate ~1–3 KB per row → stage account < 1 MB,
+   Admin ~1–3 MB. Budget: **≤ 5 MB per account**, opening a screen from the local copy **< 200 ms** on the SM-T510.
+   Background refresh fetches only what changed (`updatedAt` / per-list signal), not everything each time.
+   Measure on the real tablet (task in the spec).
+   Offline, Admin search finds only those 50; "Load more" shows "Needs internet". Pictures/files: only ones already
+   seen may show from the browser cache; new ones need internet.
 
 ## 3. How it works (simple picture)
 

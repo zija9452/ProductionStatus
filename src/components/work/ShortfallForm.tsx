@@ -1,7 +1,12 @@
 "use client";
 
 import { Fragment, useEffect, useState, useTransition } from "react";
-import { reportShortfallAction, shortfallFormData, type ShortfallFormData } from "@/app/(staff)/app/shortfall-actions";
+import { shortfallFormData, type ShortfallFormData } from "@/app/(staff)/app/shortfall-actions";
+import { reportOrQueue } from "@/lib/offline/actions";
+import { formKey, loadDetail } from "@/lib/offline/details";
+
+/** Spec 019: no internet and no saved copy of the form. */
+const OFFLINE = "offline" as const;
 import { Button } from "@/components/ui/Button";
 import { ErrorBox, Field, Input, Note } from "@/components/ui/Field";
 import { useToast } from "@/components/ui/Toast";
@@ -87,15 +92,18 @@ const partsOf = (v: string | undefined) => (v ?? "").split(",").map((x) => x.tri
 export function ShortfallForm({ code, current, parentCode, onClose, inPanel = false }: { code: string; current: Stage; parentCode?: string; onClose: () => void;
   /** In a titled side panel: its head bar has the title, so no heading here (owner 2026-11-12). */
   inPanel?: boolean }) {
-  const [data, setData] = useState<ShortfallFormData | null | undefined>(undefined);
+  const [data, setData] = useState<ShortfallFormData | null | undefined | typeof OFFLINE>(undefined);
 
   useEffect(() => {
     let live = true;
-    shortfallFormData(code, parentCode).then((d) => { if (live) setData(d); });
+    // Spec 019: the saved copy when there is no internet (saved in the background for the stage's orders).
+    loadDetail(formKey(code, parentCode), () => shortfallFormData(code, parentCode))
+      .then(({ data: d }) => { if (live) setData(d); }).catch(() => { if (live) setData(OFFLINE); });
     return () => { live = false; };
   }, [code, parentCode]);
 
   if (data === undefined) return <Note>Loading…</Note>;
+  if (data === OFFLINE) return <Note>No internet connection. This order&apos;s shortfall form is not saved on this device yet; it opens when the internet is back.</Note>;
   if (data === null) return <ErrorBox>This order is not at your stage any more.</ErrorBox>;
   // On the order (not a shortfall): piece by piece (owner 2026-11-06).
   if (!data.parent) return <PieceForm data={data} code={code} onClose={onClose} inPanel={inPanel} />;
@@ -136,14 +144,15 @@ function ChildForm({ data, parent, code, current, onClose, inPanel }: { data: Sh
   function create() {
     start(async () => {
       setError("");
-      const res = await reportShortfallAction({
+      // Spec 019: with no internet it waits in the pending list and gets its code when it is sent.
+      const res = await reportOrQueue({
         // The server takes the size and part from the parent ("Front, Back" is not one part).
         code, parentCode: parent.code, itemId: "", size: "", part: "", dept, mistakeEmployeeId: person || null, sendTo: sendTo ?? "",
         pieces: plainOnly ? {} : sel, plainQty: plainOnly ? picked : 0, ...reasonArgs(reason),
         pieceParts: plainOnly ? undefined : Object.fromEntries(Object.keys(sel).filter((lab) => bad[lab]).map((lab) => [lab, bad[lab]])),
-      });
+      }, current);
       if (!res.ok) return setError(res.error);
-      toast(`${res.code} created · ${picked} pcs sent to ${holderName(startHolder(sendTo!))}`);
+      toast(res.queued ? `New shortfall · ${picked} pcs · code after sync · will send when online` : `${res.code} created · ${picked} pcs sent to ${holderName(startHolder(sendTo!))}`);
       onClose();
     });
   }
@@ -309,12 +318,12 @@ function PieceForm({ data, code, onClose, inPanel = false }: { data: ShortfallFo
   function create() {
     start(async () => {
       setError("");
-      const res = await reportShortfallAction({
+      const res = await reportOrQueue({
         code, parentCode: null, itemId, size: "", part: "", dept, mistakeEmployeeId: person || null, sendTo: sendTo ?? "",
         pieces: {}, plainQty: 0, ...reasonArgs(reason), rows: ticked.map((t) => ({ rowNo: t.rowNo, part: t.part })),
-      });
+      }, current);
       if (!res.ok) return setError(res.error);
-      toast(`${res.code} created · ${ticked.length} pcs sent to ${holderName(startHolder(sendTo!))}`);
+      toast(res.queued ? `New shortfall · ${ticked.length} pcs · code after sync · will send when online` : `${res.code} created · ${ticked.length} pcs sent to ${holderName(startHolder(sendTo!))}`);
       onClose();
     });
   }

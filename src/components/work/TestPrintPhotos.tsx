@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
+import { staffAction } from "@/lib/offline/actions";
 import { Dialog } from "@/components/ui/Dialog";
-import { createStaffMessageUpload, decideTestPrintChangeAction, runStaffAction, type StaffDetail } from "@/app/(staff)/app/work-actions";
+import { createStaffMessageUpload, decideTestPrintChangeAction, type StaffDetail } from "@/app/(staff)/app/work-actions";
 import { AddFileTile, CameraPick, FileTile } from "@/components/requests/parts";
 import { uploadToTarget } from "@/components/requests/uploads";
 import { Button } from "@/components/ui/Button";
@@ -61,7 +62,7 @@ function PhotosDialog({ d, onClose, onDone }: { d: StaffDetail; onClose: () => v
   async function back() {
     if (!note.trim()) return setError("Write what the designer should change.");
     setBusy(true); setError("");
-    const res = await runStaffAction({ code: d.r.code, action: "back", note: note.trim(), designerId: backTo || null }).catch(() => ({ ok: false as const, error: NET_ERROR }));
+    const res = await staffAction({ code: d.r.code, action: "back", note: note.trim(), designerId: backTo || null }).catch(() => ({ ok: false as const, error: NET_ERROR }));
     setBusy(false);
     if (!res.ok) return setError(res.error);
     toast(`${d.r.code} sent back to ${d.designers.find((x) => x.id === backTo)?.name ?? designer}`);
@@ -82,7 +83,7 @@ function PhotosDialog({ d, onClose, onDone }: { d: StaffDetail; onClose: () => v
         files.push({ id: p.tmp, provider: t.data.provider, key: t.data.key, name: p.file.name, mime, size: p.file.size });
       }
       // The TP Rev's pictures (main first), sent to Admin with the move (owner 2026-11-06).
-      const res = await runStaffAction({ code: d.r.code, action: "tp_photos", note: note.trim(), files: files as never, mains: [main ?? picks[0].tmp] });
+      const res = await staffAction({ code: d.r.code, action: "tp_photos", note: note.trim(), files: files as never, mains: [main ?? picks[0].tmp] });
       if (!res.ok) throw new Error(res.error);
     } catch (e) {
       setBusy(false);
@@ -156,7 +157,7 @@ export function TestPrintReview({ d, onDone }: { d: StaffDetail; onDone: () => v
     <>
       <Button variant="primary" small busy={busy} onClick={async () => {
         setBusy(true);
-        const res = await runStaffAction({ code: d.r.code, action: "tp_ok", note: "" }).catch(() => ({ ok: false as const, error: NET_ERROR }));
+        const res = await staffAction({ code: d.r.code, action: "tp_ok", note: "" }).catch(() => ({ ok: false as const, error: NET_ERROR }));
         setBusy(false);
         if (!res.ok) return toast(res.error);
         toast(`${d.r.code} · test print photos sent to Admin`);
@@ -181,7 +182,7 @@ export function TestPrintToCustomer({ d, onDone }: { d: StaffDetail; onDone: () 
     <>
       <Button variant="primary" small busy={busy} onClick={async () => {
         setBusy(true);
-        const res = await runStaffAction({ code: d.r.code, action: "tp_send", note: "" }).catch(() => ({ ok: false as const, error: NET_ERROR }));
+        const res = await staffAction({ code: d.r.code, action: "tp_send", note: "" }).catch(() => ({ ok: false as const, error: NET_ERROR }));
         setBusy(false);
         if (!res.ok) return toast(res.error);
         toast(`${d.r.code} · test print sent to the customer`);
@@ -215,7 +216,7 @@ function TpBackDialog({ d, onClose, onDone }: { d: StaffDetail; onClose: () => v
   async function send() {
     if (!note.trim()) return setError("Write why it goes back.");
     setBusy(true); setError("");
-    const res = await runStaffAction({ code: d.r.code, action: "back", note: note.trim(), backTo: to }).catch(() => ({ ok: false as const, error: NET_ERROR }));
+    const res = await staffAction({ code: d.r.code, action: "back", note: note.trim(), backTo: to }).catch(() => ({ ok: false as const, error: NET_ERROR }));
     setBusy(false);
     if (!res.ok) return setError(res.error);
     toast(`${d.r.code} sent back to ${name}`);
@@ -314,7 +315,7 @@ export function TestPrintReceived({ d, onDone }: { d: StaffDetail; onDone: () =>
   async function back() {
     if (!note.trim()) return setError("Write what the designer should change.");
     setBusy(true); setError("");
-    const res = await runStaffAction({ code: d.r.code, action: "back", note: note.trim(), designerId: backTo || null }).catch(() => ({ ok: false as const, error: NET_ERROR }));
+    const res = await staffAction({ code: d.r.code, action: "back", note: note.trim(), designerId: backTo || null }).catch(() => ({ ok: false as const, error: NET_ERROR }));
     setBusy(false);
     if (!res.ok) return setError(res.error);
     toast(`${d.r.code} sent back to ${d.designers.find((x) => x.id === backTo)?.name ?? designer}`);

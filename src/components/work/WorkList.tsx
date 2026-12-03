@@ -13,7 +13,7 @@ import { printRunText } from "@/lib/domain/printing";
 import { transferRunText } from "@/lib/domain/transfer";
 import { ListSkeleton } from "@/components/ui/Loaders";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { readRequestNotifications } from "@/app/(staff)/app/notification-actions";
 import { moreRequests, setOrderMachine, staffRequestDetail, type StaffDetail } from "@/app/(staff)/app/work-actions";
 import { NOTIFS_SEEN } from "@/components/ui/NotificationBell";
@@ -50,6 +50,13 @@ import { useToast } from "@/components/ui/Toast";
 import { heldName, heldTitle, holderName, isCfEntry, splitPieceLabel, type SfHolder } from "@/lib/domain/shortfall";
 import type { RequestDetail, RequestPage, RequestRow } from "@/lib/requests/queries";
 import { isStageDone, kindOf, type HistoryData } from "@/lib/domain/history-kind";
+import { useOfflineSession } from "@/components/offline/OfflineSession";
+import { useOffline } from "@/lib/offline/connectivity";
+import { formKey, loadDetail, warmDetails, type WarmItem } from "@/lib/offline/details";
+import { reqVer, WORK_PAGES } from "@/lib/offline/versions";
+import { searchOrderSummaries } from "@/lib/offline/orders";
+import type { OrderSummary } from "@/lib/offline/db";
+import { hiddenCodes, useOutbox } from "@/lib/offline/hooks";
 
 
 const when = (d: Date | string) => ampm(new Date(d).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true }));
@@ -1062,6 +1069,35 @@ function PrintJobSheet({ d }: { d: StaffDetail }) {
   );
 }
 
+/**
+ * Spec 019 (FR-004a, T041a/T042): a search with no internet. Admin's device keeps every order's summary, so it finds any
+ * order; other accounts search what is on the screen, and are told the rest needs internet.
+ */
+function OfflineSearch({ q }: { q: string }) {
+  const [found, setFound] = useState<{ q: string; rows: OrderSummary[] } | null>(null);
+  useEffect(() => {
+    let live = true;
+    void searchOrderSummaries(q).then((rows) => { if (live) setFound({ q, rows }); }).catch(() => undefined);
+    return () => { live = false; };
+  }, [q]);
+  const rows = found?.q === q ? found.rows : [];
+  return (
+    <div className="flex flex-col gap-1.5 rounded-md border border-line bg-sunken px-3 py-2 text-[13px]">
+      <b>No internet connection · {rows.length ? `${rows.length} saved order${rows.length === 1 ? "" : "s"} match` : "search needs internet"}</b>
+      {rows.length > 0 && (
+        <ul className="m-0 flex list-none flex-col gap-1 p-0">
+          {rows.map((o) => (
+            <li key={o.code} className="flex flex-wrap gap-x-2">
+              <span className="font-mono font-semibold text-ok">{o.code}</span><span>{o.customer}</span><span className="text-muted">{o.article} · {o.at}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+
 export function WorkList({ rows, empty, paging, only, ordersOnly = false, stage, prodStage, camera = false, fit = false, allOrders = false, add, shortfalls, confirmations }: {
   /**
    * The Inbox's confirmations with me now (owner 2026-11-20): a chip, and on All under the orders (and shortfalls),
@@ -1112,6 +1148,30 @@ export function WorkList({ rows, empty, paging, only, ordersOnly = false, stage,
   const seq = useRef(0);
   const typing = useRef<ReturnType<typeof setTimeout> | null>(null);
   const view: RequestPage | null = paging ? (data ?? { rows, total: paging.total, counts: paging.counts }) : null;
+  // Spec 019: this account's pending list (orders it completed are hidden), and whether the server can be reached.
+  const offlineSession = useOfflineSession();
+  const outbox = useOutbox(offlineSession?.userHash);
+  const hidden = useMemo(() => hiddenCodes(outbox), [outbox]);
+  const offline = useOffline();
+  // The work page's orders are saved on this device in the background, so they open with no internet (T027).
+  // Each order with its version (`reqVer`, the same as the background saving's): only new or changed ones are saved.
+  // JSON, not a joined string: a time like "2 Dec 2026, 3:10 PM" has commas (only 1 of 13 orders was saved, 2026-12-02).
+  const workPage = paging?.page;
+  const workCodes = paging && WORK_PAGES.has(paging.page)
+    ? JSON.stringify(rows.map((r) => ({ code: r.code, ver: reqVer(r, paging.page) }))) : "";
+  useEffect(() => {
+    if (!workCodes || offline) return;
+    let live = true;
+    const codes = JSON.parse(workCodes) as { code: string; ver: string }[];
+    // The detail of each order, and on a production stage its shortfall form's lists (Report shortfall offline).
+    // Plain GETs, 50 per call, not Server Actions: the user's clicks never wait behind these (owner 2026-12-03).
+    const list: WarmItem[] = [
+      ...codes.map(({ code, ver }) => ({ key: code, ver, what: "detail" as const, code, page: workPage })),
+      ...(prodStage ? codes.map(({ code, ver }) => ({ key: formKey(code), ver, what: "form" as const, code })) : []),
+    ];
+    const t = setTimeout(() => void warmDetails(list, () => live), 1500);
+    return () => { live = false; clearTimeout(t); };
+  }, [workCodes, offline, prodStage, workPage]);
   /** Loads the list for a search and chip from the server: the first page, or the next one (`offset`) appended. */
   async function fetchPage(nq: string, nflt: Flt, offset = 0) {
     if (!paging) return;
@@ -1121,6 +1181,7 @@ export function WorkList({ rows, empty, paging, only, ordersOnly = false, stage,
     const r = await moreRequests(paging.page, { q: nq.trim() || undefined, ...flt2(nflt), offset }).catch(() => null);
     if (id !== seq.current) return; // a newer search or chip won
     setLoading(false);
+    // Spec 019 (T042): with no internet the table's footer says so (DataTable), and a search shows OfflineSearch.
     if (!r) return;
     setData((old) => {
       if (!offset) return r;
@@ -1147,12 +1208,13 @@ export function WorkList({ rows, empty, paging, only, ordersOnly = false, stage,
   useEffect(() => {
     if (!sel) return;
     let live = true;
-    staffRequestDetail(sel)
-      .then((d) => {
+    // Spec 019: from the server (and saved on this device), or the saved copy when there is no internet.
+    loadDetail(sel, staffRequestDetail)
+      .then(({ data: d, savedAt }) => {
         if (!live) return;
         if (d) { setDetail(d); setFailed(null); } else setFailed({ code: sel, why: "gone" });
-        // Opened by hand (not from the bell): its notifications count as seen (owner 2026-11-03).
-        if (d) void readRequestNotifications(sel).then((n) => { if (n) window.dispatchEvent(new Event(NOTIFS_SEEN)); }).catch(() => {});
+        // Opened by hand (not from the bell): its notifications count as seen (owner 2026-11-03). Online only.
+        if (d && !savedAt) void readRequestNotifications(sel).then((n) => { if (n) window.dispatchEvent(new Event(NOTIFS_SEEN)); }).catch(() => {});
       })
       .catch(() => { if (live) setFailed({ code: sel, why: "error" }); });
     return () => { live = false; };
@@ -1181,8 +1243,10 @@ export function WorkList({ rows, empty, paging, only, ordersOnly = false, stage,
   }
 
   // A paged list is already searched and filtered by the server.
-  const shown = view ? view.rows : rows.filter((r) => fltOk(flt, r)
-    && `${r.code} ${r.customerName} ${r.title} ${r.designer ?? ""}`.toLowerCase().includes(q.trim().toLowerCase()));
+  // Spec 019: an order this device completed (online or offline) leaves the list at once, as online (optimistic).
+  const shown = (view ? view.rows : rows.filter((r) => fltOk(flt, r)
+    && `${r.code} ${r.customerName} ${r.title} ${r.designer ?? ""}`.toLowerCase().includes(q.trim().toLowerCase())))
+    .filter((r) => !hidden.has(r.code));
   const i = shown.findIndex((r) => r.code === sel);
   const go = (n: number) => (shown[n] ? () => setSel(shown[n].code) : undefined);
   const close = () => { setSel(null); setFull(false); setDetail(null); };
@@ -1196,9 +1260,10 @@ export function WorkList({ rows, empty, paging, only, ordersOnly = false, stage,
         allOrdersRow={allOrders && current.type === "order" ? current : undefined} ordersPage={add === "Add Order"} />
         : failed?.code === current.code ? (
           <div role="alert" className="flex flex-col items-start gap-2 rounded-md border border-bad bg-bad-soft p-3 text-sm">
-            <b>{failed.why === "gone" ? "This request is not available here." : "Couldn't load this request."}</b>
+            <b>{failed.why === "gone" ? "This request is not available here." : offline ? "No internet connection" : "Couldn't load this request."}</b>
             <span className="text-xs text-muted">{failed.why === "gone"
               ? "It may have moved on, or it belongs to another team. Open it from your other lists."
+              : offline ? "No internet connection. This order is not saved on this device yet; it opens when the internet is back."
               : "The connection to the server failed. Check the internet and try again."}</span>
             {failed.why === "error" && <button type="button" onClick={() => { setFailed(null); setVersion((v) => v + 1); }}
               className="cursor-pointer text-xs font-semibold text-accent hover:underline">↻ Retry</button>}
@@ -1273,6 +1338,7 @@ export function WorkList({ rows, empty, paging, only, ordersOnly = false, stage,
         </Toolbar>
       )}
       {!ordersOnly && orderChips}
+      {offline && q.trim() && paging && <OfflineSearch q={q} />}
       {flt === "shortfall" && shortfalls ? shortfalls.list : flt === "cfs" && confirmations ? confirmations.list : full && panel ? panel : shown.length === 0 && loading ? <ListSkeleton toolbar={false} />
         // With shortfalls (and confirmations, owner 2026-11-20) under it, the lists sit in one scroll box, as on the stage queues.
         : withSf || withCf ? <FitStack>{table}

@@ -174,7 +174,8 @@ export const CHAT_HANDLED = "Message marked as handled";
 export const CHAT_ACTIONS = ["Customer message", "Replied to customer", CHAT_HANDLED, "Message from Incharge", "Message from Admin", "Message from Designer"];
 
 /** Shown when a server call fails on the way (network, database timeout), so buttons never stay busy. */
-export const NET_ERROR = "Connection problem. Check the internet and try again.";
+/** Shown when a button that needs the server is pressed with no internet (spec 019 FR-020: calm, nothing half-saved). */
+export const NET_ERROR = "No internet connection. This needs internet: nothing was saved, try again when it is back.";
 
 /** "Record a customer's answer" search results shown at a time (owner 2026-11-03: 100+ customers, 1000+ articles). */
 export const WAITING_LIMIT = 20;

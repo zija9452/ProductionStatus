@@ -53,6 +53,8 @@ export function notifText(h: NotifRow, type: "mockup" | "order"): { text: string
   if (k === "message_from_designer") return { text: "Message from the designer", tone: "msg" };
   if (k === "tp_photos_admin") return { text: "Test print photos · send to customer", tone: "review" };
   if (k === "tp_change_requested") return { text: "Change requested on an approved test print", tone: "change" };
+  // Spec 019: a stage's offline work that could not be applied (the order was taken back, a shortfall was lost…).
+  if (k === "offline_not_applied") return { text: "Offline work not applied", tone: "change" };
   return { text: h.action, tone: "review" };
 }
 

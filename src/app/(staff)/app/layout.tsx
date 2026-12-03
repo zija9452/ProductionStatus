@@ -11,6 +11,9 @@ import { COUNTED_PAGES, sfFilter } from "@/lib/requests/lists";
 import { pageCount } from "@/lib/requests/page-counts";
 import { roleName } from "@/lib/domain/roles";
 import { listDepartments } from "@/lib/admin/queries";
+import { OfflineProvider } from "@/components/offline/OfflineProvider";
+import { OfflineSession } from "@/components/offline/OfflineSession";
+import { SyncButton } from "@/components/offline/SyncButton";
 
 async function StaffFrame({ children }: { children: ReactNode }) {
   const { user, activeRole } = await requireStaff();
@@ -32,10 +35,12 @@ async function StaffFrame({ children }: { children: ReactNode }) {
   const roleLabel = both ? `${roleName("incharge", user.department)} + Designer` : roleName(activeRole, user.department);
   // The bell sits on the page heading's row (top right), not on a row of its own above it (owner 2026-10-27).
   const bell = signals.length > 0 ? (
-    <NotificationBell list={myNotifications} read={readNotifications} signalId={signals} showCustomer
+    <NotificationBell list={myNotifications} read={readNotifications} signalId={signals} staff showCustomer
       footer={activeRole === "admin" ? { href: "/app/inbox", label: "Open Inbox" } : user.roles.includes("incharge") || activeRole === "checker" || activeRole === "camera" ? { href: "/app/queue", label: "Open Inbox" } : undefined} />
   ) : undefined;
   return (
+    // Spec 019: the menu pages are passed as one string, so the session effect does not restart on every render.
+    <OfflineSession userId={user.id} admin={activeRole === "admin"} pages={items.map((n) => `/app/${n.page}`).join("|")}>
     <AppShell
       brand={{ title: "J&S Staff", subtitle: "Production status" }}
       user={{ name: user.name, line: roleLabel }}
@@ -51,7 +56,8 @@ async function StaffFrame({ children }: { children: ReactNode }) {
         })) : undefined,
       }))}
       logoutTo="/staff/login"
-      top={bell}
+      // Spec 019: the Sync button for every staff account, beside the bell (stage accounts have no bell).
+      top={<div className="flex items-center gap-2"><SyncButton />{bell}</div>}
       topBar
       topSearch
       // White pages like the EuropeanSports app; lists sit on the page without a box (owner 2026-10-29).
@@ -59,15 +65,18 @@ async function StaffFrame({ children }: { children: ReactNode }) {
     >
       {children}
     </AppShell>
+    </OfflineSession>
   );
 }
 
 export default function StaffLayout({ children }: LayoutProps<"/app">) {
   return (
-    <ToastProvider>
-      <Suspense fallback={<div className="min-h-screen bg-bg" />}>
-        <StaffFrame>{children}</StaffFrame>
-      </Suspense>
-    </ToastProvider>
+    <OfflineProvider>
+      <ToastProvider>
+        <Suspense fallback={<div className="min-h-screen bg-bg" />}>
+          <StaffFrame>{children}</StaffFrame>
+        </Suspense>
+      </ToastProvider>
+    </OfflineProvider>
   );
 }

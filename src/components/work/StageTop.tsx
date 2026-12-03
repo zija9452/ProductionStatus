@@ -1,10 +1,11 @@
 "use client";
 
 import { PanelResizer } from "@/components/ui/PanelResizer";
+import { completeOrQueue, stageOf } from "@/lib/offline/actions";
 import { PanelSlot } from "@/components/ui/panel-slot";
 import { useEffect, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
-import { completeOrderStage, dispatchPacked, type StaffDetail } from "@/app/(staff)/app/work-actions";
+import { dispatchPacked, type StaffDetail } from "@/app/(staff)/app/work-actions";
 import { loadArtwork } from "@/app/(staff)/app/artwork-actions";
 import { ErrorBox, Field, Textarea } from "@/components/ui/Field";
 import { Button } from "@/components/ui/Button";
@@ -47,7 +48,8 @@ export function StageTop({ d, onDone }: { d: StaffDetail; onDone: () => void }) 
               <Button small className="!py-2 w-20 justify-center" busy={saving} onClick={() => setTransfer(false)}>Cancel</Button>
               <Button variant="primary" small className="!py-2 w-20 justify-center" type="submit" form={TRANSFER_FORM} busy={saving}>Save</Button>
             </>}>
-            <TransferRunForm d={d} lists={tLists} label={label} onBusy={setSaving} onDone={() => { setTransfer(false); onDone(); }} />
+            <TransferRunForm d={d} lists={tLists} label={label} onBusy={setSaving} onDone={() => { setTransfer(false); onDone(); }}
+              submit={(v) => completeOrQueue(stageOf(d), "", v)} />
           </SidePanel>}
         </>
       )}
@@ -59,7 +61,8 @@ export function StageTop({ d, onDone }: { d: StaffDetail; onDone: () => void }) 
               <Button small className="!py-2 w-20 justify-center" busy={saving} onClick={() => setPrinting(false)}>Cancel</Button>
               <Button variant="primary" small className="!py-2 w-20 justify-center" type="submit" form={PRINT_FORM} busy={saving}>Save</Button>
             </>}>
-            <PrintRunForm d={d} lists={lists} label={label} onBusy={setSaving} onDone={() => { setPrinting(false); onDone(); }} />
+            <PrintRunForm d={d} lists={lists} label={label} onBusy={setSaving} onDone={() => { setPrinting(false); onDone(); }}
+              submit={(run) => completeOrQueue(stageOf(d), "", run)} />
           </SidePanel>}
         </>
       )}
@@ -67,9 +70,10 @@ export function StageTop({ d, onDone }: { d: StaffDetail; onDone: () => void }) 
       {/* Finishing: its instructions checked Y first (owner 2026-11-16). */}
       {!lists && !tLists && d.role === "finishing" && <FinishingSend d={d} label={label} onDone={onDone} />}
       {!lists && !tLists && d.role !== "finishing" && <Button variant="primary" small className="!py-2" busy={pending} onClick={() => start(async () => {
-        const res = await completeOrderStage(d.r.code, "").catch(() => ({ ok: false as const, error: NET_ERROR }));
+        // Spec 019: with no internet it goes to the pending list and is sent by itself later.
+        const res = await completeOrQueue(stageOf(d), "").catch(() => ({ ok: false as const, error: NET_ERROR }));
         if (!res.ok) { toast(res.error); return; }
-        toast(`${d.r.code} · ${label}`);
+        toast(`${d.r.code} · ${label}${"queued" in res && res.queued ? " · will send when online" : ""}`);
         onDone();
       })}><SendIcon /> {label}</Button>}
       {/* Not at Packing or Shipment (owner 2026-11-18). */}
@@ -101,10 +105,10 @@ function FinishingSend({ d, label, onDone }: { d: StaffDetail; label: string; on
   const allYes = !!list && list.every((t) => marks[t] === "Y");
   async function send() {
     setBusy(true); setError("");
-    const res = await completeOrderStage(d.r.code, "", { checks: list ?? [] }).catch(() => ({ ok: false as const, error: NET_ERROR }));
+    const res = await completeOrQueue(stageOf(d), "", { checks: list ?? [] }).catch(() => ({ ok: false as const, error: NET_ERROR }));
     setBusy(false);
     if (!res.ok) return setError(res.error);
-    toast(`${d.r.code} · ${label}`);
+    toast(`${d.r.code} · ${label}${"queued" in res && res.queued ? " · will send when online" : ""}`);
     setOpen(false);
     onDone();
   }
@@ -180,7 +184,10 @@ export function SidePanel({ label, title, onClose, children, hidden = false, act
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose, hidden]);
   return createPortal(
-    <div role="dialog" aria-modal="true" aria-label={label} className={`fixed inset-0 top-12 z-[90] bg-black/30 ${hidden ? "hidden" : ""}`}
+    // Like the order's panel it opens over (DataTable DetailPanel): the whole screen below 1001 px (tablets, phones),
+    // under the 48 px top bar above that. It started at 48 px everywhere, so on a tablet the order's own header showed
+    // above it (owner's screenshot 2026-12-02).
+    <div role="dialog" aria-modal="true" aria-label={label} className={`fixed inset-0 min-[1001px]:top-12 z-[90] bg-black/30 ${hidden ? "hidden" : ""}`}
       onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       {title ? (
         <div className={`panel-in absolute top-0 right-0 bottom-0 flex ${full !== null ? "" : "w-[var(--panel-w,max(360px,40vw))]"} max-w-full flex-col border-l border-line bg-surface shadow-[-4px_0_14px_rgba(0,0,0,0.06)]`}

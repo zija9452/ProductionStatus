@@ -59,3 +59,8 @@ docs/kiosk-setup/screenshots/
 
 # Kiosk handover folder for management (copy of kiosk-adb tools + guides), local only
 Kiosk-Setup-For-Management/
+
+# Service worker built by `serwist build` (spec 019)
+/public/sw.js
+/public/sw.js.map
+/public/swe-worker*

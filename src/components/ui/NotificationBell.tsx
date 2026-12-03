@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type { NotifTone } from "@/lib/domain/notifications";
 import { listenSignal } from "@/lib/realtime/client";
+import { isIdle, whenActive } from "@/lib/idle";
+import { readStamp } from "@/lib/offline/read";
 import type { SignalId } from "@/lib/realtime/signal";
 import type { Notif } from "@/lib/requests/notifications";
 
@@ -57,8 +59,13 @@ function short(at: Date, now: Date) {
 /** Browser event: some notifications were marked read outside the bell (a request opened by hand). */
 export const NOTIFS_SEEN = "notifs-seen";
 
-export function NotificationBell({ list, read: markRead, signalId, showCustomer = false, footer, openRight = false }: {
+export function NotificationBell({ list, read: markRead, signalId, showCustomer = false, footer, openRight = false, staff = false }: {
   list: () => Promise<List>; read: (id?: string) => Promise<void>;
+  /**
+   * Staff (owner 2026-12-03, "Vercel / Neon kam se kam"): the 5-minute check first asks the small "anything changed?"
+   * call (the one offline saving uses) and reloads the list only when something did.
+   */
+  staff?: boolean;
   /** The bell sits in the left sidebar: its list opens to the right of it. */
   openRight?: boolean;
   /** One or more signals to listen to (an Incharge who designs listens to both). */
@@ -99,18 +106,33 @@ export function NotificationBell({ list, read: markRead, signalId, showCustomer 
     let lastRefresh = 0;
     let trailing: ReturnType<typeof setTimeout> | null = null;
     const refresh = () => { lastRefresh = Date.now(); router.refresh(); };
-    const onChange = () => {
+    const change = () => {
       load();
       const wait = 2000 - (Date.now() - lastRefresh);
       if (wait <= 0) return refresh();
       trailing ??= setTimeout(() => { trailing = null; refresh(); }, wait);
     };
+    // Owner 2026-12-02 (Neon free plan counts the hours the database is awake): a device nobody used for 15 minutes
+    // does not reload; a change that came meanwhile is loaded the moment someone uses it again.
+    const onChange = () => whenActive(change);
     const stops = signalKey.split(",").filter(Boolean).map((id) => listenSignal(id as SignalId, onChange));
-    const timer = setInterval(load, FALLBACK_MS);
+    let lastStamp: string | null = null;
+    // The list was just loaded: remember the count it goes with, so the first check does not load it again.
+    if (staff) void readStamp().then((s) => { lastStamp ??= s; });
+    const check = async () => {
+      if (isIdle()) return;
+      if (staff) {
+        const stamp = await readStamp();
+        if (stamp && stamp === lastStamp) return;
+        lastStamp = stamp;
+      }
+      load();
+    };
+    const timer = setInterval(() => void check(), FALLBACK_MS);
     // A request opened by hand marked its notifications read: reload the count (no page refresh).
     window.addEventListener(NOTIFS_SEEN, load);
     return () => { stops.forEach((stop) => stop()); clearInterval(timer); if (trailing) clearTimeout(trailing); window.removeEventListener(NOTIFS_SEEN, load); };
-  }, [load, router, signalKey]);
+  }, [load, router, signalKey, staff]);
 
   useEffect(() => {
     if (!fresh) return;

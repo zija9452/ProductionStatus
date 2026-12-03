@@ -18,8 +18,14 @@ export function proxy(request: NextRequest) {
   const prefetch = request.headers.get("next-router-prefetch") === "1" || request.headers.get("purpose") === "prefetch";
   // Only page visits (GET), and only when the role changes: a cookie set during a Server Action (POST) makes Next.js
   // re-render the page, and the panel then calls the action again, an endless loop.
-  if (!page || prefetch || request.method !== "GET") return NextResponse.next();
+  if (!page || request.method !== "GET") return NextResponse.next();
   const role = pageRole(page);
+  // Offline saving by the service worker (spec 019): render this page in its own hat, but never switch the cookie.
+  if (request.headers.get("x-offline-save") === "1") {
+    request.cookies.set(ACTIVE_ROLE_COOKIE, role);
+    return NextResponse.next({ request: { headers: request.headers } });
+  }
+  if (prefetch) return NextResponse.next();
   if (request.cookies.get(ACTIVE_ROLE_COOKIE)?.value === role) return NextResponse.next();
 
   request.cookies.set(ACTIVE_ROLE_COOKIE, role);

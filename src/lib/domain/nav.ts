@@ -111,9 +111,21 @@ export function navFor(role: Role, department: Department | null): NavItem[] {
 export const isInchargeDesigner = (roles: readonly Role[]) => roles.includes("incharge") && roles.includes("designer");
 
 const DESIGNER_PAGES = new Set(["tasks", "shortfall-fixes", "submitted", "to-check"]);
+/** The design pages (read-only view). */
+export const DESIGNER_PAGE_SET: ReadonlySet<string> = DESIGNER_PAGES;
+/** Shortfall lists inside "To check" (sfFilter keys): the Designer's; the Incharge has none by these names. */
+const DESIGNER_LISTS = new Set(["shortfalls-check", "confirmations-check"]);
 
 /** Role an Incharge + Designer acts as on `/app/<page>`: their own design pages → designer, everything else → incharge. */
 export const pageRole = (page: string): Role => (DESIGNER_PAGES.has(page) ? "designer" : "incharge");
+
+/**
+ * The role a user acts as on `page`, whatever page is open now. Background offline saving (spec 019) reads every menu
+ * page from one open page, so an Incharge + Designer's "My tasks" must be read as Designer even while the Inbox
+ * (Incharge) is open (owner 2026-12-03). Everyone else: their active role.
+ */
+export const roleOnPage = (roles: readonly Role[], activeRole: Role, page: string): Role =>
+  !isInchargeDesigner(roles) ? activeRole : DESIGNER_LISTS.has(page) ? "designer" : pageRole(page.split("/")[0]);
 
 /** Sidebar for a user: Incharge + Designer gets the incharge pages, then "My design work". Others: the active role's items. */
 export function navForUser(roles: readonly Role[], department: Department | null, activeRole: Role): NavItem[] {

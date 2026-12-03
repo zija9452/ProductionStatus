@@ -1,8 +1,43 @@
 # J&S Production Status Portal: kaam kahan tak pohncha
 
-Last update: 2026-11-25 · Branch: `main` (**kuch bhi commit nahi hua**; migrations 0109 tak Neon par lagi hain) · **Kal yahan se: neeche "2026-11-25" wala hissa, phir "2026-11-24" ka Pending**
+Last update: 2026-12-02 · Branch: `main` (**kuch bhi commit nahi hua**; migrations 0114 tak Neon par lagi hain) · **Kal yahan se: neeche "2026-12-02" wala hissa (offline sync), phir "2026-11-25" ka Pending**
 
 Poora flow: `SESSION_HISTORY_AND_SPEC.md` · Prototype: `prototype/prototype.html` · Har feature ki spec/tasks: `specs/NNN-*/`
+
+## 2026-12-02: Offline sync (spec 019, AppSheet jaisa Sync button)
+
+Spec / plan / tasks: `specs/019-offline-sync/` · Plan ki baat-cheet: `OFFLINE_SYNC_PLAN.md` · PHRs 1214–1274. Commit nahi hua.
+Test server: **localhost:3100** (production build; `npm run build` ke baad `npx next start -p 3100`). **3000 (dev) par offline band hai.**
+
+### Ho gaya
+- **Sync button** (har staff account, customer ko nahi): ⟳ + ▾, "Syncing…", "Last sync: x ago (time)", waiting count, grouped list, Send again / Remove. Offline par sirf "Offline", time andar menu mein.
+- **Offline screens:** har menu page ki copy device par (Administration aur Reports kabhi nahi). Har page ke pehle 50 + work page (Inbox / queue / My tasks) poora + shortfalls + confirmations ki poori details. Admin ke liye saare orders ka summary (offline search).
+- **Offline buttons:**
+  - Production: Complete (Printing / Transfer / Finishing forms), shortfall "next", Report shortfall.
+  - **Har account ke move buttons** (Assign, Forward, Send to Production, Approve, Back, Checked, test print wale): `staff_action`.
+  - Request list se foran hatti hai, pending mein jati hai, internet aate hi khud sync (10–30 s), sirf ek dafa.
+- **Server:** `/api/sync` (fixed URL), `offline_op` table (migration 0114, Neon par lagi), ek order ke kaam ek group (sab ya kuch nahi), conflict rules (colleague ne kar diya = done; Admin ne wapas liya / pehle hi aage gaya = calm "needs attention" + Admin ki bell).
+- **Neon free plan:** sirf badle hue orders download hote hain; pages har 15 min; **15 min koi use na kare to koi background request nahi** (bell ka 5-min check bhi).
+- **Doosri cheezein:** logout par SweetAlert confirm; offline page par "← Go back" / "Try again"; list ke neeche offline "No internet connection · 50 of 172 shown"; tablet par Assign double wala UI fix; Users page error fix ("Offline sync" column); Admin → Users mein "Offline sync" column.
+- **Data fix:** OR-1693-1 do dafa Filing Incharge se wapas Admin (history mein "Sent back" note ke saath).
+- Tests: 814 unit; e2e `tests/e2e/offline-sync.spec.ts` (3100 par) aur `tests/e2e/sync-api.spec.ts` (7/7).
+
+### Pending / kal dekhna
+1. **Owner test (3100):** Network → Offline karke Admin ka Assign / Forward, production ka Complete + Shortfall, phir online karke sync dekhna.
+2. **Test passwords:** `scripts/set-test-passwords.ts` tayyar hai (20 staff → 12345678), **owner ka "ok" baaqi**. Abhi sirf list dikhata hai; `--apply` se lagega.
+3. **Filing Incharge ke liye "Back to Admin" button** chahiye ya nahi (owner ka purana faisla 2026-10-26: nahi).
+4. **Abhi offline nahi:** files upload wale buttons (designer Submit with files, test print photos), confirmations ke buttons (ask / pass / answer), chat messages, Fabric use, Shipment, New order. (Tasks T055–T062.)
+5. **Asli tablet test (SM-T510, MDM Secure Browser):** Vercel deploy chahiye (owner ne abhi "no commit" kaha). Wahan Wi-Fi off karke test (T001/T002/T052).
+6. **Purane e2e tests** aaj ke UI se purane ho gaye (production, customer-edge, admin…), aur ab logout par confirm aata hai: theek karne hain (T064). Phir poora e2e (T063).
+7. T036 full suite mein kabhi kabhi fail (akela pass): T065.
+8. Dev server (3000) kabhi purana code chalata hai: restart chahiye tha (permission nahi mili). Test 3100 par karein.
+9. `ListControls.tsx`, `FabricUse.tsx`, `administration/actions.ts` ke purane lint warnings (offline kaam se nahi).
+15. **Net wapas aane par form mit jata tha (2026-12-03, fix, 3100 rebuild ke baad test):** offline library har staff page poora reload karti thi; ab sirf data taaza hota hai, likha hua rehta hai (T072).
+14. **Vercel / Neon kam (2026-12-03, T066–T069 ho gaye, 3100 par test baaqi):** har 15 min pehle 1 chhoti call ("kuch badla?" = database ka apna tabdeeli counter); kuch nahi badla to kuch nahi mangwaya jata, din mein ek dafa poori jaanch. Details 50-50 ke packet, saari lists 1 call mein, ghanti bhi pehle counter dekhti hai. E2E `sync-read.spec.ts` 4/4.
+13. **Site slow (2026-12-03, Qadam 1 ho gaya, 3100 par test baaqi):** background save ab alag raste (`/api/sync/read`) se, clicks line mein nahi phanste. Saath mein: user ka na raha order tablet se mit jata hai; zaroori copies ghalti se nahi mitti (T071). Agla: packets (T067), "kuch badla?" (T066).
+12. **Logout ke baad menu khula + "Logging out…" ghoomta (2026-12-03, fix, 3100 par test baaqi):** Next.js (`cacheComponents`) purane page ki halat yaad rakhta tha; ab logout poora page reload karta hai (`LogoutButton.tsx`).
+11. **Incharge + Designer offline (2026-12-03, ho gaya, 3100 par test baaqi):** My tasks + To check poore, Submitted by me pehle 50; pehle Inbox khula ho to design pages save hi nahi hote the (T070).
+10. **Vercel / Neon kam use (2026-12-03, owner ka "ok" baaqi):** har 15 min ka background save kuch na badle tab bhi har page aur list dobara mangwata hai (~3 × pages + 14 calls). Hal: pehle ek "kuch badla?" call, details 50-50 ke packet, 24 h wala dobara download khatam. Tafseel: `specs/019-offline-sync/research.md` R8d, tasks T066–T069.
 
 ## 2026-11-25: Fabric GSM, error messages, Make main
 

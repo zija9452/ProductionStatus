@@ -8,24 +8,24 @@ import { z } from "zod";
 import { requireAdmin, requireStaff } from "@/lib/auth/guards";
 import { db, schema } from "@/lib/db/client";
 import { isStage } from "@/lib/domain/production";
-import { DEPTS, PART_NAMES, sfActionsFor, sfNextLabel, type Dept, type Part, type SendTo, type SfAction } from "@/lib/domain/shortfall";
+import { DEPTS, sfActionsFor, sfNextLabel, type Dept, type Part, type SfAction } from "@/lib/domain/shortfall";
 import { STAGES, STAGE_NAME, type Stage } from "@/lib/domain/roles";
 import { sfFilter } from "@/lib/requests/lists";
+import { roleOnPage } from "@/lib/domain/nav";
 import type { DraftFile } from "@/lib/domain/request";
-import { ShareFile } from "@/lib/requests/schemas";
 import type { ShareRequest } from "@/lib/storage/share-paths";
 import { activeMachineNames, printListsFor, transferLists } from "@/lib/admin/queries";
 import type { RunRef } from "@/lib/domain/last-run";
 import type { PrintLists } from "@/lib/domain/printing";
 import type { TransferLists } from "@/lib/domain/transfer";
-import { checkPrintRun, checkTransferRun } from "@/lib/requests/runs";
 import {
-  sfShare, itemHeaders, itemParts, itemRows, listShortfallPage, mistakeStaff, moveShortfall, nextEntryCode, openPiecesOf, reportShortfall, shortfallHistoryOf, shortfallOfList, shortfallPieces,
+  sfShare, itemHeaders, itemParts, itemRows, listShortfallPage, mistakeStaff, nextEntryCode, openPiecesOf, shortfallHistoryOf, shortfallOfList, shortfallPieces,
   shortfallRoute, type SfPage, type SfRow,
 } from "@/lib/requests/shortfalls";
 import { filingDesigners, filingTeam } from "@/lib/requests/workflow";
 import type { FlowResult } from "@/lib/requests/workflow";
 import { safe } from "@/lib/safe-action";
+import { MoveInput, moveShortfallFor, ReportInput, reportShortfallFor } from "@/lib/requests/stage-actions";
 
 export type ShortfallFormData = {
   code: string;
@@ -94,33 +94,13 @@ export async function shortfallOrders(q: string): Promise<SfOrderPick[]> {
   return rows.map((r) => ({ ...r, at: r.at as Stage, stage: STAGE_NAME[r.at as Stage] }));
 }
 
-const ReportInput = z.object({
-  code: z.string().min(1).max(20),
-  parentCode: z.string().max(20).nullable().optional(),
-  itemId: z.string().max(64),
-  size: z.string().max(20),
-  part: z.enum(PART_NAMES as [Part, ...Part[]]).or(z.literal("")),
-  dept: z.enum(DEPTS).or(z.literal("")),
-  mistakeEmployeeId: z.string().max(64).nullable().optional(),
-  sendTo: z.string().max(20),
-  pieces: z.record(z.string().max(300), z.number().int().min(1).max(10000)),
-  plainQty: z.number().int().min(0).max(10000),
-  /** On a shortfall (owner 2026-11-18): the bad parts of each ticked piece ("Front"); the rest stay in the parent. */
-  pieceParts: z.record(z.string().max(300), z.string().min(1).max(300)).optional(),
-  reasonId: z.string().uuid().nullable().optional(),
-  reason: z.string().max(300),
-  /** Piece by piece (owner 2026-11-06): the ticked sheet rows and the bad part of each. */
-  rows: z.array(z.object({ rowNo: z.number().int().min(1).max(100000), part: z.string().min(1).max(300) })).max(2000).optional(),
-});
-
 /** A stage user reports a shortfall on an order, or on a shortfall at their stage. */
 export const reportShortfallAction = safe(async function reportShortfallAction(input: z.input<typeof ReportInput>): Promise<FlowResult & { code?: string }> {
   const s = await requireStaff();
-  const p = ReportInput.safeParse(input);
-  if (!p.success) return { ok: false, error: "Check the shortfall details and try again." };
-  const res = await reportShortfall({ ...p.data, sendTo: p.data.sendTo as SendTo | "", role: s.activeRole, actorId: s.user.id });
+  // Shared with /api/sync (spec 019: a shortfall reported offline).
+  const res = await reportShortfallFor(s, input);
   if (res.ok) refresh();
-  return res;
+  return res.ok ? { ok: true, code: res.code } : { ok: false, error: res.error };
 });
 
 export type ShortfallDetail = {
@@ -197,7 +177,9 @@ const SfPageInput = z.object({
  * and Admin's Open / Merged / All, for the list `page` the user's own role reads (sfFilter). Null when not theirs.
  */
 export async function moreShortfalls(page: string, input: unknown): Promise<SfPage | null> {
-  const s = await requireStaff();
+  const s0 = await requireStaff();
+  // An Incharge + Designer's "shortfall-fixes" is read as Designer even from an Incharge page (offline saving).
+  const s = { ...s0, activeRole: roleOnPage(s0.user.roles, s0.activeRole, String(page).slice(0, 40)) };
   const f = sfFilter(s.activeRole, s.user.department, s.user.id, String(page).slice(0, 40));
   const p = SfPageInput.safeParse(input);
   if (!f || !p.success) return null;
@@ -206,7 +188,8 @@ export async function moreShortfalls(page: string, input: unknown): Promise<SfPa
 
 /** The side panel of a shortfall, for a user whose list (`page`) shows it. */
 export async function shortfallDetail(page: string, code: string): Promise<ShortfallDetail | null> {
-  const s = await requireStaff();
+  const s0 = await requireStaff();
+  const s = { ...s0, activeRole: roleOnPage(s0.user.roles, s0.activeRole, String(page).slice(0, 40)) };
   // Spec 016: the Confirmations page works on its C entries (the designer's file, the Incharge's approve).
   const f = page === "confirmations"
     ? (s.user.department !== "filing" ? null
@@ -248,41 +231,11 @@ export async function shortfallDetail(page: string, code: string): Promise<Short
   };
 }
 
-const MoveInput = z.object({
-  code: z.string().min(1).max(20),
-  action: z.enum(["assign", "fix", "approve", "back", "next", "cancel", "checked"]),
-  /** "File fixed": the Checker, the Incharge, or a Filing Designer (their id) to check it (owner 2026-11-21). */
-  checkTo: z.union([z.enum(["checker", "incharge"]), z.object({ id: z.string().min(1).max(64) })]).optional(),
-  designerId: z.string().max(64).nullable().optional(),
-  note: z.string().max(2000),
-  /** "File fixed": the fixed files on the office server (owner 2026-11-18). */
-  files: z.array(ShareFile).max(2000).optional(),
-  machine: z.string().max(120).nullable().optional(),
-  /** "next" at Printing / Transfer: that stage's form (checked in lib/requests/runs). */
-  run: z.unknown().optional(),
-});
-
 /** One move of a shortfall by the signed-in user (assign / fix / approve / back / next / cancel). */
 export const moveShortfallAction = safe(async function moveShortfallAction(input: z.input<typeof MoveInput>): Promise<FlowResult> {
   const s = await requireStaff();
-  const p = MoveInput.safeParse(input);
-  if (!p.success) return { ok: false, error: "Check the details and try again." };
-  const { run: form, ...move } = p.data;
-  // Printing and Transfer fill in their form to send a shortfall on (owner 2026-11-18), as for an order.
-  let print, transfer;
-  if (move.action === "next" && s.activeRole === "printing") {
-    const sf = await db().query.shortfall.findFirst({ where: eq(schema.shortfall.code, move.code) });
-    const order = sf ? await db().query.request.findFirst({ where: eq(schema.request.id, sf.requestId), columns: { machine: true } }) : null;
-    const c = await checkPrintRun(form, order?.machine ?? "");
-    if ("error" in c) return { ok: false, error: c.error };
-    print = c.run;
-  }
-  if (move.action === "next" && s.activeRole === "transfer") {
-    const c = await checkTransferRun(form, false);
-    if ("error" in c) return { ok: false, error: c.error };
-    transfer = c.run;
-  }
-  const res = await moveShortfall({ ...move, print, transfer, actor: { role: s.activeRole, department: s.user.department, userId: s.user.id } });
+  // Shared with /api/sync (spec 019: a shortfall sent on offline).
+  const res = await moveShortfallFor(s, input);
   if (res.ok) refresh();
-  return res;
+  return res.ok ? { ok: true } : { ok: false, error: res.error };
 });

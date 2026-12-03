@@ -12,6 +12,10 @@ const nextConfig: NextConfig = {
   // other site can show the app inside its page and trick a click (clickjacking).
   async headers() {
     return [{
+      // The offline service worker (spec 019) must be checked for a new version on every visit.
+      source: "/sw.js",
+      headers: [{ key: "Cache-Control", value: "no-cache, no-store, must-revalidate" }],
+    }, {
       source: "/:path*",
       headers: [
         { key: "Content-Security-Policy", value: "frame-ancestors 'self'; object-src 'none'; base-uri 'self'" },

@@ -1,0 +1,11 @@
+{
+  "IclockSvrFun": "0",
+  "ICLOCKSVRURL": "0.0.0.0",
+  "IclockSvrPort": "8081",
+  "EnableProxyServer": "0",
+  "ProxyServerIP": "0.0.0.0",
+  "ProxyServerPort": "0",
+  "GATEIPAddress": "0.0.0.0",
+  "DNS": "0.0.0.0",
+  "~Platform": "ZLM60_TFT"
+}

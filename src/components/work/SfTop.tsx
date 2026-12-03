@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { FiUpload } from "react-icons/fi";
 import { Dialog } from "@/components/ui/Dialog";
 import { moveShortfallAction, type ShortfallDetail } from "@/app/(staff)/app/shortfall-actions";
+import { shortfallNextOrQueue } from "@/lib/offline/actions";
 import type { DraftFile } from "@/lib/domain/request";
 import { ShareUpload } from "./ShareUpload";
 import { PRINT_FORM, PrintRunForm, Warn } from "./PrintRunForm";
@@ -38,9 +39,10 @@ export function SfTop({ d, onDone }: { d: ShortfallDetail; onDone: () => void })
   const has = (a: SfAction) => actions.includes(a);
   if (!actions.length && !d.canReport) return null;
   const now = (action: SfAction, ok: string) => start(async () => {
-    const res = await moveShortfallAction({ code: sf.code, action, note: "", designerId: null });
+    // Spec 019: "next" at a stage also works with no internet (pending list); other moves stay online.
+    const res = action === "next" ? await shortfallNextOrQueue(sf) : await moveShortfallAction({ code: sf.code, action, note: "", designerId: null });
     if (!res.ok) { toast(res.error); return; }
-    toast(ok);
+    toast("queued" in res && res.queued ? `${ok} · will send when online` : ok);
     onDone();
   });
   return (
@@ -57,7 +59,7 @@ export function SfTop({ d, onDone }: { d: ShortfallDetail; onDone: () => void })
         </>}>
           {(() => {
             const target = { r: { code: sf.code, machine: sf.machine, testPrint: "none" }, runRef: d.runRef };
-            const submit = (run: unknown) => moveShortfallAction({ code: sf.code, action: "next", note: "", designerId: null, run });
+            const submit = (run: unknown) => shortfallNextOrQueue(sf, run);
             const done = () => { setOpen(null); onDone(); };
             return d.printLists
               ? <PrintRunForm d={target} lists={d.printLists} label={short(d.nextLabel!)} onBusy={setSaving} onDone={done} submit={submit} />

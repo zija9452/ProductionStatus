@@ -7,6 +7,10 @@
  * fill the rows written before. No imports: a plain script can load it for that backfill.
  */
 
+/** Spec 019 action texts: the details (who did it, when it was pressed offline, why) go in the note. */
+export const OFFLINE_ALREADY_DONE = "Already done (offline)";
+export const OFFLINE_NOT_APPLIED = "Not applied (offline)";
+
 export const HISTORY_KINDS = [
   // Request start and the design team
   "submitted", "forwarded", "assigned", "rev_submitted", "checked", "approved_by_incharge", "to_production",
@@ -30,6 +34,8 @@ export const HISTORY_KINDS = [
   "deadline_changed", "priority_changed",
   // Spec 018: Admin fetched an order's sizes from its style (the empty ones, or all again)
   "sizes_fetched",
+  // Offline sync (spec 019): a device's action that was already done by a colleague, or not applied (grey rows, not moves)
+  "offline_already_done", "offline_not_applied",
   // Chats (not steps of the work)
   "customer_message", "replied_to_customer", "chat_handled", "message_from_incharge", "message_from_admin", "message_from_designer",
   "message_from_checker",
@@ -83,6 +89,10 @@ export function historyKind(action: string, fromLabel = "", toLabel = ""): { kin
   const a = action.trim();
   const k = (kind: HistoryKind, data: HistoryData = {}) => ({ kind, data });
   void fromLabel;
+
+  // Spec 019: before the stage check, so "… completed" words in these rows never count as a move.
+  if (a === OFFLINE_ALREADY_DONE) return k("offline_already_done");
+  if (a === OFFLINE_NOT_APPLIED) return k("offline_not_applied");
 
   const stage = completedStageOf(a);
   if (stage) return k("stage_completed", { stage });

@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { assignArticles, runStaffAction, type StaffDetail } from "@/app/(staff)/app/work-actions";
+import { staffAction } from "@/lib/offline/actions";
+import { assignArticles, type StaffDetail } from "@/app/(staff)/app/work-actions";
 import { Button } from "@/components/ui/Button";
 import { ErrorBox, Field, Input, Select, Textarea } from "@/components/ui/Field";
 import { QuoteBox } from "@/components/requests/chat";
@@ -75,7 +76,7 @@ function TestPrintDialog({ d, onClose, onDone }: { d: StaffDetail; onClose: () =
     if (action === "back" && !note.trim()) return setError("Write what the designer should change.");
     if (action === "test_print" && stage === "printing" && !machine) return setNoMachine(true);
     setBusy(true); setError("");
-    const res = await runStaffAction({ code: d.r.code, action, note, stage: action === "test_print" ? stage : undefined,
+    const res = await staffAction({ code: d.r.code, action, note, stage: action === "test_print" ? stage : undefined,
       machine: action === "test_print" && stage === "printing" && machine !== d.r.machine ? machine : undefined,
       designerId: action === "back" ? backTo || null : undefined })
       .catch(() => ({ ok: false as const, error: NET_ERROR }));
@@ -192,11 +193,11 @@ function AssignIncharge({ d, onClose, onDone }: { d: StaffDetail; onClose: () =>
     // A designer: every article still with Admin goes straight to them.
     const itemIds = d.r.items.filter((i) => i.stage === "admin").map((i) => i.id);
     const res = await (byIncharge
-      ? runStaffAction({ code: d.r.code, action: "assign", note: text, designerId: to })
+      ? staffAction({ code: d.r.code, action: "assign", note: text, designerId: to })
       : order
-      ? runStaffAction({ code: d.r.code, action: "forward", note: text, designerId: to === "incharge" ? null : to, testPrint: askPrint ? test : false, deadline: needDate ? deadline : null })
+      ? staffAction({ code: d.r.code, action: "forward", note: text, designerId: to === "incharge" ? null : to, testPrint: askPrint ? test : false, deadline: needDate ? deadline : null })
       : to === "incharge"
-      ? runStaffAction({ code: d.r.code, action: "forward", note: text })
+      ? staffAction({ code: d.r.code, action: "forward", note: text })
       : assignArticles({ code: d.r.code, itemIds, designerId: to, note: text })).catch(() => ({ ok: false as const, error: NET_ERROR }));
     setBusy(false);
     if (!res.ok) return setError(res.error);

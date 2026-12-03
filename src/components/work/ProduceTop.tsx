@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { runStaffAction, type StaffDetail } from "@/app/(staff)/app/work-actions";
+import { staffAction } from "@/lib/offline/actions";
+import { type StaffDetail } from "@/app/(staff)/app/work-actions";
 import { Button } from "@/components/ui/Button";
 import { Field, Select } from "@/components/ui/Field";
 import { useToast } from "@/components/ui/Toast";
@@ -55,7 +56,7 @@ function ProduceDialog({ d, go, onClose, onDone }: { d: StaffDetail; go: Go; onC
     if (action === "back" && !note.trim()) return setError("Write why you are sending it back.");
     if (action !== "back" && askMachine && !machine) return setNoMachine(true);
     setBusy(true); setError("");
-    const res = await runStaffAction({ code: r.code, action, note, routes: action === "back" ? undefined : routes,
+    const res = await staffAction({ code: r.code, action, note, routes: action === "back" ? undefined : routes,
       machine: action !== "back" && askMachine && machine !== r.machine ? machine : undefined,
       designerId: action === "back" && toDesigner ? backTo || null : undefined })
       .catch(() => ({ ok: false as const, error: NET_ERROR }));
@@ -130,7 +131,7 @@ export function CheckTop({ d, onDone }: { d: StaffDetail; onDone: () => void }) 
   return (
     <CheckButtons code={d.r.code} designer={d.r.designer} onDone={onDone}
       backExtra={<BackDesigner d={d} value={backTo} onChange={setBackTo} />}
-      onSend={(go, note) => runStaffAction({ code: d.r.code, action: go, note, designerId: go === "back" ? backTo || null : undefined })} />
+      onSend={(go, note) => staffAction({ code: d.r.code, action: go, note, designerId: go === "back" ? backTo || null : undefined })} />
   );
 }
 

@@ -1,6 +1,7 @@
 "use client";
 
-import { runStaffAction, type StaffDetail } from "@/app/(staff)/app/work-actions";
+import { type StaffDetail } from "@/app/(staff)/app/work-actions";
+import { staffAction } from "@/lib/offline/actions";
 import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
 import { NET_ERROR } from "@/lib/domain/request";
@@ -41,7 +42,7 @@ export function useRunMove(d: StaffDetail, onDone: () => void, setError: (e: str
   const toast = useToast();
   return async (a: Move, text: string, files: unknown[], designerId?: string, testPrint?: boolean, replyTo?: string | null): Promise<boolean> => {
     if (files.length) { setError("Send the files with Send first, then use this button."); return false; }
-    const res = await runStaffAction({ code: d.r.code, action: a, note: text, designerId: a === "assign" ? designerId ?? null : null, testPrint, replyTo: replyTo ?? null })
+    const res = await staffAction({ code: d.r.code, action: a, note: text, designerId: a === "assign" ? designerId ?? null : null, testPrint, replyTo: replyTo ?? null })
       .catch(() => ({ ok: false as const, error: NET_ERROR }));
     if (!res.ok) { setError(res.error); return false; }
     toast(doneText(d, a));

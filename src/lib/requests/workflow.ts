@@ -1073,12 +1073,26 @@ export async function filingDesigners() {
  * A production user completes their stage (spec 007): only the user of that stage, only if nobody moved the order
  * meanwhile; Packing only when no shortfall is open. History "<Stage> completed"; shortfalls waiting at the new stage merge.
  */
-export async function completeStage(args: {
+/** Spec 019: a write that ran inside a caller's transaction, with what to do once that transaction has committed. */
+export type InTx = FlowResult & { effects?: () => void };
+
+export type CompleteStageArgs = {
   code: string; role: string; actorId: string; note: string; print?: PrintRunInput;
   /** Transfer's form (owner 2026-11-12). */
   transfer?: { shrinked: boolean; tpChecked: boolean; temperature: string; speed: string; machine: string };
-}): Promise<FlowResult> {
-  const r = await db().query.request.findFirst({ where: and(eq(request.code, args.code), eq(request.type, "order")) });
+};
+
+export async function completeStage(args: CompleteStageArgs): Promise<FlowResult> {
+  // Spec 019: the work itself runs in `completeStageIn`, so a device's sync group can run several in one transaction;
+  // here (online) it is one transaction of its own, exactly as before.
+  const res = await withTx((tx) => completeStageIn(tx, args));
+  if (res.ok) res.effects?.();
+  return res.ok ? { ok: true } : { ok: false, error: res.error };
+}
+
+/** `completeStage` inside the caller's transaction; notifications and later work are returned as `effects`. */
+export async function completeStageIn(tx: Tx, args: CompleteStageArgs): Promise<InTx> {
+  const r = await tx.query.request.findFirst({ where: and(eq(request.code, args.code), eq(request.type, "order")) });
   if (!r) return { ok: false, error: "Request not found." };
   if (r.at === "hold") return { ok: false, error: HOLD_MSG };
   // Packed orders go on to Shipment from Shipment's own plan (owner 2026-11-17), not from Packing.
@@ -1088,45 +1102,46 @@ export async function completeStage(args: {
   if (r.at === "transfer" && args.role === "transfer" && !args.transfer) return { ok: false, error: "Fill in the transfer details." };
   // A test print finishing Cutting goes back to the Filing Incharge for photos instead of on to Stitching (spec 012).
   const back = testPrintReturn(r.at, r.testPrint);
-  const planned = back && args.role === r.at ? back : planComplete(args.role, r.at, await openShortfallCount(r.id));
+  const planned = back && args.role === r.at ? back : planComplete(args.role, r.at, await openShortfallCount(r.id, tx));
   if ("error" in planned) return { ok: false, error: planned.error };
   const move = planned;
   // An order's parts are dispatched together (014, owner 2026-11-06): a packed part waits for the others.
   // An order's parts go on together (014; owner 2026-11-12): Packed waits for the others and sends them all to
   // Shipment; Shipment dispatches the parts there together.
-  if (r.at === "packing" && r.groupCode) return packPart(r, args.actorId, args.note);
-  if (r.at === "shipment" && r.groupCode && move.to === "done") return shipGroup(r, args.actorId, args.note);
-  const res = await withTx(async (tx) => {
-    const moved = await tx.update(request).set({ at: move.to, ...(back ? { testPrint: back.testPrint } : {}) })
-      .where(and(eq(request.id, r.id), eq(request.at, r.at))).returning({ id: request.id });
-    if (moved.length === 0) return { ok: false, error: ORDER_NOTE_MSG.moved };
+  if (r.at === "packing" && r.groupCode) return packPartIn(tx, r, args.actorId, args.note);
+  if (r.at === "shipment" && r.groupCode && move.to === "done") return shipGroupIn(tx, r, args.actorId, args.note);
+  const moved = await tx.update(request).set({ at: move.to, ...(back ? { testPrint: back.testPrint } : {}) })
+    .where(and(eq(request.id, r.id), eq(request.at, r.at))).returning({ id: request.id });
+  if (moved.length === 0) return { ok: false, error: ORDER_NOTE_MSG.moved };
+  await tx.insert(requestHistory).values(withKinds({
+    requestId: r.id, fromLabel: move.fromLabel, toLabel: move.toLabel, kind: move.kind, ...("data" in move ? { data: move.data } : {}), action: move.action, rev: r.rev, actorId: args.actorId,
+    note: [args.print ? printRunText({ ...args.print, printSize: args.print.printSize || null }) : "", args.transfer ? transferRunText({ ...args.transfer, testPrint: inTestPrint(r.testPrint) }) : "", args.note.trim()].filter(Boolean).join("\n"),
+  }));
+  if (args.print && r.at === "printing") {
+    await tx.insert(schema.printRun).values({ requestId: r.id, ...args.print, printSize: args.print.printSize || null,
+      testPrint: r.testPrint !== "none" && r.testPrint !== "approved", actorId: args.actorId });
+  }
+  if (args.transfer && r.at === "transfer") {
+    await tx.insert(schema.transferRun).values({ requestId: r.id, ...args.transfer, testPrint: r.testPrint !== "none" && r.testPrint !== "approved", actorId: args.actorId });
+  }
+  // The Filing Incharge sees the sample at the same time as Camera (owner 2026-11-11): a row for their bell.
+  if (back) {
     await tx.insert(requestHistory).values(withKinds({
-      requestId: r.id, fromLabel: move.fromLabel, toLabel: move.toLabel, kind: move.kind, ...("data" in move ? { data: move.data } : {}), action: move.action, rev: r.rev, actorId: args.actorId,
-      note: [args.print ? printRunText({ ...args.print, printSize: args.print.printSize || null }) : "", args.transfer ? transferRunText({ ...args.transfer, testPrint: inTestPrint(r.testPrint) }) : "", args.note.trim()].filter(Boolean).join("\n"),
+      requestId: r.id, fromLabel: "Cutting", toLabel: "Filing Incharge", kind: "tp_at_camera", action: TP_AT_CAMERA, note: "", rev: r.rev, actorId: args.actorId,
     }));
-    if (args.print && r.at === "printing") {
-      await tx.insert(schema.printRun).values({ requestId: r.id, ...args.print, printSize: args.print.printSize || null,
-        testPrint: r.testPrint !== "none" && r.testPrint !== "approved", actorId: args.actorId });
-    }
-    if (args.transfer && r.at === "transfer") {
-      await tx.insert(schema.transferRun).values({ requestId: r.id, ...args.transfer, testPrint: r.testPrint !== "none" && r.testPrint !== "approved", actorId: args.actorId });
-    }
-    // The Filing Incharge sees the sample at the same time as Camera (owner 2026-11-11): a row for their bell.
-    if (back) {
-      await tx.insert(requestHistory).values(withKinds({
-        requestId: r.id, fromLabel: "Cutting", toLabel: "Filing Incharge", kind: "tp_at_camera", action: TP_AT_CAMERA, note: "", rev: r.rev, actorId: args.actorId,
-      }));
-    }
-    await mergeArrivals(tx, r.id, args.actorId);
-    return { ok: true } as const;
-  });
-  // Spec 018: through Printing / Transfer / Cutting, its sizes are copied and its paper / fabric saved.
-  if (res.ok && LOCK_STAGES.includes(r.at)) lockLater(r.id);
-  if (res.ok && reachesAdmin(move.toLabel)) after(() => signal("admin"));
-  if (res.ok && reachesCustomer(move.toLabel)) after(() => signal(customerSignalId(r.customerId)));
-  if (res.ok) ringTeam(move.toLabel, r.designerId);
-  if (res.ok && back) ringTeam("Filing Incharge", null);
-  return res;
+  }
+  await mergeArrivals(tx, r.id, args.actorId);
+  return {
+    ok: true,
+    effects: () => {
+      // Spec 018: through Printing / Transfer / Cutting, its sizes are copied and its paper / fabric saved.
+      if (LOCK_STAGES.includes(r.at)) lockLater(r.id);
+      if (reachesAdmin(move.toLabel)) after(() => signal("admin"));
+      if (reachesCustomer(move.toLabel)) after(() => signal(customerSignalId(r.customerId)));
+      ringTeam(move.toLabel, r.designerId);
+      if (back) ringTeam("Filing Incharge", null);
+    },
+  };
 }
 
 /** History of a packed part waiting for the order's other parts (014). */
@@ -1136,41 +1151,34 @@ export const PACKED_WAITING = "Packed · waiting for the other parts";
  * Packed finishes one part of an order (014). Until every part is packed it stays at Packed, marked packed; the last
  * one sends them all to Shipment together (owner 2026-11-12), each with its own row.
  */
-async function packPart(r: typeof request.$inferSelect, actorId: string, note: string): Promise<FlowResult> {
+async function packPartIn(tx: Tx, r: typeof request.$inferSelect, actorId: string, note: string): Promise<InTx> {
   if (r.packedAt) return { ok: false, error: "Already packed. It goes to Shipment with the order's other articles." };
-  const res = await withTx(async (tx) => {
-    const done = await tx.update(request).set({ packedAt: new Date() })
-      .where(and(eq(request.id, r.id), eq(request.at, "packing"), isNull(request.packedAt))).returning({ id: request.id });
-    if (!done.length) return { ok: false, error: ORDER_NOTE_MSG.moved } as const;
-    const parts = await tx.select({ id: request.id, at: request.at, packedAt: request.packedAt, rev: request.rev })
-      .from(request).where(eq(request.groupCode, r.groupCode!));
-    if (!canDispatchGroup(parts)) {
-      await tx.insert(requestHistory).values(withKinds({ requestId: r.id, fromLabel: "Packed", toLabel: "Packed", kind: "packed_waiting", action: PACKED_WAITING, note: note.trim(), rev: r.rev, actorId }));
-      return { ok: true, dispatched: false } as const;
-    }
-    const go = parts.filter((p) => p.at === "packing" && p.packedAt);
-    await tx.update(request).set({ at: "shipment", packedAt: null }).where(inArray(request.id, go.map((p) => p.id)));
-    await tx.insert(requestHistory).values(withKinds(go.map((p) => ({
-      requestId: p.id, fromLabel: "Packed", toLabel: "Shipment", kind: "stage_completed" as const, data: { stage: "packing" }, action: "Packed completed", note: p.id === r.id ? note.trim() : "", rev: p.rev, actorId,
-    }))));
-    return { ok: true } as const;
-  });
-  return res.ok ? { ok: true } : res;
+  const done = await tx.update(request).set({ packedAt: new Date() })
+    .where(and(eq(request.id, r.id), eq(request.at, "packing"), isNull(request.packedAt))).returning({ id: request.id });
+  if (!done.length) return { ok: false, error: ORDER_NOTE_MSG.moved };
+  const parts = await tx.select({ id: request.id, at: request.at, packedAt: request.packedAt, rev: request.rev })
+    .from(request).where(eq(request.groupCode, r.groupCode!));
+  if (!canDispatchGroup(parts)) {
+    await tx.insert(requestHistory).values(withKinds({ requestId: r.id, fromLabel: "Packed", toLabel: "Packed", kind: "packed_waiting", action: PACKED_WAITING, note: note.trim(), rev: r.rev, actorId }));
+    return { ok: true };
+  }
+  const go = parts.filter((p) => p.at === "packing" && p.packedAt);
+  await tx.update(request).set({ at: "shipment", packedAt: null }).where(inArray(request.id, go.map((p) => p.id)));
+  await tx.insert(requestHistory).values(withKinds(go.map((p) => ({
+    requestId: p.id, fromLabel: "Packed", toLabel: "Shipment", kind: "stage_completed" as const, data: { stage: "packing" }, action: "Packed completed", note: p.id === r.id ? note.trim() : "", rev: p.rev, actorId,
+  }))));
+  return { ok: true };
 }
 
 /** Shipment dispatches an order's parts together (owner 2026-11-12): every part at Shipment, each with a "Dispatched" row. */
-async function shipGroup(r: typeof request.$inferSelect, actorId: string, note: string): Promise<FlowResult> {
-  const res = await withTx(async (tx) => {
-    const go = await tx.update(request).set({ at: "done" })
-      .where(and(eq(request.groupCode, r.groupCode!), eq(request.at, "shipment"))).returning({ id: request.id, rev: request.rev });
-    if (!go.some((p) => p.id === r.id)) return { ok: false, error: ORDER_NOTE_MSG.moved } as const;
-    await tx.insert(requestHistory).values(withKinds(go.map((p) => ({
-      requestId: p.id, fromLabel: "Shipment", toLabel: "Dispatched", kind: "stage_completed" as const, data: { stage: "shipment" }, action: "Shipment completed", note: p.id === r.id ? note.trim() : "", rev: p.rev, actorId,
-    }))));
-    return { ok: true } as const;
-  });
-  if (res.ok) { after(() => signal(customerSignalId(r.customerId))); ringAdmin(); }
-  return res;
+async function shipGroupIn(tx: Tx, r: typeof request.$inferSelect, actorId: string, note: string): Promise<InTx> {
+  const go = await tx.update(request).set({ at: "done" })
+    .where(and(eq(request.groupCode, r.groupCode!), eq(request.at, "shipment"))).returning({ id: request.id, rev: request.rev });
+  if (!go.some((p) => p.id === r.id)) return { ok: false, error: ORDER_NOTE_MSG.moved };
+  await tx.insert(requestHistory).values(withKinds(go.map((p) => ({
+    requestId: p.id, fromLabel: "Shipment", toLabel: "Dispatched", kind: "stage_completed" as const, data: { stage: "shipment" }, action: "Shipment completed", note: p.id === r.id ? note.trim() : "", rev: p.rev, actorId,
+  }))));
+  return { ok: true, effects: () => { after(() => signal(customerSignalId(r.customerId))); ringAdmin(); } };
 }
 
 /**

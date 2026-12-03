@@ -1,0 +1,112 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { isOffline, onConnectivity, probe } from "@/lib/offline/connectivity";
+import { offlineDb } from "@/lib/offline/db";
+import { claimDevice } from "@/lib/offline/owner";
+import { watchPictures } from "@/lib/offline/pictures";
+import { offlinePages } from "@/lib/offline/pages";
+import { asSyncing } from "@/lib/offline/activity";
+import { warmAllLists } from "@/lib/offline/warm-lists";
+import { readStamp } from "@/lib/offline/read";
+import { isIdle } from "@/lib/idle";
+import { refreshOrderSummaries } from "@/lib/offline/orders";
+import { onSynced, startRunner, syncNow } from "@/lib/offline/runner";
+
+type OfflineCtx = { userId: string; userHash: string | null; othersWaiting: number; syncNow: () => Promise<void>;
+  /** Saves every page of the account again now (the Sync tap: fresh data everywhere, FR-023). */
+  saveAllPages: () => void };
+const Ctx = createContext<OfflineCtx | null>(null);
+/** The signed-in account's offline state (spec 019); null outside the staff app. */
+export const useOfflineSession = () => useContext(Ctx);
+
+/**
+ * Spec 019: the device's pending list and sender for the signed-in staff account. Claims the device for this account
+ * (wipes another account's copies, FR-010), asks the browser to keep the data (FR-011), starts the sender and refreshes
+ * the page after actions reached the server.
+ */
+/** Even with no change seen, everything is checked once a day. */
+const FULL_CHECK_MS = 24 * 60 * 60 * 1000;
+
+/** Asks the service worker to save every menu page of the account (not when offline). */
+function saveAllPages(pages: string) {
+  if (isOffline() || !navigator.serviceWorker) return;
+  const urls = offlinePages(pages.split("|"));
+  // Counted as syncing until the service worker says it is done. No service worker running (the dev server, or not
+  // installed yet): nothing to do. Never `serviceWorker.ready`: it waits for ever when there is none (owner saw
+  // "Syncing…" for 6 minutes, 2026-12-02).
+  void asSyncing(async () => {
+    const r = await navigator.serviceWorker.getRegistration("/app/");
+    const sw = r?.active;
+    if (!sw) return;
+    await new Promise<void>((done) => {
+      const ch = new MessageChannel();
+      // Done when the service worker answers, after 2 minutes at most, or as soon as the device goes offline.
+      const finish = () => { clearTimeout(stop); off(); done(); };
+      const stop = setTimeout(finish, 120_000);
+      const off = onConnectivity(() => { if (isOffline()) finish(); });
+      ch.port1.onmessage = finish;
+      sw.postMessage({ type: "warm", urls }, [ch.port2]);
+    });
+  }).catch(() => undefined);
+}
+
+export function OfflineSession({ userId, pages, admin = false, children }: { userId: string;
+  /** Admin: every order's summary is kept for offline search (FR-004a). */
+  admin?: boolean;
+  /** The account's menu pages joined by "|": kept on this device (all but Administration / Reports). */
+  pages: string; children: ReactNode }) {
+  const router = useRouter();
+  const [state, setState] = useState<{ userHash: string | null; othersWaiting: number }>({ userHash: null, othersWaiting: 0 });
+
+  useEffect(() => {
+    let stop: (() => void) | null = null;
+    let alive = true;
+    void (async () => {
+      const c = await claimDevice(userId);
+      if (!alive) return;
+      setState(c);
+      // A page that came from the server is fresh data: that counts as a sync ("Last sync: just now"). Only when the
+      // server really answers: a page opened from the saved copy must not move the time (owner 2026-12-02).
+      if (!isOffline() && (await probe())) await offlineDb.meta.update("owner", { lastSyncAt: Date.now() });
+      stop = startRunner({ userId, userHash: c.userHash });
+      // Android may clear site data under storage pressure; ask once to keep it (no prompt in Chrome).
+      void navigator.storage?.persist?.().catch(() => false);
+    })();
+    // Every menu page of the account is saved in the background: on open, every 15 minutes while shown, after a sync.
+    // Neon free plan counts the hours the database is awake (owner 2026-12-02): a device nobody touched for 15 minutes
+    // (a kiosk tablet at night) sends nothing in the background, so the database can sleep.
+    const warm = () => {
+      if (document.visibilityState !== "visible" || isIdle()) return;
+      void (async () => {
+        // T066 (owner 2026-12-03, "Vercel / Neon kam se kam"): one small call first. Nothing changed since the last
+        // full save (and that was within a day): nothing else is asked. A day at most, in case a change was missed.
+        const stamp = await readStamp();
+        const meta = await offlineDb.meta.get("owner");
+        if (!alive) return;
+        if (stamp && meta?.lastStamp === stamp && Date.now() - (meta.lastFullAt ?? 0) < FULL_CHECK_MS) return;
+        saveAllPages(pages);
+        if (admin) void asSyncing(refreshOrderSummaries).catch(() => undefined);
+        // Every page's first 50 rows (the work page all), confirmations and shortfalls: full details, new / changed
+        // only. The whole job counts as syncing, listing the pages too (not only the downloads). Up to 10 minutes.
+        const ok = await asSyncing(() => warmAllLists(offlinePages(pages.split("|")), () => alive), 10 * 60 * 1000).catch(() => false);
+        // Only a save that went through to the end counts; one cut short (offline, closed) runs again next time.
+        if (ok && stamp) await offlineDb.meta.update("owner", { lastStamp: stamp, lastFullAt: Date.now() });
+      })();
+    };
+    const first = setTimeout(warm, 5000);
+    // A new app version took over: its pages are saved again straight away (T051).
+    const updated = () => saveAllPages(pages);
+    navigator.serviceWorker?.addEventListener("controllerchange", updated);
+    // Every 15 minutes (owner 2026-12-02: fewer database requests); also on open and after every sync.
+    const every = setInterval(warm, 15 * 60 * 1000);
+    const off = onSynced(() => { router.refresh(); warm(); });
+    // Internet back: fresh data for the page shown, in place. Not a page reload: what is typed in a form stays.
+    const back = onConnectivity(() => { if (!isOffline()) router.refresh(); });
+    const pictures = watchPictures();
+    return () => { alive = false; stop?.(); off(); back(); pictures(); clearTimeout(first); clearInterval(every); navigator.serviceWorker?.removeEventListener("controllerchange", updated); };
+  }, [userId, router, pages, admin]);
+
+  return <Ctx.Provider value={{ userId, ...state, syncNow, saveAllPages: () => saveAllPages(pages) }}>{children}</Ctx.Provider>;
+}

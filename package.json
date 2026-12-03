@@ -4,7 +4,8 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "next build && serwist build serwist.config.mjs",
+    "typecheck:sw": "tsc -p src/sw/tsconfig.json",
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",
@@ -13,11 +14,13 @@
     "db:migrate": "drizzle-kit migrate",
     "seed:admin": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --env-file=.env.local scripts/seed-admin.ts",
     "seed:catalog": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --env-file=.env.local scripts/seed-catalog.ts",
+    "cleanup:offline-op": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --env-file=.env.local scripts/cleanup-offline-op.ts",
     "seed:dev-users": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --env-file=.env.local scripts/seed-dev-users.ts"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.2.0",
     "better-auth": "^1.7.11",
+    "dexie": "^4.4.7",
     "drizzle-orm": "^0.45.4",
     "exceljs": "^4.4.0",
     "firebase": "^12.19.0",
@@ -35,14 +38,18 @@
   },
   "devDependencies": {
     "@playwright/test": "^1.64.1",
+    "@serwist/cli": "^9.6.0",
+    "@serwist/next": "^9.6.0",
     "@tailwindcss/turbopack": "^4",
     "@types/node": "^24.19.2",
     "@types/pdfmake": "^0.3.3",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "drizzle-kit": "^0.31.11",
+    "esbuild": "^0.28.2",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
+    "serwist": "^9.6.0",
     "tailwindcss": "^4",
     "typescript": "^5",
     "vitest": "^5.0.5"

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, type ReactNode } from "react";
+import { useOffline } from "@/lib/offline/connectivity";
 import { MoreNote, useEndReached, useScrollMore } from "./ScrollMore";
 import { PanelResizer } from "./PanelResizer";
 
@@ -60,7 +61,9 @@ export function DataTable<R>({
   // would always count as seen and every page would load at once (owner 2026-11-18).
   const root = fit ? undefined : box;
   const local = useScrollMore<HTMLDivElement>(more ? 0 : rows.length, { root, keep: more ? 0 : at + 1 });
-  const server = useEndReached<HTMLDivElement>(more && rows.length < more.total ? more.onEnd : undefined, rows.length, root);
+  // Spec 019: with no internet nothing more can load, so it is not asked for (owner 2026-12-02: "loading 50-172" spun).
+  const offline = useOffline();
+  const server = useEndReached<HTMLDivElement>(more && rows.length < more.total && !offline ? more.onEnd : undefined, rows.length, root);
   const count = more ? rows.length : local.count;
   const total = more ? Math.max(more.total, rows.length) : rows.length;
   const endRef = more ? server.endRef : local.endRef;
@@ -105,7 +108,11 @@ export function DataTable<R>({
           </tbody>
         </table>
         {count < total && (
-          <div ref={endRef} className="px-3 py-2.5 text-center text-xs text-muted"><MoreNote count={count} total={total} /></div>
+          <div ref={endRef} className="px-3 py-2.5 text-center text-xs text-muted">
+            {more && offline
+              ? <>No internet connection · {count} of {total} shown. The rest loads when the internet is back.</>
+              : <MoreNote count={count} total={total} />}
+          </div>
         )}
       </div>
       {has && panel}

@@ -3,7 +3,7 @@
 import { activeMachineNames, printListsFor, transferLists } from "@/lib/admin/queries";
 import type { TransferLists } from "@/lib/domain/transfer";
 import type { PrintLists } from "@/lib/domain/printing";
-import { checkPrintRun, checkTransferRun, type PrintRunData, type TransferRunData } from "@/lib/requests/runs";
+import { completeOrderStageFor, staffActionFor } from "@/lib/requests/stage-actions";
 import type { RunRef } from "@/lib/domain/last-run";
 import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { refresh } from "next/cache";
@@ -11,6 +11,8 @@ import { z } from "zod";
 import { canRaise } from "@/lib/domain/confirmation";
 import { confirmationsOf, type CfView } from "@/lib/requests/confirmations";
 import { requireStaff } from "@/lib/auth/guards";
+import { canAccess } from "@/lib/domain/access";
+import { roleOnPage } from "@/lib/domain/nav";
 import { db, schema, withTx } from "@/lib/db/client";
 import { allowedActions, type Actor, type MockupAction } from "@/lib/domain/mockup-flow";
 import { allowedOrderActions, inTestPrint, isMachine, testPrintReturn, type OrderAction, type Route } from "@/lib/domain/order-flow";
@@ -24,7 +26,7 @@ import { listFilter } from "@/lib/requests/lists";
 import { DraftFile, ListPageInput, ShareFile } from "@/lib/requests/schemas";
 import { forwardLock, forwardMoves } from "@/lib/domain/articles";
 import {
-  adminReply, applyArticleAssign, changeDeadline, decideTestPrintChange, applyMockupAction, cancelHeldPart as cancelPart, dispatchPackedParts, applyStageDecision, decideArticleChange, reopenArticle, markAdminWaitingHandled, markDesignerHandled, markMessageHandled, staffMessage, applyOrderAction, completeStage, filingDesigners, filingTeam, allDesigners, mockupDesigners, previousOrder, printFolder, reuseSource, revisionFolder,
+  adminReply, applyArticleAssign, changeDeadline, decideTestPrintChange, cancelHeldPart as cancelPart, dispatchPackedParts, applyStageDecision, decideArticleChange, reopenArticle, markAdminWaitingHandled, markDesignerHandled, markMessageHandled, staffMessage, filingDesigners, filingTeam, allDesigners, mockupDesigners, previousOrder, printFolder, reuseSource, revisionFolder,
   type FlowResult,
   DRAFT_FOLDER,
 } from "@/lib/requests/workflow";
@@ -263,8 +265,10 @@ async function inchargeNames() {
 }
 
 /** Request + the actions this person may take, for the staff detail panel. */
-export async function staffRequestDetail(code: string): Promise<StaffDetail | null> {
-  const s = await requireStaff();
+export async function staffRequestDetail(code: string, page?: string): Promise<StaffDetail | null> {
+  const s0 = await requireStaff();
+  // Background saving names the list it read the order from: an Incharge + Designer gets that page's hat (roleOnPage).
+  const s = page ? { ...s0, activeRole: roleOnPage(s0.user.roles, s0.activeRole, String(page).slice(0, 60)) } : s0;
   const full = await getRequest(code);
   if (!full || !(canView(s, full) || canViewProduction(s, full))) return null;
   const r = visibleTo(full, chatsOf(s, full), s.activeRole === "admin", s.user.id);
@@ -339,60 +343,11 @@ export async function staffRequestDetail(code: string): Promise<StaffDetail | nu
       || (r.type === "order" && actions.includes("forward")) ? await inchargeNames() : undefined };
 }
 
-const ActionInput = z.object({
-  code: z.string().min(1).max(20),
-  action: z.enum(["forward", "ask", "send", "admin_approve", "assign", "approve", "submit", "back", "produce", "reuse", "release", "checked",
-    "test_print", "tp_photos", "tp_ok", "tp_send"]),
-  /** Forward of an order: "Test print needed" (default yes; spec 012). */
-  testPrint: z.boolean().optional(),
-  /** Test print: Printing (default) or straight to Cutting. */
-  stage: z.enum(["printing", "cutting"]).optional(),
-  note: z.string().max(5000),
-  designerId: z.string().max(64).nullish(),
-  /** Article-wise mockups (013): each revision picture names its article. */
-  // An order's print files may be a whole folder on the office server (owner 2026-11-07: 100+ CDR / AI files).
-  files: z.array(z.union([DraftFile.extend({ itemId: z.string().uuid().nullish() }), ShareFile])).max(5000).optional(),
-  /** Article-wise submit: last pictures the designer keeps in the new revision (owner 2026-10-28). */
-  keep: z.array(z.string().uuid()).max(100).optional(),
-  /** Article-wise submit straight to Admin instead of the Incharge (owner 2026-11-03). */
-  toAdmin: z.boolean().optional(),
-  /** Article-wise submit: the main picture of each article (a draft id or a kept picture id; owner 2026-11-03). */
-  mains: z.array(z.string().uuid()).max(100).optional(),
-  /** Article-wise submit to the Filing Incharge for review (owner 2026-11-03). */
-  toFiling: z.boolean().optional(),
-  routes: z.record(z.string().uuid(), z.enum(["printing", "cutting"])).optional(),
-  /** The chat message this move answers (a send-back written as a reply). */
-  replyTo: z.string().max(120).nullish(),
-  /** An order's Submit: who checks it, "checker" (default), "incharge" or a filing team member's id (owner 2026-11-07). */
-  checkTo: z.string().max(64).nullish(),
-  /** Admin sending test print photos back (owner 2026-11-11). */
-  backTo: z.enum(["camera", "designer", "incharge"]).nullish(),
-  /** An order's Submit: the print machine (owner 2026-11-11). */
-  machine: z.string().max(60).nullish(),
-  /** An order's first Assign by Admin: the deadline date, YYYY-MM-DD (owner 2026-11-11). */
-  deadline: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Choose the deadline date.").nullish(),
-});
-
 /** Runs a staff workflow action (forward, assign, submit, approve, send, back, ask). */
 export const runStaffAction = safe(async function runStaffAction(input: unknown): Promise<FlowResult> {
   const s = await requireStaff();
-  const actor = actorOf(s);
-  const p = ActionInput.safeParse(input);
-  if (!actor || !p.success) return { ok: false, error: p.success ? "Not allowed." : p.error.issues[0].message };
-  const r = await db().query.request.findFirst({ where: eq(schema.request.code, p.data.code) });
-  if (!r) return { ok: false, error: "Request not found." };
-  if (p.data.action === "ask" && r.openMessage) return { ok: false, error: "Reply to the customer's message first." };
-  // Office server files are only an order's print files (the designer's Submit); everything else stays in the cloud.
-  const shared = (p.data.files ?? []).filter((f) => f.provider === "share").length;
-  if (shared && (r.type !== "order" || p.data.action !== "submit")) return { ok: false, error: "Not allowed." };
-  if ((p.data.files?.length ?? 0) - shared > 100) return { ok: false, error: "Too many files: at most 100 pictures." };
-  const res = r.type === "mockup"
-    ? (["produce", "reuse", "release"].includes(p.data.action)
-      ? { ok: false as const, error: "Not allowed." }
-      : await applyMockupAction({ ...p.data, action: p.data.action as MockupAction, actor, actorId: s.user.id }))
-    : (p.data.action === "send"
-      ? { ok: false as const, error: "Not allowed." }
-      : await applyOrderAction({ ...p.data, action: p.data.action as OrderAction, actor, actorId: s.user.id }));
+  // Shared with /api/sync (spec 019: a move pressed with no internet), so both accept exactly the same.
+  const res = await staffActionFor(s, input);
   if (res.ok) refresh();
   return res;
 });
@@ -470,40 +425,10 @@ const printRunsOf = (requestId: string) => db().select().from(schema.printRun)
 
 export const completeOrderStage = safe(async function completeOrderStage(code: string, note: string, print?: unknown): Promise<FlowResult> {
   const s = await requireStaff();
-  let run: PrintRunData | undefined;
-  // Printing fills in its form before Transfer (owner 2026-11-12); the server checks it against Admin's lists.
-  if (s.activeRole === "printing") {
-    // The machine is the one the designer / Incharge chose on the order (owner 2026-11-12), never Printing's pick.
-    const order = await db().query.request.findFirst({ where: eq(schema.request.code, String(code).slice(0, 20)) });
-    const c = await checkPrintRun(print, order?.machine ?? "");
-    if ("error" in c) return { ok: false, error: c.error };
-    run = c.run;
-  }
-  // Transfer fills in its form before Cutting (owner 2026-11-12).
-  let tr: TransferRunData | undefined;
-  if (s.activeRole === "transfer") {
-    const o = await db().query.request.findFirst({ where: eq(schema.request.code, String(code).slice(0, 20)), columns: { testPrint: true } });
-    const c = await checkTransferRun(print, inTestPrint(o?.testPrint ?? "none"));
-    if ("error" in c) return { ok: false, error: c.error };
-    tr = c.run;
-  }
-  // Finishing checks every Finishing instruction of the artwork (Y) before Packing (owner 2026-11-16).
-  let checked = "";
-  if (s.activeRole === "finishing") {
-    const order = await db().query.request.findFirst({ where: eq(schema.request.code, String(code).slice(0, 20)) });
-    const art = order ? await db().query.orderArtwork.findFirst({ where: eq(schema.orderArtwork.requestId, order.id) }) : null;
-    const want = (art?.instructions ?? []).filter((x) => x.dept === "finishing").map((x) => x.text);
-    if (want.length) {
-      const p = z.object({ checks: z.array(z.string().max(300)).max(40) }).safeParse(print);
-      const yes = new Set(p.success ? p.data.checks : []);
-      const missing = want.filter((t) => !yes.has(t));
-      if (missing.length) return { ok: false, error: `Check every finishing instruction first: ${missing.join(", ")}.` };
-      checked = `Finishing checks: ${want.map((t) => `Y · ${t}`).join(", ")}`;
-    }
-  }
-  const res = await completeStage({ code: String(code).slice(0, 20), role: s.activeRole, actorId: s.user.id, note: [checked, String(note).slice(0, 5000)].filter(Boolean).join("\n"), print: run, transfer: tr });
+  // The work itself is shared with /api/sync (spec 019: a device's offline Complete), so both accept the same.
+  const res = await completeOrderStageFor(s, code, note, print);
   if (res.ok) refresh();
-  return res;
+  return res.ok ? { ok: true } : { ok: false, error: res.error };
 });
 
 type Viewer = Awaited<ReturnType<typeof requireStaff>>;
@@ -729,6 +654,23 @@ export const markDesignerMessageHandled = safe(async function markDesignerMessag
  * The next page of a staff request list (scroll, search, Mockups/Orders), with the filter the page itself uses for
  * this user and role. Null for pages without a list.
  */
+/**
+ * Spec 019: a page of a list for saving it on the device in the background. Like `moreRequests`, but a page this
+ * account may not open (an Incharge + Designer's other hat) answers null instead of redirecting, so saving never moves
+ * the user to another page.
+ */
+export async function offlineListPage(page: string, input: unknown): Promise<RequestPage | null> {
+  const s = await requireStaff();
+  const { user } = s;
+  // Read as the role that page is worn in, not the open page's (Incharge + Designer, owner 2026-12-03).
+  const activeRole = roleOnPage(user.roles, s.activeRole, String(page).slice(0, 60));
+  if (!canAccess(user, activeRole, `/app/${String(page).slice(0, 60)}`)) return null;
+  const filter = listFilter(activeRole, user.department, user.id, page);
+  const p = ListPageInput.safeParse(input);
+  if (!filter || !p.success) return null;
+  return listRequestPage(filter, p.data);
+}
+
 export async function moreRequests(page: string, input: unknown): Promise<RequestPage | null> {
   const { user, activeRole } = await requireStaff(`/app/${page}`);
   const filter = listFilter(activeRole, user.department, user.id, page);

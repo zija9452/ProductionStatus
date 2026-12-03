@@ -122,7 +122,7 @@ export function PrintRunForm({ d, lists, label, onDone, onBusy, submit }: { d: R
     setBusy(false); onBusy?.(false);
     if (!res.ok) return setError(res.error);
     if (v.sizeUnit) keepUnit(v.sizeUnit);
-    toast(`${d.r.code} · ${label}`);
+    toast(`${d.r.code} · ${label}${"queued" in res && res.queued ? " · will send when online" : ""}`);
     onDone();
   }
 
