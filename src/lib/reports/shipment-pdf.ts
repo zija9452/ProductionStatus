@@ -1,7 +1,7 @@
 import type { Content } from "pdfmake/interfaces";
 import { boxLines, LINE_HEADERS, lineCells, rangeLabel } from "./shipment-excel";
 import type { ShipmentReportData, ShipmentReportQuery } from "./shipment-report";
-import { band, BODY_PT, gridLayout, headRow, renderPdf } from "./pdf-kit";
+import { band, BODY_PT, gridLayout, headRow, renderPdf, wrapGap } from "./pdf-kit";
 
 /**
  * Shipment report PDF in the owner's format (2026-11-21, from their printed report): each box one bordered grid; on
@@ -22,7 +22,7 @@ export async function shipmentReportPdf(q: ShipmentReportQuery, r: ShipmentRepor
           band(n, l1, true, 9), band(n, l2, false, 8), band(n, l3, true, 8),
           headRow(LINE_HEADERS),
           ...b.lines.map((l) => lineCells(l).map((c, k) => ({
-            text: String(c), fontSize: BODY_PT, verticalAlignment: "middle" as const, ...(k === 5 ? { alignment: "center" as const } : {}),
+            text: String(c), fontSize: BODY_PT, verticalAlignment: "middle" as const, ...wrapGap(BODY_PT), ...(k === 5 ? { alignment: "center" as const } : {}),
           }))),
         ],
       },

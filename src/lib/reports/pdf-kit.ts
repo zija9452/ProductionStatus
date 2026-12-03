@@ -14,6 +14,13 @@ pdfmake.setLocalAccessPolicy((p) => STD.has(p));
 export const INK = "#000000", GRID = "#000000", BAND = "#d9d9d9", HEAD = "#c9c9c9", MUTED = "#6b6b6b";
 export const HEAD_PT = 6.5, BODY_PT = 5.5;
 
+/**
+ * Room between the lines of a value that wraps in its box, as in the Shipment plan (lineHeight 1.3), and only there
+ * (owner 2026-12-03): the extra 0.3 line that pdfmake leaves under the last line is taken back, so a one-line row keeps
+ * its height. 0.925 = Helvetica's line height per point (ascender − descender).
+ */
+export const wrapGap = (fontSize: number) => ({ lineHeight: 1.3, margin: [0, 0, 0, -0.3 * 0.925 * fontSize] as [number, number, number, number] });
+
 /** A grey band across all `n` columns, centred (a box's or a customer's heading line). */
 export const band = (n: number, text: string, bold: boolean, fontSize: number, fill = BAND): TableCell[] =>
   [{ text, bold, fontSize, alignment: "center", verticalAlignment: "middle", fillColor: fill, colSpan: n, margin: [0, 1, 0, 1] }, ...Array.from({ length: n - 1 }, () => ({}))];

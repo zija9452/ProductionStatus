@@ -1,7 +1,7 @@
 import type { Content, TableCell } from "pdfmake/interfaces";
 import { customerLine, generatedLabel, orderCells, PENDING_HEADERS, totalsLine } from "./pending-excel";
 import type { PendingReportData } from "./pending-report";
-import { band, BAND, gridLayout, headRow, renderPdf } from "./pdf-kit";
+import { band, BAND, gridLayout, headRow, renderPdf, wrapGap } from "./pdf-kit";
 /** Row content (owner 2026-11-24): 5.5pt, normal weight (bold was tried and dropped). */
 const ROW_PT = 5.5;
 /** Qty, Balance, Current Dept Qty and Shortfall Dept Qty a little bigger (owner 2026-11-24). */
@@ -30,7 +30,7 @@ export async function pendingReportPdf(r: PendingReportData): Promise<Buffer> {
       const lineHeight = QTY_PT / fontSize;
       return { stack: lines.map((t, i) => ({ text: t, noWrap: true, lineHeight, margin: [0, 0, 0, i < lines.length - 1 ? 3 : 0], ...align })), fontSize, verticalAlignment: "middle" };
     }
-    return { text: String(c), fontSize, verticalAlignment: "middle", ...align };
+    return { text: String(c), fontSize, verticalAlignment: "middle", ...wrapGap(fontSize), ...align };
   };
 
   const head: Content = {

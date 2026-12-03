@@ -547,7 +547,7 @@ export async function applyCustomerOnRev(args: {
 }
 
 /** History actions of a change request on an approved article (owner 2026-11-05). */
-export const CHANGE_ACTION = { asked: "Change requested", accepted: "Change accepted", declined: "Change declined" } as const;
+const CHANGE_ACTION = { asked: "Change requested", accepted: "Change accepted", declined: "Change declined" } as const;
 
 /**
  * The customer asks for a change on an approved article (owner 2026-11-05): approve another Rev they were sent, or
@@ -674,8 +674,8 @@ export async function reopenArticle(args: { code: string; itemId: string; note: 
 }
 
 /** History actions of Admin reopening an approved article: back to the customer, or with the customer's changes. */
-export const REOPENED = "Reopened for customer";
-export const REOPENED_CHANGES = "Reopened for changes";
+const REOPENED = "Reopened for customer";
+const REOPENED_CHANGES = "Reopened for changes";
 
 /** Admin writes to the customer without moving the request (answers an open customer message), with optional files. */
 export async function adminReply(
@@ -782,7 +782,7 @@ export async function markMessageHandled(requestId: string, authorId: string, re
 }
 
 /** In `request.designerWaiting`: the Admin wrote to the Incharge. */
-export const ADMIN_WAITING = "admin";
+const ADMIN_WAITING = "admin";
 
 /**
  * The Incharge closes the Admin's or a designer's message without replying (it only said "ok"); the request leaves
@@ -1076,7 +1076,7 @@ export async function filingDesigners() {
 /** Spec 019: a write that ran inside a caller's transaction, with what to do once that transaction has committed. */
 export type InTx = FlowResult & { effects?: () => void };
 
-export type CompleteStageArgs = {
+type CompleteStageArgs = {
   code: string; role: string; actorId: string; note: string; print?: PrintRunInput;
   /** Transfer's form (owner 2026-11-12). */
   transfer?: { shrinked: boolean; tpChecked: boolean; temperature: string; speed: string; machine: string };
@@ -1145,7 +1145,7 @@ export async function completeStageIn(tx: Tx, args: CompleteStageArgs): Promise<
 }
 
 /** History of a packed part waiting for the order's other parts (014). */
-export const PACKED_WAITING = "Packed · waiting for the other parts";
+const PACKED_WAITING = "Packed · waiting for the other parts";
 
 /**
  * Packed finishes one part of an order (014). Until every part is packed it stays at Packed, marked packed; the last
@@ -1230,7 +1230,7 @@ export async function cancelHeldPart(args: { code: string; note: string; actorId
  * new order, in the same transaction as the approval. Admin's bell: "OR-n-k · design approved, ready to start".
  * Returns how many parts were released (the caller rings Admin after the commit).
  */
-export async function releaseHeld(tx: Tx, itemId: string, actorId: string): Promise<number> {
+async function releaseHeld(tx: Tx, itemId: string, actorId: string): Promise<number> {
   const parts = await tx.update(request).set({ at: "admin", holdItemId: null })
     .where(and(eq(request.holdItemId, itemId), eq(request.at, "hold"))).returning({ id: request.id, rev: request.rev });
   if (parts.length) {

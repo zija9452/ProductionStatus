@@ -61,41 +61,37 @@ import { hiddenCodes, useOutbox } from "@/lib/offline/hooks";
 
 const when = (d: Date | string) => ampm(new Date(d).toLocaleString("en-GB", { timeZone: "Asia/Karachi", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true }));
 
-/** Inbox reason groups. */
-type ReasonKey = "message" | "review" | "new" | "changes" | "replied" | "other";
-
-/** Inbox reason (prototype `reason`) with its filter group. */
-function reasonOf(r: RequestRow): { key: ReasonKey; label: string; tone: PillTone } {
+/** Inbox reason (prototype `reason`): label and tone. */
+function reason(r: RequestRow): [string, PillTone] {
   const a = r.lastAction?.action ?? "";
-  if (r.openMessage) return { key: "message", label: "Customer message", tone: "bad" };
-  if (r.inchargeMessage) return { key: "message", label: "Incharge message", tone: "bad" };
-  if (r.designerMessage.length) return { key: "message", label: `Message from ${r.designerMessage.join(", ")}`, tone: "bad" };
+  if (r.openMessage) return ["Customer message", "bad"];
+  if (r.inchargeMessage) return ["Incharge message", "bad"];
+  if (r.designerMessage.length) return [`Message from ${r.designerMessage.join(", ")}`, "bad"];
   // Test print (spec 012)
-  if (r.testPrint === "printing") return { key: "other", label: `🧪 Test print · ${orderHolderLabel(r.at)}`, tone: "prog" };
+  if (r.testPrint === "printing") return [`🧪 Test print · ${orderHolderLabel(r.at)}`, "prog"];
   // Owner 2026-11-16: the sample is with Camera; the Filing Incharge waits for the photos.
-  if (r.testPrint === "ready" && r.at === "camera") return { key: "other", label: "Waiting for test print photos", tone: "prog" };
-  if (r.testPrint === "ready" && r.at === "incharge") return { key: "review", label: "Test print photos · check, send to Admin", tone: "ok" };
-  if (r.testPrint === "ready" && r.at === "admin") return { key: "review", label: "Test print photos · send to customer", tone: "ok" };
-  if (r.testPrint === "customer") return { key: "other", label: "Test print with customer", tone: "prog" };
-  if (r.testPrint === "approved" && r.at === "incharge" && !r.pendingRev) return { key: "review", label: "Test print approved · make all sizes", tone: "ok" };
+  if (r.testPrint === "ready" && r.at === "camera") return ["Waiting for test print photos", "prog"];
+  if (r.testPrint === "ready" && r.at === "incharge") return ["Test print photos · check, send to Admin", "ok"];
+  if (r.testPrint === "ready" && r.at === "admin") return ["Test print photos · send to customer", "ok"];
+  if (r.testPrint === "customer") return ["Test print with customer", "prog"];
+  if (r.testPrint === "approved" && r.at === "incharge" && !r.pendingRev) return ["Test print approved · make all sizes", "ok"];
   // Article-wise: the request's revision count means nothing to people; say who submitted (owner 2026-10-28).
   if (r.articleWise && /^Submitted Rev \d+/.test(a)) {
-    return { key: "review", label: `Submitted by ${r.lastAction!.fromLabel.replace(/^.* · /, "")}`, tone: "ok" };
+    return [`Submitted by ${r.lastAction!.fromLabel.replace(/^.* · /, "")}`, "ok"];
   }
   if (r.pendingRev && (r.at === "admin" || r.at === "incharge") && !r.articleWise) {
     // A test print file is numbered by TP Rev, not by the designer's uploads (owner 2026-11-06).
     const n = r.type === "order" ? `${inTestPrint(r.testPrint) ? "TP " : ""}Rev ${listPrintVersion(r) ?? tpRevNow(r.tpChanges)}` : `Rev ${r.pendingRev}`;
-    return { key: "review", label: `Ready for review · ${n}`, tone: "ok" };
+    return [`Ready for review · ${n}`, "ok"];
   }
-  if (a === "Submitted") return { key: "new", label: "New request", tone: "new" };
+  if (a === "Submitted") return ["New request", "new"];
   // Article-wise: which article the step was about.
   const art = r.lastAction?.article ? `Article ${r.lastAction.article} · ` : "";
-  if (/back|issue/i.test(a)) return { key: "changes", label: `${art}Sent back by ${r.lastAction!.fromLabel}`, tone: "bad" };
-  if (/changes/i.test(a)) return { key: "changes", label: "Customer wants changes", tone: "bad" };
-  if (/replied/i.test(a)) return { key: "replied", label: "Customer replied", tone: "prog" };
-  return { key: "other", label: `${art}${a}`, tone: "prog" };
+  if (/back|issue/i.test(a)) return [`${art}Sent back by ${r.lastAction!.fromLabel}`, "bad"];
+  if (/changes/i.test(a)) return ["Customer wants changes", "bad"];
+  if (/replied/i.test(a)) return ["Customer replied", "prog"];
+  return [`${art}${a}`, "prog"];
 }
-const reason = (r: RequestRow): [string, PillTone] => { const x = reasonOf(r); return [x.label, x.tone]; };
 
 const TypeTag = ({ r }: { r: Pick<RequestRow, "type" | "kind" | "testPrint" | "at"> & { cfHolder?: string | null } }) => (
   <span className="inline-flex flex-wrap items-center gap-1">
@@ -296,7 +292,7 @@ function MergedHere({ total, sfs, stage, partsByItem }: { total: number; sfs: St
 }
 
 /** The whole order's pieces (owner 2026-11-13); what is out for redo is said in "You should receive". */
-function QtyHere({ total }: { total: number; sfs?: StaffDetail["orderShortfalls"] }) {
+function QtyHere({ total }: { total: number }) {
   return <>{total} pcs</>;
 }
 
@@ -484,7 +480,7 @@ const AddonOf = ({ code }: { code?: string | null }) => (code ? <span className=
  * date, Order type, Customer, …; Cutting: Order #, Transfer date, Customer, Order type, … Then Order name, Priority,
  * Deadline, Quantity, Fabric, Categories, Products, Style & Cut. The date is when the stage before handed it on.
  */
-function StageFields({ r, stage, tRuns, sfs, addonOf }: { r: RequestDetail; stage: "transfer" | "cutting"; tRuns?: StaffDetail["transferRuns"]; sfs: StaffDetail["orderShortfalls"]; addonOf?: string | null }) {
+function StageFields({ r, stage, tRuns, addonOf }: { r: RequestDetail; stage: "transfer" | "cutting"; tRuns?: StaffDetail["transferRuns"]; addonOf?: string | null }) {
   const [from, label] = stage === "transfer" ? ["Printing", "Print date"] : ["Transfer", "Transfer date"];
   const done = [...r.history].reverse().find((h) => isStageDone(h, from.toLowerCase()));
   const type = <F k="Order type"><TypeTag r={r} /><AddonOf code={addonOf} /></F>;
@@ -499,7 +495,7 @@ function StageFields({ r, stage, tRuns, sfs, addonOf }: { r: RequestDetail; stag
       <F k="Order name">{r.title}<OldTag on={r.oldDesign} /></F>
       <F k="Priority">{r.rush ? "Rush" : "Normal"}</F>
       <F k="Deadline"><DeadlineField r={r} admin={false} onDone={() => {}} /></F>
-      <F k="Quantity"><QtyHere total={orderQty(r)} sfs={sfs} /></F>
+      <F k="Quantity"><QtyHere total={orderQty(r)} /></F>
       <F k="Fabric">{uniq(r.items.map((i) => (i.fabric ? `${i.fabric}${i.colorType === "neon" ? " · Neon colors" : ""}` : ""))) || "–"}</F>
       <F k="Categories">{uniq(r.items.map((i) => i.group ?? "")) || "–"}</F>
       <F k="Products">{uniq(r.items.map((i) => i.categoryName))}</F>
@@ -808,7 +804,7 @@ function Detail({ d, chat, onDone, allOrdersRow, ordersPage = false }: { d: Staf
           <PrintedField runs={d.printRuns} />
           <TransferredField runs={d.transferRuns} />
         </dl>
-      ) : (view === "transfer" || view === "cutting") && r.type === "order" ? <StageFields r={r} stage={view} tRuns={d.transferRuns} sfs={d.orderShortfalls} addonOf={d.addonOf} /> : (
+      ) : (view === "transfer" || view === "cutting") && r.type === "order" ? <StageFields r={r} stage={view} tRuns={d.transferRuns} addonOf={d.addonOf} /> : (
       <dl className="m-0 grid grid-cols-[150px_minmax(0,1fr)] gap-x-5 gap-y-4 text-[15px]">
         <F k="Order #"><span className="font-mono text-ok">{r.code}</span></F>
         {/* From Receiving on, when the previous stage finished it (owner 2026-11-12). */}
@@ -917,7 +913,7 @@ function Detail({ d, chat, onDone, allOrdersRow, ordersPage = false }: { d: Staf
         {r.type === "order" ? (
           // What Printing needs (owner 2026-11-11), in their order: Quantity, Fabric, Categories, Products, Style & Cut.
           <>
-            <F k="Quantity"><QtyHere total={orderQty(r)} sfs={d.orderShortfalls} /></F>
+            <F k="Quantity"><QtyHere total={orderQty(r)} /></F>
             <F k="Fabric">{uniq(r.items.map((i) => (i.fabric ? `${i.fabric}${i.colorType === "neon" ? " · Neon colors" : ""}` : ""))) || "–"}</F>
             <F k="Categories">{uniq(r.items.map((i) => i.group ?? "")) || "–"}</F>
             <F k="Products">{uniq(r.items.map((i) => i.categoryName))}</F>
