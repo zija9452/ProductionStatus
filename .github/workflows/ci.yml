@@ -1,0 +1,104 @@
+name: CI
+
+# Every push to main and every pull request. Uses no real secret: the build runs with dummy values, and nothing here
+# can reach the database, Firebase, Cloudinary or Vercel. Vercel deploys main by itself; smoke.yml then checks the
+# live site.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    name: Types and lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      # Next's own route types (PageProps, RouteContext…), written by the build otherwise.
+      - name: Route types
+        run: npx next typegen
+      - name: Typecheck
+        run: npx tsc --noEmit
+      - name: Typecheck service worker
+        run: npm run typecheck:sw
+      - name: Lint
+        run: npm run lint
+
+  test:
+    name: Unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      # Includes tests/unit/staff-ring-coverage.test.ts: fails when an add, edit or delete does not ring the
+      # offline signals of the accounts it shows to.
+      - name: Tests
+        run: npm test
+
+  build:
+    name: Production build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      # Dummy values in the right shape (lib/env.ts checks them). Never real ones.
+      DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/ci
+      BETTER_AUTH_SECRET: ci-only-not-a-secret-ci-only-not-a-secret
+      BETTER_AUTH_URL: http://localhost:3000
+      EMAIL_FROM: ci@example.com
+      STAFF_PASSWORD_KEY: AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Build (app and offline service worker)
+        run: npm run build
+      - name: Service worker was written
+        run: test -s public/sw.js
+
+  security:
+    name: Security
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      # High / critical advisories in production packages fail, unless reviewed in scripts/ci/audit-allowlist.json.
+      - name: Dependency audit
+        run: node scripts/ci/audit.mjs
+      # A password, key or token in the pushed commits fails the run.
+      - name: Secret scan
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_ENABLE_UPLOAD_ARTIFACT: "false"
+      - name: No env file committed
+        run: |
+          bad=$(git ls-files | grep -E '(^|/)\.env' | grep -v '^\.env\.example$' || true)
+          if [ -n "$bad" ]; then echo "Env files must never be committed: $bad"; exit 1; fi

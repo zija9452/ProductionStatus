@@ -19,6 +19,7 @@ import { LOCK_STAGES, lockLater } from "./fabric-use";
 import { ringAdmin } from "./ring";
 import type { PrintRunData, TransferRunData } from "./runs";
 import { PORTAL_DIR, safeSegment, shareFolder, type ShareRequest } from "@/lib/storage/share-paths";
+import { ringStaff } from "@/lib/realtime/staff-ring";
 
 const { employee, request, requestItem, requestHistory, shortfall, shortfallPiece, shortfallHistory, shortfallReason, user } = schema;
 type Tx = Parameters<Parameters<typeof withTx>[0]>[0];
@@ -148,6 +149,7 @@ export type ReportArgs = {
  * is now. In one transaction: the shortfall, its pieces, both histories; a child takes its pieces from the parent.
  */
 export async function reportShortfall(a: ReportArgs, opts: InTxOpts = {}): Promise<FlowResult & { code?: string; effects?: () => void }> {
+  ringStaff(a.code); // Offline copies of the accounts this order shows to are saved again (after the response).
   const r = await db().query.request.findFirst({ where: and(eq(request.code, a.code), eq(request.type, "order")) });
   if (!r) return { ok: false, error: "Request not found." };
   if (a.dept && !DEPTS.includes(a.dept)) return { ok: false, error: "Select whose mistake it was." };
@@ -314,6 +316,7 @@ export async function reportShortfall(a: ReportArgs, opts: InTxOpts = {}): Promi
 
 /** Adds pieces into a shortfall (a child merging back into its parent). */
 async function addPieces(tx: Tx, id: string, pieces: SfPiece[]) {
+  ringStaff(id); // Offline copies of the accounts this order shows to are saved again (after the response).
   const have = await tx.select().from(shortfallPiece).where(eq(shortfallPiece.shortfallId, id));
   for (const p of pieces) {
     const hit = have.find((h) => h.label === p.label);
@@ -327,6 +330,7 @@ async function addPieces(tx: Tx, id: string, pieces: SfPiece[]) {
  * `tryMerge`). Newest first, so a child folds into its parent before the parent merges into the order.
  */
 export async function mergeArrivals(tx: Tx, requestId: string, actorId: string | null) {
+  ringStaff(requestId); // Offline copies of the accounts this order shows to are saved again (after the response).
   const [o] = await tx.select({ at: request.at, rev: request.rev, code: request.code }).from(request).where(eq(request.id, requestId));
   const open = await tx.select().from(shortfall).where(and(eq(shortfall.requestId, requestId), eq(shortfall.status, "open"))).orderBy(desc(shortfall.createdAt));
   const merged = new Set<string>();
@@ -385,6 +389,7 @@ export async function moveShortfall(a: { code: string; action: SfAction; actor: 
   checkTo?: SfCheckTo;
   /** Printing's / Transfer's form for "next" there (owner 2026-11-18: the same forms as an order). */
   print?: PrintRunData; transfer?: TransferRunData }, opts: InTxOpts = {}): Promise<FlowResult & { effects?: () => void }> {
+  ringStaff(a.code); // Offline copies of the accounts this order shows to are saved again (after the response).
   const sf = await db().query.shortfall.findFirst({ where: eq(shortfall.code, a.code) });
   if (!sf) return { ok: false, error: "Shortfall not found." };
   const waiting = sf.kind === "confirmation"

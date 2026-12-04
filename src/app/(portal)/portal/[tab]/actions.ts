@@ -21,6 +21,7 @@ import { requestFileKey, requestKeyPrefix, safeSegment } from "@/lib/storage/key
 import type { UploadTarget } from "@/lib/storage/provider";
 import { withKinds } from "@/lib/domain/history-kind";
 import { safe } from "@/lib/safe-action";
+import { ringStaff } from "@/lib/realtime/staff-ring";
 
 export type Result<T = undefined> = { ok: true; data?: T } | { ok: false; error: string };
 
@@ -120,6 +121,7 @@ export const submitMockupRequest = safe(async function submitMockupRequest(input
     db().insert(requestHistory).values(withKinds({ requestId: d.id, fromLabel: "Customer", toLabel: "Admin", kind: "submitted", action: "Submitted", note: d.notes, actorId: user.id })),
   ]);
   after(() => signal("admin"));
+  ringStaff(code); // Offline copies of the accounts this order shows to are saved again (after the response).
   return { ok: true, data: { code } };
 });
 
@@ -173,6 +175,7 @@ export const addMockupArticles = safe(async function addMockupArticles(input: un
     await syncStages(tx, r.id, r.rev);
   });
   after(() => signal("admin"));
+  ringStaff(r.id); // Offline copies of the accounts this order shows to are saved again (after the response).
   return { ok: true, data: { code: r.code } };
 });
 

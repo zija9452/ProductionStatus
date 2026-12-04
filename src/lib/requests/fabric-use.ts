@@ -6,6 +6,7 @@ import { codeTokens, FABRIC_MARGIN, fabricRows, fabricTiles, gsmOfText, type Fab
 import { hasGaps, settleMaterial, sizesDiff, type Fetch, type Material } from "@/lib/domain/material-lock";
 import { withKinds } from "@/lib/domain/history-kind";
 import { orderPanels, paperMetres, paperRow, paperTotal, printedMetres, redoPanels, rollWidthOf, round2, type OrderPaper, type PaperByWidth, type PaperTotal, type PaperUsed, type Panel } from "@/lib/domain/paper-layout";
+import { ringStaff } from "@/lib/realtime/staff-ring";
 
 const { request, requestItem, customer, style, panelSize, fabric, shortfall, shortfallHistory, requestHistory, printRun, paperSize, orderMaterial } = schema;
 
@@ -187,6 +188,7 @@ async function loadOrders(where: SQL | undefined, fetch?: Fetch): Promise<Fabric
       printed,
     };
   }
+  // staff-ring: none. The lock keeps the numbers this read just showed; nobody's page changes (a read rings nothing).
   if (writes.length) {
     await db().insert(orderMaterial).values(writes).onConflictDoUpdate({
       target: orderMaterial.requestId,
@@ -274,6 +276,7 @@ export const FETCH_ACTION = { missing: "Missing sizes fetched from the style", a
  * again to fix a mistake ("all"). Its saved figures are worked out again; the order's history says what changed.
  */
 export async function fetchOrderSizes(id: string, mode: Fetch, actorId: string): Promise<{ ok: true; changed: string[] } | { ok: false; error: string }> {
+  ringStaff(id); // Offline copies of the accounts this order shows to are saved again (after the response).
   const [before] = await db().select({ lines: orderMaterial.lines }).from(orderMaterial).where(eq(orderMaterial.requestId, id));
   if (!before) return { ok: false, error: "This order's sizes are not locked yet: they still follow the style." };
   const [o] = await loadOrders(eq(request.id, id), mode);

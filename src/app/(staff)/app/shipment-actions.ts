@@ -13,6 +13,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { db, schema } from "@/lib/db/client";
 import { safe } from "@/lib/safe-action";
 import { trackingPage } from "@/lib/tracking";
+import { ringAllStaff } from "@/lib/realtime/staff-ring";
 
 const NewShipment = z.object({
   customerId: z.uuid("Choose the client."),
@@ -47,6 +48,7 @@ export const addCourier = safe(async function addCourier(input: unknown): Promis
   const [taken] = await db().select({ id: courier.id }).from(courier).where(sql`lower(${courier.name}) = lower(${p.data.name})`);
   if (taken) return { ok: false, error: "A courier with this name already exists." };
   await db().insert(courier).values(p.data);
+  ringAllStaff(); // Shown on many pages: every staff account saves its offline copies again (rare, after the response).
   updateTag(MASTER_TAG); // the cached courier list (lib/cache/master.ts)
   refresh();
   return { ok: true, data: p.data.name };

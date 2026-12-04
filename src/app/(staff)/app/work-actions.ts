@@ -44,6 +44,7 @@ import type { UploadTarget } from "@/lib/storage/provider";
 import { withKinds } from "@/lib/domain/history-kind";
 import { CHAT_KINDS, kindOf } from "@/lib/domain/history-kind";
 import { safe } from "@/lib/safe-action";
+import { ringStaff } from "@/lib/realtime/staff-ring";
 
 type Staff = Awaited<ReturnType<typeof requireStaff>>;
 
@@ -756,6 +757,7 @@ export const saveRevisionDraft = safe(async function saveRevisionDraft(input: un
   const s = await requireStaff();
   const p = z.object({ code: z.string().min(1).max(20), itemId: z.string().uuid(), file: DraftFile }).safeParse(input);
   if (!p.success) return { ok: false, error: p.error.issues[0].message };
+  ringStaff(p.data.code); // Offline copies of the accounts this order shows to are saved again (after the response).
   const r = await db().query.request.findFirst({ where: eq(schema.request.code, p.data.code) });
   if (!r || !r.articleWise || s.activeRole !== "designer") return { ok: false, error: "This request is not with you." };
   const it = await db().query.requestItem.findFirst({ where: and(eq(schema.requestItem.id, p.data.itemId), eq(schema.requestItem.requestId, r.id)) });
@@ -780,6 +782,7 @@ export const savePrintDraft = safe(async function savePrintDraft(input: unknown)
   const s = await requireStaff();
   const p = z.object({ code: z.string().min(1).max(20), files: z.array(ShareFile).max(5000) }).safeParse(input);
   if (!p.success) return { ok: false, error: p.error.issues[0].message };
+  ringStaff(p.data.code); // Offline copies of the accounts this order shows to are saved again (after the response).
   const r = await db().query.request.findFirst({ where: eq(schema.request.code, p.data.code) });
   if (!r || r.type !== "order" || r.at !== "designer" || r.designerId !== s.user.id) return { ok: false, error: "This order is not with you." };
   await withTx(async (tx) => {
@@ -803,6 +806,7 @@ export const saveDraftMachine = safe(async function saveDraftMachine(input: unkn
   const s = await requireStaff();
   const p = z.object({ code: z.string().min(1).max(20), machine: z.string().max(60) }).safeParse(input);
   if (!p.success || !isMachine(p.data.machine, await activeMachineNames())) return { ok: false, error: "Choose the machine." };
+  ringStaff(p.data.code); // Offline copies of the accounts this order shows to are saved again (after the response).
   const r = await db().query.request.findFirst({ where: eq(schema.request.code, p.data.code) });
   if (!r || r.type !== "order" || r.at !== "designer" || r.designerId !== s.user.id || inTestPrint(r.testPrint)) return { ok: false, error: "This order is not with you." };
   if (r.machine !== p.data.machine) await db().update(schema.request).set({ machine: p.data.machine }).where(eq(schema.request.id, r.id));
@@ -816,6 +820,7 @@ export const removeRevisionDraft = safe(async function removeRevisionDraft(input
   const s = await requireStaff();
   const p = z.object({ code: z.string().min(1).max(20), id: z.string().uuid() }).safeParse(input);
   if (!p.success) return { ok: false, error: p.error.issues[0].message };
+  ringStaff(p.data.code); // Offline copies of the accounts this order shows to are saved again (after the response).
   const r = await db().query.request.findFirst({ where: eq(schema.request.code, p.data.code) });
   if (!r) return { ok: false, error: "Request not found." };
   const [gone] = await db().delete(schema.requestFile).where(and(
@@ -926,6 +931,7 @@ export const addOldDesignPictures = safe(async function addOldDesignPictures(inp
   const s = await requireStaff();
   const p = z.object({ code: z.string().min(1).max(20), itemId: z.string().uuid(), files: z.array(DraftFile).min(1).max(20) }).safeParse(input);
   if (!p.success) return { ok: false, error: p.error.issues[0].message };
+  ringStaff(p.data.code); // Offline copies of the accounts this order shows to are saved again (after the response).
   const x = await oldDesignArticle(s, p.data.code, p.data.itemId);
   if (!x) return { ok: false, error: OLD_NOT_FOUND };
   const c = await db().query.customer.findFirst({ where: eq(schema.customer.id, x.r.customerId) });
@@ -950,6 +956,7 @@ export const setOldDesignMain = safe(async function setOldDesignMain(input: unkn
   const s = await requireStaff();
   const p = z.object({ code: z.string().min(1).max(20), itemId: z.string().uuid(), fileId: z.string().uuid() }).safeParse(input);
   if (!p.success) return { ok: false, error: p.error.issues[0].message };
+  ringStaff(p.data.code); // Offline copies of the accounts this order shows to are saved again (after the response).
   const x = await oldDesignArticle(s, p.data.code, p.data.itemId);
   const f = x?.r.files.find((y) => y.id === p.data.fileId && y.itemId === x.it.id && y.scope === "mockup_rev" && y.rev === x.it.approvedRev);
   if (!x || !f) return { ok: false, error: OLD_NOT_FOUND };
@@ -967,6 +974,7 @@ export const setOrderMachine = safe(async function setOrderMachine(input: unknow
   const s = await requireStaff();
   const p = z.object({ code: z.string().min(1).max(20), machine: z.string().max(60) }).safeParse(input);
   if (!p.success || !isMachine(p.data.machine, await activeMachineNames())) return { ok: false, error: "Choose the machine." };
+  ringStaff(p.data.code); // Offline copies of the accounts this order shows to are saved again (after the response).
   const can = s.activeRole === "checker" || (s.activeRole === "incharge" && s.user.department === "filing");
   if (!can) return { ok: false, error: "Only the Checker or the Filing Incharge can change the machine." };
   const r = await viewable(s, p.data.code);

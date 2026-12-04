@@ -2,7 +2,7 @@ import { Suspense, type ReactNode } from "react";
 import { AppShell } from "@/components/ui/AppShell";
 import { staffIcon } from "@/components/ui/nav-icons";
 import { NotificationBell } from "@/components/ui/NotificationBell";
-import { designerSignalId, inchargeSignalId, type SignalId } from "@/lib/realtime/signal";
+import { designerSignalId, inchargeSignalId, staffSignalId, type SignalId } from "@/lib/realtime/signal";
 import { myNotifications, readNotifications } from "./notification-actions";
 import { ToastProvider } from "@/components/ui/Toast";
 import { requireStaff } from "@/lib/auth/guards";
@@ -40,9 +40,10 @@ async function StaffFrame({ children }: { children: ReactNode }) {
   ) : undefined;
   return (
     // Spec 019: the menu pages are passed as one string, so the session effect does not restart on every render.
-    // Offline saving listens on "admin" too: every move and new entry rings it (ringAdmin), stage accounts included.
+    // Offline saving listens on this account's own signal only (owner 2026-12-04): a change rings just the accounts it
+    // shows to (ringStaff), so the other staff devices ask the server nothing.
     <OfflineSession userId={user.id} admin={activeRole === "admin"} pages={items.map((n) => `/app/${n.page}`).join("|")}
-      signals={[...new Set<SignalId>(["admin", ...signals])].join(",")}>
+      signals={staffSignalId(user.id)}>
     <AppShell
       brand={{ title: "J&S Staff", subtitle: "Production status" }}
       user={{ name: user.name, line: roleLabel }}

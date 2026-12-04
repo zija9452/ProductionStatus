@@ -11,6 +11,7 @@ import { productsById } from "@/lib/requests/products";
 import { requestKeyPrefix } from "@/lib/storage/keys";
 import type { OrderSubmit } from "@/lib/requests/schemas";
 import { withKinds } from "@/lib/domain/history-kind";
+import { ringStaff } from "@/lib/realtime/staff-ring";
 
 const { request, requestDesign, requestItem, requestFile, requestHistory, orderSheet, orderSheetRow } = schema;
 
@@ -182,5 +183,6 @@ export async function createOrder(d: OrderSubmit, by: {
       }
     }
   });
+  ringStaff(code); // Offline copies of the accounts this order shows to are saved again (after the response).
   return { ok: true, code };
 }

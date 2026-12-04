@@ -5,6 +5,7 @@ import { hashPassword } from "better-auth/crypto";
 import { and, desc, eq, inArray, isNotNull, ne, notInArray, or, sql } from "drizzle-orm";
 import { refresh, updateTag } from "next/cache";
 import { MASTER_TAG } from "@/lib/cache/master";
+import { ringAllStaff } from "@/lib/realtime/staff-ring";
 import { z } from "zod";
 import * as S from "@/lib/admin/schemas";
 import { logAdmin } from "@/lib/admin/log";
@@ -41,6 +42,8 @@ function parse<T extends z.ZodType>(schemaDef: T, input: unknown): { data: z.inf
 const done = <T = undefined>(data?: T): Result<T> => {
   updateTag(MASTER_TAG);
   refresh();
+  // Accounts, catalog and settings show on many pages: every staff account saves its offline copies again (rare).
+  ringAllStaff();
   return { ok: true, data };
 };
 
@@ -754,6 +757,7 @@ export const publishTerms = act(async function publishTerms(input: unknown): Pro
     return { ok: false, error: "Someone published terms at the same moment. Please try again." };
   }
   await logAdmin(me.id, "terms", `${customerId ?? "company"}:${version}`, "Published", { customerId, version });
+  ringAllStaff(); // Admin's order form shows the terms: every staff account saves again (rare, after the response).
   refresh();
   return { ok: true, data: version };
 });

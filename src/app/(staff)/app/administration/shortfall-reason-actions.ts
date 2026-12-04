@@ -8,6 +8,7 @@ import { requireAdmin } from "@/lib/auth/guards";
 import { db, schema } from "@/lib/db/client";
 import { DEPTS } from "@/lib/domain/shortfall";
 import { safe } from "@/lib/safe-action";
+import { ringAllStaff } from "@/lib/realtime/staff-ring";
 
 /**
  * Administration → Shortfall reasons (owner 2026-11-18): ready reasons for each mistake department (Designing to
@@ -32,6 +33,7 @@ const Input = z.object({
 
 export const saveShortfallReason = safe(async function saveShortfallReason(input: unknown): Promise<Result> {
   const { user } = await requireAdmin();
+  ringAllStaff(); // Shown on many pages: every staff account saves its offline copies again (rare, after the response).
   const p = Input.safeParse(input);
   if (!p.success) return { ok: false, error: p.error.issues[0].message };
   const { id, ...data } = p.data;
@@ -51,6 +53,7 @@ export const saveShortfallReason = safe(async function saveShortfallReason(input
 /** Shortfalls that used it keep its text. */
 export const deleteShortfallReason = safe(async function deleteShortfallReason(id: string): Promise<Result> {
   const { user } = await requireAdmin();
+  ringAllStaff(); // Shown on many pages: every staff account saves its offline copies again (rare, after the response).
   if (!z.uuid().safeParse(id).success) return { ok: false, error: "Reason not found." };
   const [row] = await db().delete(shortfallReason).where(eq(shortfallReason.id, id)).returning({ id: shortfallReason.id });
   if (!row) return { ok: false, error: "Reason not found." };

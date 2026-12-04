@@ -15,6 +15,8 @@ export function TopSearch(props: { value: string; onChange: (v: string) => void;
     const el = document.getElementById("topbar-center");
     if (!el || el.dataset.taken) return;
     el.dataset.taken = "1";
+    // The portal's place exists only after mount (it is in the top bar, outside this component): set once, on mount.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setSlot(el);
     return () => { delete el.dataset.taken; setSlot(null); };
   }, []);

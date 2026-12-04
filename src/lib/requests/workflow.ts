@@ -26,6 +26,7 @@ import { mergeArrivals, openShortfallCount } from "./shortfalls";
 import { LOCK_STAGES, lockLater } from "./fabric-use";
 import { ringAdmin } from "./ring";
 import { SUBMITTED_PRINT_FILES, withKinds, type HistoryKind } from "@/lib/domain/history-kind";
+import { ringStaff } from "@/lib/realtime/staff-ring";
 
 const { request, requestFile, requestHistory, requestMessage, requestItem, customer, user } = schema;
 
@@ -76,6 +77,7 @@ export async function applyMockupAction(args: {
   /** Article-wise submit to the Filing Incharge instead of the Mockup Incharge (owner 2026-11-03: Subhan away). */
   toFiling?: boolean;
 }): Promise<FlowResult> {
+  ringStaff(args.code); // Offline copies of the accounts this order shows to are saved again (after the response).
   const r = await db().query.request.findFirst({ where: and(eq(request.code, args.code), eq(request.type, "mockup")) });
   if (!r) return { ok: false, error: "Request not found." };
   // Article-wise (013): articles go to designers one by one (applyArticleAssign); each designer submits their own.
@@ -179,6 +181,7 @@ export async function applyMockupAction(args: {
 export async function customerMessage(
   requestId: string, authorId: string, text: string, rev: number, files: DraftFile[] = [], replyTo: string | null = null,
 ): Promise<FlowResult> {
+  ringStaff(requestId); // Offline copies of the accounts this order shows to are saved again (after the response).
   if (!text.trim() && !files.length) return { ok: false, error: "Write a message or attach a file." };
   const note = text.trim() || `${files.length} file${files.length > 1 ? "s" : ""}`;
   await withTx(async (tx) => {
@@ -205,6 +208,7 @@ type Tx = Parameters<Parameters<typeof withTx>[0]>[0];
 export { ARTICLE_ADDED };
 
 export async function syncStages(tx: Tx, requestId: string, rev: number) {
+  ringStaff(requestId); // Offline copies of the accounts this order shows to are saved again (after the response).
   const rows = await tx.select({ stage: requestItem.stage }).from(requestItem).where(eq(requestItem.requestId, requestId));
   const { at, stages } = requestStages(rows.map((x) => x.stage));
   await tx.update(request).set({
@@ -225,6 +229,7 @@ export async function applyArticleAssign(args: {
   /** Admin (owner 2026-11-03) gives new articles to anyone: a designer directly, or `designerId: "incharge"`. */
   by?: "incharge" | "admin";
 }): Promise<FlowResult> {
+  ringStaff(args.code); // Offline copies of the accounts this order shows to are saved again (after the response).
   const by = args.by ?? "incharge";
   const r = await db().query.request.findFirst({ where: and(eq(request.code, args.code), eq(request.type, "mockup")) });
   if (!r || !r.articleWise || !args.itemIds.length) return { ok: false, error: "Request not found." };
@@ -299,6 +304,7 @@ async function applyArticleSubmit(args: {
   mains?: string[];
   toFiling?: boolean;
 }): Promise<FlowResult> {
+  ringStaff(args.r.id); // Offline copies of the accounts this order shows to are saved again (after the response).
   const { r } = args;
   if (args.actor.role !== "designer") return { ok: false, error: NOTE_MSG.moved };
   const me = await db().query.user.findFirst({ where: eq(user.id, args.actorId) });
@@ -403,6 +409,7 @@ export async function applyStageDecision(args: {
    *  designer than the one who made it, e.g. when that one is busy or away (owner 2026-11-04). */
   toDesigner?: string | null;
 }): Promise<FlowResult> {
+  ringStaff(args.code); // Offline copies of the accounts this order shows to are saved again (after the response).
   const r = await db().query.request.findFirst({ where: and(eq(request.code, args.code), eq(request.type, "mockup")) });
   if (!r || (args.customerId && r.customerId !== args.customerId)) return { ok: false, error: "Request not found." };
   if (!r.articleWise || !args.itemIds.length) return { ok: false, error: NOTE_MSG.moved };
@@ -504,6 +511,7 @@ export async function applyCustomerOnRev(args: {
   code: string; itemId: string; rev: number; decision: "ok" | "changes"; note: string; actorId: string; customerId: string;
   replyTo?: string | null;
 }): Promise<FlowResult> {
+  ringStaff(args.code); // Offline copies of the accounts this order shows to are saved again (after the response).
   const r = await db().query.request.findFirst({ where: and(eq(request.code, args.code), eq(request.type, "mockup")) });
   if (!r || r.customerId !== args.customerId || !r.articleWise) return { ok: false, error: "Request not found." };
   const item = await db().query.requestItem.findFirst({ where: and(eq(requestItem.id, args.itemId), eq(requestItem.requestId, r.id)) });
@@ -556,6 +564,7 @@ const CHANGE_ACTION = { asked: "Change requested", accepted: "Change accepted", 
 export async function requestArticleChange(args: {
   code: string; itemId: string; rev: number; kind: "approve" | "changes"; note: string; actorId: string; customerId: string;
 }): Promise<FlowResult> {
+  ringStaff(args.code); // Offline copies of the accounts this order shows to are saved again (after the response).
   const r = await db().query.request.findFirst({ where: and(eq(request.code, args.code), eq(request.type, "mockup")) });
   if (!r || r.customerId !== args.customerId || !r.articleWise) return { ok: false, error: "Request not found." };
   const item = await db().query.requestItem.findFirst({ where: and(eq(requestItem.id, args.itemId), eq(requestItem.requestId, r.id)) });
@@ -587,6 +596,7 @@ export async function requestArticleChange(args: {
  * as the order's pictures until a new one). Decline: nothing changes; the customer gets the reason.
  */
 export async function decideArticleChange(args: { code: string; itemId: string; accept: boolean; note: string; actorId: string }): Promise<FlowResult> {
+  ringStaff(args.code); // Offline copies of the accounts this order shows to are saved again (after the response).
   const r = await db().query.request.findFirst({ where: and(eq(request.code, args.code), eq(request.type, "mockup")) });
   if (!r) return { ok: false, error: "Request not found." };
   const item = await db().query.requestItem.findFirst({ where: and(eq(requestItem.id, args.itemId), eq(requestItem.requestId, r.id)) });
@@ -632,6 +642,7 @@ export async function decideArticleChange(args: { code: string; itemId: string; 
  * changes. The old approval stays as the pictures of orders made from it until a new one.
  */
 export async function reopenArticle(args: { code: string; itemId: string; note: string; actorId: string }): Promise<FlowResult> {
+  ringStaff(args.code); // Offline copies of the accounts this order shows to are saved again (after the response).
   const r = await db().query.request.findFirst({ where: and(eq(request.code, args.code), eq(request.type, "mockup")) });
   if (!r || !r.articleWise) return { ok: false, error: "Request not found." };
   const item = await db().query.requestItem.findFirst({ where: and(eq(requestItem.id, args.itemId), eq(requestItem.requestId, r.id)) });
@@ -681,6 +692,7 @@ const REOPENED_CHANGES = "Reopened for changes";
 export async function adminReply(
   requestId: string, authorId: string, text: string, rev: number, files: (DraftFile & { itemId?: string | null })[] = [], replyTo: string | null = null,
 ): Promise<FlowResult> {
+  ringStaff(requestId); // Offline copies of the accounts this order shows to are saved again (after the response).
   if (!text.trim() && !files.length) return { ok: false, error: NOTE_MSG.reply };
   const customerId = await withTx(async (tx) => {
     const [msg] = await tx.insert(requestMessage).values({ requestId, from: "admin", text: text.trim(), authorId, replyTo }).returning({ id: requestMessage.id });
@@ -715,6 +727,7 @@ export async function staffMessage(args: {
   /** Incharge ↔ designer chats of article-wise mockups: which designer's chat. */
   peerId?: string | null;
 }): Promise<FlowResult> {
+  ringStaff(args.requestId); // Offline copies of the accounts this order shows to are saved again (after the response).
   const text = args.text.trim();
   if (!text && !args.files.length) return { ok: false, error: "Write a message or attach a file." };
   // Incharge <-> designer: always saved with the designer, so a later designer gets a chat of their own (owner 2026-11-07).
@@ -768,6 +781,7 @@ export async function staffMessage(args: {
  * Incharge's (`incharge`). Nobody is told; it leaves Admin's Inbox.
  */
 export async function markMessageHandled(requestId: string, authorId: string, rev: number, from: "customer" | "incharge" = "customer"): Promise<FlowResult> {
+  ringStaff(requestId); // Offline copies of the accounts this order shows to are saved again (after the response).
   const flag = from === "customer" ? request.openMessage : request.inchargeMessage;
   const done = await withTx(async (tx) => {
     const closed = await tx.update(request).set(from === "customer" ? { openMessage: false } : { inchargeMessage: false })
@@ -789,6 +803,7 @@ const ADMIN_WAITING = "admin";
  * the Incharge's Inbox when nobody else is waiting. Nobody is told.
  */
 export async function markDesignerHandled(requestId: string, authorId: string, rev: number, designerId: string, fromLabel: string): Promise<FlowResult> {
+  ringStaff(requestId); // Offline copies of the accounts this order shows to are saved again (after the response).
   await withTx(async (tx) => {
     const closed = await tx.update(request).set({ designerWaiting: sql`array_remove(${request.designerWaiting}, ${designerId})` })
       .where(and(eq(request.id, requestId), sql`${designerId} = any(${request.designerWaiting})`)).returning({ id: request.id });
@@ -801,6 +816,7 @@ export async function markDesignerHandled(requestId: string, authorId: string, r
 
 /** Admin closes a designer's message in their Admin ↔ designer chat without replying; nobody is told. */
 export async function markAdminWaitingHandled(requestId: string, authorId: string, rev: number, designerId: string): Promise<FlowResult> {
+  ringStaff(requestId); // Offline copies of the accounts this order shows to are saved again (after the response).
   const done = await withTx(async (tx) => {
     const closed = await tx.update(request).set({ adminWaiting: sql`array_remove(${request.adminWaiting}, ${designerId})` })
       .where(and(eq(request.id, requestId), sql`${designerId} = any(${request.adminWaiting})`)).returning({ id: request.id });
@@ -882,6 +898,7 @@ export async function applyOrderAction(args: {
   /** Admin sending test print photos back: Camera, the designer or the Incharge (owner 2026-11-11). */
   backTo?: TpBackTo | null;
 }): Promise<FlowResult> {
+  ringStaff(args.code); // Offline copies of the accounts this order shows to are saved again (after the response).
   const r = await db().query.request.findFirst({ where: and(eq(request.code, args.code), eq(request.type, "order")) });
   if (!r) return { ok: false, error: "Request not found." };
   // The machine on Submit (owner 2026-11-20: required for a full order, the job sheet prints it; a test print's is the
@@ -1092,6 +1109,7 @@ export async function completeStage(args: CompleteStageArgs): Promise<FlowResult
 
 /** `completeStage` inside the caller's transaction; notifications and later work are returned as `effects`. */
 export async function completeStageIn(tx: Tx, args: CompleteStageArgs): Promise<InTx> {
+  ringStaff(args.code); // Offline copies of the accounts this order shows to are saved again (after the response).
   const r = await tx.query.request.findFirst({ where: and(eq(request.code, args.code), eq(request.type, "order")) });
   if (!r) return { ok: false, error: "Request not found." };
   if (r.at === "hold") return { ok: false, error: HOLD_MSG };
@@ -1152,6 +1170,7 @@ const PACKED_WAITING = "Packed · waiting for the other parts";
  * one sends them all to Shipment together (owner 2026-11-12), each with its own row.
  */
 async function packPartIn(tx: Tx, r: typeof request.$inferSelect, actorId: string, note: string): Promise<InTx> {
+  ringStaff(r.id); // Offline copies of the accounts this order shows to are saved again (after the response).
   if (r.packedAt) return { ok: false, error: "Already packed. It goes to Shipment with the order's other articles." };
   const done = await tx.update(request).set({ packedAt: new Date() })
     .where(and(eq(request.id, r.id), eq(request.at, "packing"), isNull(request.packedAt))).returning({ id: request.id });
@@ -1172,6 +1191,7 @@ async function packPartIn(tx: Tx, r: typeof request.$inferSelect, actorId: strin
 
 /** Shipment dispatches an order's parts together (owner 2026-11-12): every part at Shipment, each with a "Dispatched" row. */
 async function shipGroupIn(tx: Tx, r: typeof request.$inferSelect, actorId: string, note: string): Promise<InTx> {
+  ringStaff(r.id); // Offline copies of the accounts this order shows to are saved again (after the response).
   const go = await tx.update(request).set({ at: "done" })
     .where(and(eq(request.groupCode, r.groupCode!), eq(request.at, "shipment"))).returning({ id: request.id, rev: request.rev });
   if (!go.some((p) => p.id === r.id)) return { ok: false, error: ORDER_NOTE_MSG.moved };
@@ -1186,6 +1206,7 @@ async function shipGroupIn(tx: Tx, r: typeof request.$inferSelect, actorId: stri
  * 2026-11-12: Shipment dispatches). The other parts go on when packed.
  */
 export async function dispatchPackedParts(args: { groupCode: string; note: string; actorId: string }): Promise<FlowResult> {
+  ringStaff(args.groupCode); // Offline copies of the accounts this order shows to are saved again (after the response).
   const note = args.note.trim();
   if (!note) return { ok: false, error: "Write why these articles go early." };
   const res = await withTx(async (tx) => {
@@ -1209,6 +1230,7 @@ export async function dispatchPackedParts(args: { groupCode: string; note: strin
  * required; only a part still on hold; the order's other parts are not touched. The customer sees "Cancelled".
  */
 export async function cancelHeldPart(args: { code: string; note: string; actorId: string; role: string }): Promise<FlowResult> {
+  ringStaff(args.code); // Offline copies of the accounts this order shows to are saved again (after the response).
   const note = args.note.trim();
   if (!note) return { ok: false, error: "Write why this article is cancelled." };
   const r = await db().query.request.findFirst({ where: and(eq(request.code, args.code), eq(request.type, "order")) });
@@ -1233,6 +1255,8 @@ export async function cancelHeldPart(args: { code: string; note: string; actorId
 async function releaseHeld(tx: Tx, itemId: string, actorId: string): Promise<number> {
   const parts = await tx.update(request).set({ at: "admin", holdItemId: null })
     .where(and(eq(request.holdItemId, itemId), eq(request.at, "hold"))).returning({ id: request.id, rev: request.rev });
+  // By id: once released they no longer point at the article.
+  ringStaff(parts.map((p) => p.id));
   if (parts.length) {
     await tx.insert(requestHistory).values(withKinds(parts.map((p) => ({
       requestId: p.id, fromLabel: "Customer", toLabel: "Admin", kind: "released" as const, action: RELEASED_ACTION, note: "", actorId, rev: p.rev,
@@ -1253,6 +1277,7 @@ const historyOf = (id: string) => db().select().from(requestHistory).where(eq(re
  * makes all sizes from that Rev's file.
  */
 export async function approveTestPrintRev(a: { code: string; customerId: string; actorId: string; rev: number }): Promise<FlowResult> {
+  ringStaff(a.code); // Offline copies of the accounts this order shows to are saved again (after the response).
   const r = await orderOf(a.code, a.customerId);
   if (!r) return { ok: false, error: "Request not found." };
   const history = await historyOf(r.id);
@@ -1279,6 +1304,7 @@ export async function approveTestPrintRev(a: { code: string; customerId: string;
 
 /** After approval the customer asks for a change; it waits for Admin, the approval stays until then. */
 export async function requestTestPrintChange(a: { code: string; customerId: string; actorId: string; note: string; kind: "approve" | "changes"; rev: number }): Promise<FlowResult> {
+  ringStaff(a.code); // Offline copies of the accounts this order shows to are saved again (after the response).
   const r = await orderOf(a.code, a.customerId);
   if (!r) return { ok: false, error: "Request not found." };
   if (r.testPrint !== "approved") return { ok: false, error: "The test print is not approved." };
@@ -1308,6 +1334,7 @@ export async function requestTestPrintChange(a: { code: string; customerId: stri
  * sooner). Any number of times until dispatched; each change is a history row, the teams see only the newest date.
  */
 export async function changeDeadline(a: { code: string; actorId: string; deadline: string; rush: boolean; note: string }): Promise<FlowResult> {
+  ringStaff(a.code); // Offline copies of the accounts this order shows to are saved again (after the response).
   const r = await orderOf(a.code);
   if (!r) return { ok: false, error: "Request not found." };
   if (!deadlineOpen(r.at)) return { ok: false, error: "This order is closed; its deadline can't change." };
@@ -1331,6 +1358,7 @@ export async function changeDeadline(a: { code: string; actorId: string; deadlin
 }
 
 export async function decideTestPrintChange(a: { code: string; actorId: string; accept: boolean; note: string }): Promise<FlowResult> {
+  ringStaff(a.code); // Offline copies of the accounts this order shows to are saved again (after the response).
   const r = await orderOf(a.code);
   if (!r) return { ok: false, error: "Request not found." };
   const history = await historyOf(r.id);

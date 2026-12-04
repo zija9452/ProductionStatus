@@ -9,6 +9,7 @@ import { logAdmin } from "@/lib/admin/log";
 import { requireAdmin, requireStaff } from "@/lib/auth/guards";
 import { db, schema } from "@/lib/db/client";
 import { safe } from "@/lib/safe-action";
+import { ringAllStaff } from "@/lib/realtime/staff-ring";
 
 /**
  * The print-files folder PIN (owner 2026-11-16): a PC's folder (the server, or a USB when the server is down) is picked
@@ -57,6 +58,7 @@ export const setFolderPin = safe(async function setFolderPin(pin: unknown): Prom
   const p = z.string().regex(/^\d{4,12}$/, "Use 4 to 12 digits.").safeParse(pin);
   if (!p.success) return { ok: false, error: p.error.issues[0].message };
   const value = p.data;
+  ringAllStaff(); // Shown on many pages: every staff account saves its offline copies again (rare, after the response).
   await db().insert(schema.appSetting).values({ key: KEY, value, updatedBy: user.id })
     .onConflictDoUpdate({ target: schema.appSetting.key, set: { value, updatedBy: user.id, updatedAt: new Date() } });
   await logAdmin(user.id, "setting", KEY, "set");

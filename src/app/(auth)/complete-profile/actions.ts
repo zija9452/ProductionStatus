@@ -8,6 +8,7 @@ import { getUser } from "@/lib/auth/guards";
 import { createCustomer } from "@/lib/customers/create-customer";
 import { db, schema } from "@/lib/db/client";
 import { normalizePhone } from "@/lib/domain/phone";
+import { ringAllStaff } from "@/lib/realtime/staff-ring";
 
 export type ProfileState = { error?: string; saved?: boolean };
 
@@ -42,6 +43,7 @@ export async function updateProfile(_: ProfileState, form: FormData): Promise<Pr
   if (!u || u === "disabled" || u.kind !== "customer") redirect("/login");
   const data = parse(form);
   if ("error" in data) return { error: data.error };
+  ringAllStaff(); // The club's name shows on staff pages: every staff account saves again (rare, after the response).
   await db().update(schema.customer).set({ clubName: data.clubName, contactName: data.contactName, phone: data.phone })
     .where(eq(schema.customer.userId, u.id));
   // The sidebar's account card shows the new names at once.

@@ -9,6 +9,7 @@ import { transferRunText } from "@/lib/domain/transfer";
 import { MASTER_STEPS, masterDateError, STEP_LABEL, type MasterStep } from "@/lib/domain/master-order";
 import { withKinds } from "@/lib/domain/history-kind";
 import { lockLater } from "./fabric-use";
+import { ringStaff } from "@/lib/realtime/staff-ring";
 export { MASTER_STEPS, type MasterStep } from "@/lib/domain/master-order";
 
 const { request, requestDesign, requestItem, requestHistory, printRun, transferRun, customer, fabric, user } = schema;
@@ -115,6 +116,7 @@ export async function createMasterOrder(m: MasterOrder, actorId: string): Promis
     });
     rows.push({ requestId: id, fromLabel: "Packed", toLabel: "Packed", kind: "packed", action: "Packed", note: "", actorId, at: at(m.dates.packing) });
     await tx.insert(requestHistory).values(withKinds(rows));
+    ringStaff(id); // Offline copies of the accounts this order shows to are saved again (after the response).
     return { ok: true, id, code } as const;
   });
   // Spec 018: made before, already through its stages: its sizes copied and figures saved now.

@@ -14,6 +14,7 @@ import { adminReply, ringTeam, type FlowResult } from "./workflow";
 import { itemParts, itemRows, nextEntryCode, openPiecesOf } from "./shortfalls";
 import { normalizeSize } from "@/lib/domain/sheet";
 import { rowPieceLabel } from "@/lib/domain/shortfall";
+import { ringStaff } from "@/lib/realtime/staff-ring";
 
 const { confirmation, request, requestFile, requestHistory, requestMessage, user } = schema;
 type Cf = typeof confirmation.$inferSelect;
@@ -61,6 +62,7 @@ export type RaiseInput = { code: string; scope: CfScope; question: string; files
 export type RaiseResult = { ok: true; entry: string | null } | { ok: false; error: string };
 
 export async function raiseConfirmation(u: CfUser, i: RaiseInput): Promise<RaiseResult> {
+  ringStaff(i.code); // Offline copies of the accounts this order shows to are saved again (after the response).
   const question = i.question.trim();
   if (!hasQuestion(question, i.files.length)) return { ok: false, error: CF_MSG.question };
   const r = await db().query.request.findFirst({ where: and(eq(request.code, i.code), eq(request.type, "order")) });
@@ -180,6 +182,7 @@ type Tx = Parameters<Parameters<typeof withTx>[0]>[0];
 
 /** A confirmed pieces entry back into its order while the order is still with the designer (locked, so no race). */
 export async function mergeIfWithDesigner(tx: Tx, shortfallId: string, requestId: string, orderCode: string, actorId: string | null) {
+  ringStaff(requestId); // Offline copies of the accounts this order shows to are saved again (after the response).
   const [o] = await tx.select({ at: request.at }).from(request).where(eq(request.id, requestId)).for("update");
   if (o?.at !== "designer") return false;
   const done = await tx.update(schema.shortfall).set({ status: "merged", closedAt: new Date() })
@@ -197,6 +200,7 @@ export async function mergeIfWithDesigner(tx: Tx, shortfallId: string, requestId
  * it meanwhile (status, holder and direction unchanged); writes its card in the chat between the two, and history.
  */
 export async function moveConfirmation(u: CfUser, i: MoveInput): Promise<FlowResult> {
+  ringStaff(i.id); // Offline copies of the accounts this order shows to are saved again (after the response).
   const cf = await db().query.confirmation.findFirst({ where: eq(confirmation.id, i.id) });
   if (!cf) return { ok: false, error: "Confirmation not found." };
   const state: CfState = { holder: cf.holder as CfHolder, dir: cf.dir, status: cf.status };
@@ -570,6 +574,7 @@ export async function confirmationOrders(v: CfViewer & { roles: string[] }, q: s
  * of that ticket, while it is open; it goes in their own talk.
  */
 export async function replyConfirmation(u: CfUser, i: { id: string; text: string; channel?: CfChat["channel"] | null }): Promise<FlowResult> {
+  ringStaff(i.id); // Offline copies of the accounts this order shows to are saved again (after the response).
   const text = i.text.trim();
   if (!text) return { ok: false, error: "Write the reply." };
   const d = await confirmationDetail(i.id, u);

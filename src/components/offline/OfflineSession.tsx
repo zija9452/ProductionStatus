@@ -59,7 +59,7 @@ function saveAllPages(pages: string) {
 }
 
 export function OfflineSession({ userId, pages, admin = false, signals = "", children }: { userId: string;
-  /** Change signals to listen on, joined by ",": each one saves the new entries on this device straight away. */
+  /** Change signals to listen on, joined by ",": this account's own (`u_…`, rung only for changes it shows). */
   signals?: string;
   /** Admin: every order's summary is kept for offline search (FR-004a). */
   admin?: boolean;
@@ -82,7 +82,8 @@ export function OfflineSession({ userId, pages, admin = false, signals = "", chi
       // Android may clear site data under storage pressure; ask once to keep it (no prompt in Chrome).
       void navigator.storage?.persist?.().catch(() => false);
     })();
-    // Every menu page of the account is saved in the background: on open, every 15 minutes while shown, after a sync.
+    // Every menu page of the account is saved in the background: on open, after a sync, and when a change signal comes
+    // (owner 2026-12-04: the 15-minute timer was removed, the signals made it unnecessary).
     // Neon free plan counts the hours the database is awake (owner 2026-12-02): a device nobody touched for 15 minutes
     // (a kiosk tablet at night) sends nothing in the background, so the database can sleep.
     // One save at a time; a change that came during one runs another right after it.
@@ -99,7 +100,8 @@ export function OfflineSession({ userId, pages, admin = false, signals = "", chi
         const stamp = await readStamp();
         const meta = await offlineDb.meta.get("owner");
         if (!alive) return;
-        if (stamp && meta?.lastStamp === stamp && Date.now() - (meta.lastFullAt ?? 0) < FULL_CHECK_MS) return;
+        // This account's own signal (`force`) means something it shows changed: saved even if the count looks the same.
+        if (!force && stamp && meta?.lastStamp === stamp && Date.now() - (meta.lastFullAt ?? 0) < FULL_CHECK_MS) return;
         saveAllPages(pages);
         if (admin) void asSyncing(refreshOrderSummaries).catch(() => undefined);
         // Every page's first 50 rows (the work page all), confirmations and shortfalls: full details, new / changed
@@ -126,13 +128,11 @@ export function OfflineSession({ userId, pages, admin = false, signals = "", chi
     // A new app version took over: its pages are saved again straight away (T051).
     const updated = () => saveAllPages(pages);
     navigator.serviceWorker?.addEventListener("controllerchange", updated);
-    // Every 15 minutes (owner 2026-12-02: fewer database requests); also on open and after every sync.
-    const every = setInterval(() => warm(), 15 * 60 * 1000);
     const off = onSynced(() => { router.refresh(); warm(); });
     // Internet back: fresh data for the page shown, in place. Not a page reload: what is typed in a form stays.
     const back = onConnectivity(() => { if (!isOffline()) router.refresh(); });
     const pictures = watchPictures();
-    return () => { alive = false; stop?.(); off(); back(); pictures(); clearTimeout(first); clearInterval(every);
+    return () => { alive = false; stop?.(); off(); back(); pictures(); clearTimeout(first);
       if (pending) clearTimeout(pending); listening.forEach((l) => l()); navigator.serviceWorker?.removeEventListener("controllerchange", updated); };
   }, [userId, router, pages, admin, signals]);
 

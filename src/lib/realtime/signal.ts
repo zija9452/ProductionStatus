@@ -9,13 +9,16 @@ import { env } from "@/lib/env";
 
 /**
  * "admin" for every Admin screen; `i_mockup` / `i_filing` for a department's Incharge; `c_<hash>` per customer and
- * `d_<hash>` per designer (opaque, so a signal carries no user id).
+ * `d_<hash>` per designer (opaque, so a signal carries no user id). `u_<hash>` per staff account: its offline copies
+ * are saved again (owner 2026-12-04: only the accounts a change is for ask the server, not all staff).
  */
-export type SignalId = "admin" | "i_mockup" | "i_filing" | "checker" | "camera" | `c_${string}` | `d_${string}`;
+export type SignalId = "admin" | "i_mockup" | "i_filing" | "checker" | "camera" | `c_${string}` | `d_${string}` | `u_${string}`;
 
 const opaque = (id: string) => createHmac("sha256", env().BETTER_AUTH_SECRET).update(id).digest("hex").slice(0, 24);
 export const customerSignalId = (customerId: string): SignalId => `c_${opaque(customerId)}`;
 export const designerSignalId = (userId: string): SignalId => `d_${opaque(`designer:${userId}`)}`;
+/** One staff account's offline-save signal (spec 019): rung by ringStaff for the accounts a change shows to. */
+export const staffSignalId = (userId: string): SignalId => `u_${opaque(`staff:${userId}`)}`;
 export const inchargeSignalId = (dept: "mockup" | "filing"): SignalId => `i_${dept}`;
 
 let cached: { token: string; exp: number } | undefined;

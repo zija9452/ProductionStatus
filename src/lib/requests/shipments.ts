@@ -9,6 +9,7 @@ import { storageFor } from "@/lib/storage";
 import type { ProviderName } from "@/lib/storage/provider";
 import type { ShipmentFile } from "@/lib/db/schema/shipment";
 import { ringAdmin } from "./ring";
+import { ringStaff } from "@/lib/realtime/staff-ring";
 
 const { request, requestHistory, customer, courier, shipment, shipmentItem } = schema;
 
@@ -121,6 +122,7 @@ export const shipmentPhotoPrefix = (code: string) => `shipments/${code}/`;
  */
 export async function saveShipmentPictures(id: string, photos: ShipmentFile[], boxImages: ShipmentFile[], actorId: string, admin: boolean)
   : Promise<{ ok: true } | { ok: false; error: string }> {
+  ringStaff(id); // The shipment's orders: their offline copies are saved again (after the response).
   if (!photos.length) return { ok: false, error: "Add the shipment picture." };
   if (!boxImages.length) return { ok: false, error: "Add the box image." };
   const [sh] = await db().select({ code: shipment.code, photos: shipment.photos, boxImages: shipment.boxImages, photosAt: shipment.photosAt })
@@ -160,6 +162,7 @@ export type NewShipment = {
  * stays at Packed with what is left (shortfall pieces, or a partial).
  */
 export async function createShipment(s: NewShipment, actorId: string): Promise<{ ok: true; code: string } | { ok: false; error: string }> {
+  ringStaff(s.items.map((i) => i.requestId)); // Offline copies of the accounts this order shows to are saved again (after the response).
   // The same order twice in one shipment is one line (owner 2026-11-17).
   const merged = new Map<string, { qty: number; partial: boolean }>();
   for (const i of s.items) {

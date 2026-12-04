@@ -9,6 +9,7 @@ import { openShortfallCount } from "@/lib/requests/shortfalls";
 import { ringAdmin } from "@/lib/requests/ring";
 import type { OfflineOpResult } from "@/lib/db/schema/offline";
 import type { RefuseReason, SyncItem, SyncResult } from "./schema";
+import { ringStaff } from "@/lib/realtime/staff-ring";
 
 /**
  * Spec 019: applies a device's offline actions on the server. One group (one order's actions) runs in one transaction,
@@ -59,6 +60,7 @@ async function decide(tx: Tx, it: SyncItem): Promise<Outcome & { requestId?: str
 
 /** Runs one item inside the group's transaction. */
 async function applyOne(tx: Tx, actor: Actor, it: SyncItem, now: Date): Promise<{ result: SyncResult; effects?: () => void }> {
+  ringStaff(it.code); // Offline copies of the accounts this order shows to are saved again (after the response).
   const d = await decide(tx, it);
   const done = new Date(it.doneAt);
   if (d.do === "refuse") throw new Refused(it, d.reason, d.message);
@@ -161,6 +163,7 @@ export async function applyBatch(u: { id: string; department: string | null; rol
 
 /** Records a refused group: every item answered "refused" with the refused part's words, one grey history row. */
 async function refuseGroup(userId: string, group: SyncItem[], part: SyncItem, reason: RefuseReason, words: string, out: Map<string, SyncResult>, now: Date) {
+  ringStaff(group.map((it) => it.code)); // Offline copies of the accounts this order shows to are saved again (after the response).
   const message = group.length > 1 ? refusedGroupMessage(PART[part.kind], words) : words;
   const results = group.map((it): SyncResult => ({ id: it.id, ok: false, outcome: "refused", reason, message }));
   await withTx(async (tx) => {

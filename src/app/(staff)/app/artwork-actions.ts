@@ -12,6 +12,7 @@ import { withUrl } from "@/lib/requests/queries";
 import { storageFor } from "@/lib/storage";
 import type { ProviderName } from "@/lib/storage/provider";
 import { PORTAL_DIR, shareFolder, validShareKey } from "@/lib/storage/share-paths";
+import { ringStaff } from "@/lib/realtime/staff-ring";
 
 /**
  * The job sheet's artwork (owner 2026-11-16): the designer puts one picture per part of the article (Front, Back…)
@@ -171,6 +172,7 @@ export async function saveArtwork(input: unknown): Promise<{ ok: true } | Fail> 
   if (!p.success) return { ok: false, error: p.error.issues[0].message };
   const e = await editable(p.data.code);
   if (!e) return NOT_YOURS;
+  ringStaff(p.data.code); // Offline copies of the accounts this order shows to are saved again (after the response).
   if (p.data.parts.some((x) => !x.fileId && !x.upload)) return { ok: false, error: "Every part needs its picture." };
   const prefix = `${await artworkShareDir(e.r)}/`;
   if (p.data.parts.some((x) => x.upload && !x.upload.key.startsWith(prefix))) return { ok: false, error: "A file does not belong to this order. Add it again." };

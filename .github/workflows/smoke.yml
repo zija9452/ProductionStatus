@@ -1,0 +1,24 @@
+name: Live smoke test
+
+# After every successful production deploy from Vercel (and by hand): checks the live site (scripts/ci/smoke.mjs).
+# Read-only: it never signs in or writes data. Not on a timer (owner 2026-12-04: after a deploy is enough).
+on:
+  deployment_status:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    if: github.event_name != 'deployment_status' || (github.event.deployment_status.state == 'success' && github.event.deployment.environment == 'Production')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      # The production domain (not the deployment's own URL, which may be behind Vercel's login).
+      - name: Smoke test the live site
+        run: node scripts/ci/smoke.mjs https://jnsproduction.vercel.app
