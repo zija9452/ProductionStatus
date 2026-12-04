@@ -522,11 +522,10 @@ export function Shipments({ rows, customers, couriers, next, master = null, admi
     { key: "weight", header: "Box weight", cell: (r) => `${r.weight} kg`, className: "tabular-nums whitespace-nowrap" },
     // After Box weight (owner 2026-11-17): the box's total pieces, then its orders (how many, each with its qty).
     { key: "qty", header: "Total qty", cell: (r) => r.qty, className: "tabular-nums" },
-    // Like the old app (owner 2026-11-17): "Related shipment items (2)" and a bold ›; the orders show when it is opened.
+    // "Related shipment items (2)"; the orders show when it is opened. The › was removed (owner 2026-12-04).
     { key: "orders", header: "Related shipment items", cell: (r) => (
-      <span className="flex items-center justify-between gap-6" title={r.items.map((i) => `${i.code} (${i.qty})`).join(", ")}>
+      <span title={r.items.map((i) => `${i.code} (${i.qty})`).join(", ")}>
         Related shipment items ({r.items.length})
-        <svg aria-hidden viewBox="0 0 24 24" className="size-5 shrink-0" fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round"><path d="m9 6 6 6-6 6" /></svg>
       </span>
     ) },
   ];
