@@ -40,7 +40,9 @@ async function StaffFrame({ children }: { children: ReactNode }) {
   ) : undefined;
   return (
     // Spec 019: the menu pages are passed as one string, so the session effect does not restart on every render.
-    <OfflineSession userId={user.id} admin={activeRole === "admin"} pages={items.map((n) => `/app/${n.page}`).join("|")}>
+    // Offline saving listens on "admin" too: every move and new entry rings it (ringAdmin), stage accounts included.
+    <OfflineSession userId={user.id} admin={activeRole === "admin"} pages={items.map((n) => `/app/${n.page}`).join("|")}
+      signals={[...new Set<SignalId>(["admin", ...signals])].join(",")}>
     <AppShell
       brand={{ title: "J&S Staff", subtitle: "Production status" }}
       user={{ name: user.name, line: roleLabel }}
