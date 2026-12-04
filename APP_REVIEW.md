@@ -53,6 +53,7 @@ Teeno fixes ka abhi deploy baaqi hai.
 | 7 | **Staff password dikhana** | Security → 9 | Faisla owner ka: "dekhna" band karke sirf "reset". |
 | 8 | **Asli tablet test, tabs lock** | Offline 8 → 9 | SM-T510 par Wi-Fi off test. `warm()` par `navigator.locks`. |
 | 9 | **Customer portal, phone, accessibility jaanch** | (abhi rating nahi) | Portal ke 12 accounts ki walk; 390px screenshots. |
+| 9a | **Vercel / Neon plan nazar mein** | Kharcha, Reliability | 2026-12-03 asal usage (Vercel CLI, 30 din): Active CPU 1.49 / 4 h (37%), CDN 352k / 1M, Invocations 133k / 1M. Pehli had Active CPU par aayegi, Invocations par nahi. Hobby mein had paar ho to feature 30 din band. Hobby sirf ghair-tijarati (non-commercial) kaam ke liye hai, is liye asal production ke liye Pro. Neon Free: 100 CU-h (0.25 CU par ~400 h), 5 GB egress, 1 GB storage. |
 | 10 | **ADR** | Docs 9 → 9.5 | Offline design aur database ke faislon ke ADR. |
 
 ## Code quality: kaam ka record
