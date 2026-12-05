@@ -12,6 +12,7 @@ import { sentOnCodes, useOutbox } from "@/lib/offline/hooks";
 import { moreShortfalls, shortfallDetail, type ShortfallDetail } from "@/app/(staff)/app/shortfall-actions";
 import { DataTable, DetailPanel, type Column } from "@/components/ui/DataTable";
 import { SfTop } from "./SfTop";
+import { MockupPicture } from "./ApprovedMockup";
 import { ShortfallCreate } from "./ShortfallCreate";
 import { EmptyState } from "@/components/ui/Layout";
 import { FilterChips, TopSearch, Toolbar } from "@/components/ui/ListControls";
@@ -65,8 +66,11 @@ const columns = (open: (s: SfRow) => ((code: string) => void) | undefined, entri
 /** Prototype `sfws` side panel: fields, pieces to redo, the action box and the history. */
 function Detail({ d, onOpen }: { d: ShortfallDetail; onOpen?: (code: string) => void }) {
   const { sf } = d;
+  // The article's mockup (owner 2026-12-05: as on the order): production on top, the filing team under the details.
+  const mockup = d.mockup && <MockupPicture pic={d.mockup} />;
   return (
     <>
+      {d.mockupTop && mockup}
       {/* The designer's fixed files on the office server (owner 2026-11-18): first, as an order's print files are
           (owner 2026-11-18); Printing downloads them to redo, others see where they are. */}
       {d.fixFiles.length > 0 && (
@@ -118,6 +122,7 @@ function Detail({ d, onOpen }: { d: ShortfallDetail; onOpen?: (code: string) => 
           </div>
         ) : <span className="text-xs text-muted">None left</span>}
       </section>
+      {!d.mockupTop && mockup}
       {/* Nothing for production (owner 2026-11-13): the server sends them no history. */}
       {/* Admin only, closed at first (owner 2026-11-17). */}
       {d.history.length > 0 && <details>

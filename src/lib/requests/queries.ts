@@ -615,3 +615,24 @@ export async function orderGroup(groupCode: string, customerId?: string): Promis
   const r0 = rows[0];
   return { groupCode, title: r0.title, oldDesign: rows.some((x) => x.oldDesign), kind: r0.kind, neededBy: r0.neededBy, rush: r0.rush, notes: r0.notes, submittedAt: r0.submittedAt, parts };
 }
+
+/**
+ * A shortfall's mockup picture (owner 2026-12-05: as on its order): the approved mockup's main picture of the
+ * shortfall's article (else the order's first article from a mockup), with its revision band. Null when none.
+ */
+export async function orderMockupPic(requestId: string, itemId: string | null): Promise<{ url: string; name: string; mime: string } | null> {
+  const items = await db().select({ id: requestItem.id, sourceItemId: requestItem.sourceItemId }).from(requestItem)
+    .where(eq(requestItem.requestId, requestId)).orderBy(asc(requestItem.position));
+  const srcId = (items.find((i) => i.id === itemId && i.sourceItemId) ?? items.find((i) => i.sourceItemId))?.sourceItemId;
+  if (!srcId) return null;
+  const [src] = await db().select({ id: requestItem.id, approvedRev: requestItem.approvedRev, position: requestItem.position, sentRev: request.sentRev, mrCode: request.code })
+    .from(requestItem).innerJoin(request, eq(request.id, requestItem.requestId)).where(eq(requestItem.id, srcId)).limit(1);
+  if (!src) return null;
+  const [files, asked] = await Promise.all([
+    db().select().from(requestFile).where(and(eq(requestFile.itemId, src.id), eq(requestFile.scope, "mockup_rev"))),
+    askedOn([src.id]),
+  ]);
+  const f = articlePictures(files, src.id, heldUpto(src.approvedRev, src.sentRev, false))[0];
+  if (!f) return src.approvedRev === null ? (await articleFallbackPics([src.id]))[src.id] ?? null : null;
+  return { name: f.name, mime: f.mime, url: bandUrl((await withUrl(f)).url, f, src.mrCode, src.position + 1, src.id, files, asked, false) };
+}

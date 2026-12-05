@@ -25,6 +25,7 @@ import {
 import { filingDesigners, filingTeam } from "@/lib/requests/workflow";
 import type { FlowResult } from "@/lib/requests/workflow";
 import { safe } from "@/lib/safe-action";
+import { orderMockupPic } from "@/lib/requests/queries";
 import { MoveInput, moveShortfallFor, ReportInput, reportShortfallFor } from "@/lib/requests/stage-actions";
 
 export type ShortfallFormData = {
@@ -133,6 +134,10 @@ export type ShortfallDetail = {
   route: "printing" | "cutting";
   /** The order's own last run: a different choice is warned ("Order used: …"), like a test print's. */
   runRef: RunRef | null;
+  /** The article's approved mockup picture (owner 2026-12-05: as on the order), and whether it goes first. */
+  mockup: { url: string; name: string; mime: string } | null;
+  /** Production sees it on top (as an order's), the filing team and Admin under the details. */
+  mockupTop: boolean;
 };
 
 /** The order's own latest print and transfer run (not a test print's, not a shortfall's). */
@@ -228,6 +233,10 @@ export async function shortfallDetail(page: string, code: string): Promise<Short
     printLists: actions.includes("next") && sf.at === "printing" ? await printListsFor(sf.machine) : null,
     transferLists: actions.includes("next") && sf.at === "transfer" ? await transferLists() : null,
     runRef: actions.includes("next") && (sf.at === "printing" || sf.at === "transfer") ? await orderRunRef(sf.requestId) : null,
+    mockup: await db().select({ itemId: schema.shortfall.itemId }).from(schema.shortfall).where(eq(schema.shortfall.id, sf.id)).limit(1)
+      .then(([x]) => orderMockupPic(sf.requestId, x?.itemId ?? null)).catch(() => null),
+    // Admin on one at a production stage sees that stage's panel, as on an order (owner 2026-11-12).
+    mockupTop: isStage(s.activeRole as never) || (s.activeRole === "admin" && isStage(sf.at)),
   };
 }
 

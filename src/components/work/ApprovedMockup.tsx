@@ -10,10 +10,15 @@ import type { RequestDetail } from "@/lib/requests/queries";
  * mixed up with the order number) is cut off at the bottom; "Show more" shows the whole picture with the band.
  */
 export function ApprovedMockup({ r }: { r: RequestDetail }) {
-  const [more, setMore] = useState(false);
   const src = r.items.find((i) => i.sourceItemId)?.sourceItemId;
   const pic = src ? r.sourcePics[src]?.[0] : undefined;
-  if (!pic) return null;
+  return pic ? <MockupPicture pic={pic} /> : null;
+}
+
+/** The picture itself, also a shortfall's (owner 2026-12-05: as on its order). With no internet it shows the
+ *  app's "No internet connection" picture (lib/offline/pictures.ts), as an order's does. */
+export function MockupPicture({ pic }: { pic: { url: string; name: string; mime: string } }) {
+  const [more, setMore] = useState(false);
   return (
     <section aria-label="Approved mockup" className="flex flex-col gap-2">
       <h4 className="m-0 font-mono text-[11px] font-semibold uppercase tracking-[.08em] text-accent">Approved mockup</h4>

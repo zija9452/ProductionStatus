@@ -74,12 +74,12 @@ export function navFor(role: Role, department: Department | null): NavItem[] {
   if (role === "incharge") return incharge(department ?? "mockup");
   if (role === "designer") return designer(department ?? "mockup");
   if (role === "customer") return [];
-  // Filing Checker (owner 2026-11-07): the designers' order files to check, then all filing work.
+  // Filing Checker (owner 2026-11-07): the designers' order files to check, then what they checked.
+  // No "All filing work" (owner 2026-12-05): the Checker sees only what they check.
   if (role === "checker") {
     return [
       { page: "queue", label: "Inbox", title: "Inbox", subtitle: "Check the designers' files, then send them to the Filing Incharge", empty: "Nothing to check right now." },
       { page: "checked", label: "Checked by me", title: "Checked by me", empty: "Nothing checked yet." },
-      { page: "all", label: "All filing work", title: "All filing work", empty: "None." },
     ];
   }
   // Camera (owner 2026-11-11): on a phone, the printed test prints to photograph, then what it sent.

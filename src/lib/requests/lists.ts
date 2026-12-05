@@ -45,7 +45,6 @@ export function listFilter(role: Role, department: Department | null, userId: st
   if (role === "checker") {
     if (page === "queue") return { type: "order", at: ["checker"], checkerPool: userId };
     if (page === "checked") return { type: "order", checkedBy: userId };
-    if (page === "all") return { type: "order", started: true };
   }
   if (role === "camera") {
     if (page === "queue") return { type: "order", at: ["camera"] };
