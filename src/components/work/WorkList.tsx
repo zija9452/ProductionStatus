@@ -390,8 +390,9 @@ const compensationText = (r: RequestRow) => r.compensation === "discounted"
   : r.compensation && r.compensation !== "none" ? r.compensation.charAt(0).toUpperCase() + r.compensation.slice(1) : "–";
 
 /**
- * Admin's All Orders (owner 2026-11-14), the AppSheet columns in its order: Confusions … Related Shipment_Items.
- * Confusions and Related Shipment_Items have nothing to come from yet.
+ * Admin's All Orders (owner 2026-11-14), the AppSheet columns in its order up to Related Shipment_Items.
+ * No "Confusions" column (owner 2026-12-05): they have their own Confusion & Confirmation page.
+ * Related Shipment_Items has nothing to come from yet.
  */
 const ALL_ORDER_COLUMNS: Column<RequestRow>[] = (() => {
   const t = Object.fromEntries(TRANSFER_COLUMNS.map((c) => [c.key, c]));
@@ -402,7 +403,6 @@ const ALL_ORDER_COLUMNS: Column<RequestRow>[] = (() => {
     // Order # first (owner 2026-11-14); Status right after it (owner 2026-11-23).
     own.code,
     own.status,
-    { key: "confusions", header: "Confusions", cell: NONE },
     { ...t.otype, header: "Order Type" },
     { key: "comments", header: "Order Comments", cell: (r) => r.notes || "–", className: "max-w-[240px] truncate" },
     { key: "odate", header: "Order Date", cell: (r) => dateTime(r.submittedAt), className: "whitespace-nowrap" },

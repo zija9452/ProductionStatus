@@ -137,13 +137,14 @@ export function PrintRunForm({ d, lists, label, onDone, onBusy, submit }: { d: R
         // One or more numbers (owner 2026-11-17: a big order runs on #1 and #2), each a tick box.
         <div role="group" aria-label={`${v.machine} Machine #`} className="flex flex-col gap-1.5">
           <Label>{v.machine} Machine # <span className="font-normal italic">(one or more)</span></Label>
-          <div className="grid gap-2 max-sm:!grid-cols-2" style={{ gridTemplateColumns: `repeat(${Math.min(4, units)}, minmax(0, 1fr))` }}>
+          {/* Up to 4 in a row while "✓ Machine #1" fits (≥ 7rem each), else fewer (live test 2026-12-05: cut at 1024 px). */}
+          <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(auto-fit, minmax(min(7rem, 100%), 1fr))` }}>
             {Array.from({ length: units }, (_, i) => i + 1).map((n) => {
               const on = v.machineNos.includes(n);
               return (
                 <button key={n} type="button" role="checkbox" aria-checked={on}
                   onClick={() => set({ machineNos: on ? v.machineNos.filter((x) => x !== n) : [...v.machineNos, n] })}
-                  className={`min-w-0 cursor-pointer truncate border px-2.5 py-2.5 text-center text-sm ${on ? "border-brand bg-accent-soft font-semibold"
+                  className={`min-w-0 cursor-pointer truncate border px-1.5 py-2.5 text-center text-sm ${on ? "border-brand bg-accent-soft font-semibold"
                     : shown.machineNos ? "border-bad bg-surface" : "border-line bg-surface hover:border-muted"}`}>
                   {on && "✓ "}Machine #{n}
                 </button>

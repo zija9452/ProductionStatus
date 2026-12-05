@@ -10,7 +10,7 @@ test("email sign-up → verify → portal, logout, login again", async ({ page }
   await page.getByLabel("Your name").fill("Test Person");
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Phone / WhatsApp").fill("0300 1234567");
-  await page.getByLabel("Password").fill("lions-pass-1");
+  await page.getByLabel("Password", { exact: true }).fill("lions-pass-1");
   await page.getByRole("button", { name: "Create account" }).click();
 
   await expect(page).toHaveURL(/\/verify-email/);
@@ -34,7 +34,7 @@ test("email sign-up → verify → portal, logout, login again", async ({ page }
 
   await page.goto("/login?mode=login");
   await page.getByLabel("Email").fill(email);
-  await page.getByLabel("Password").fill("lions-pass-1");
+  await page.getByLabel("Password", { exact: true }).fill("lions-pass-1");
   await page.getByRole("button", { name: "Log in" }).click();
   await expect(page).toHaveURL(/\/portal\/mockup/);
 });

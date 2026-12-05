@@ -88,7 +88,8 @@ async function factsFor(keys: string[]): Promise<AudienceFact[]> {
     union select 'role', 'incharge', case when t = 'order' then 'filing' else 'mockup' end from r
     union select 'role', 'checker', null from r where t = 'order'
     union select 'role', 'camera', null from r where t = 'order' and (tp <> 'none' or at = 'camera')
-    union select 'role', x, null from r, unnest(array['shipment', 'shipment_photos']) x where at in ('packing', 'shipment', 'done')
+    -- Shipment's pages list orders only: a done mockup is not theirs (live test 2026-12-05).
+    union select 'role', x, null from r, unnest(array['shipment', 'shipment_photos']) x where t = 'order' and at in ('packing', 'shipment', 'done')
     union select 'role', x, null from p, unnest(array['shipment', 'shipment_photos']) x
     union select 'user', designer_id, null from r
     union select 'user', checker_id, null from r

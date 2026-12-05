@@ -100,6 +100,8 @@ export async function createOrder(d: OrderSubmit, by: {
     pending: pk.code !== OLD_DESIGN && byCode.get(pk.code)!.categories.find((x) => x.itemId === c.itemId)?.status === "pending",
   })));
   const parts = splitOrder(lines, d.kind);
+  // The old-design mockups made below: rung too, so Mockup Incharge's offline copy has them (live test 2026-12-05).
+  const madeMockups: string[] = [];
   await withTx(async (tx) => {
     // Old designs (owner 2026-11-11): one mockup per team, already approved, made as the order goes. Its articles are
     // the customer's old designs with their pictures (Rev 1); staff may add the office pictures to it later, and once
@@ -111,6 +113,7 @@ export async function createOrder(d: OrderSubmit, by: {
       const mrId = crypto.randomUUID();
       const [{ n: mn }] = (await tx.execute<{ n: string }>(sql`select nextval('mockup_code_seq') as n`)).rows;
       const mrCode = formatCode("mockup", Number(mn));
+      madeMockups.push(mrCode);
       await tx.insert(request).values({
         id: mrId, code: mrCode, type: "mockup", customerId: by.customer.id, title: team, at: "done", rev: 1, sentRev: 1,
         articleWise: true, stages: [], oldDesign: true, termsVersion: terms?.version ?? null, termsCompany: !!terms?.company,
@@ -183,6 +186,6 @@ export async function createOrder(d: OrderSubmit, by: {
       }
     }
   });
-  ringStaff(code); // Offline copies of the accounts this order shows to are saved again (after the response).
+  ringStaff(code, madeMockups); // Offline copies of the accounts this order shows to are saved again (after the response).
   return { ok: true, code };
 }

@@ -92,7 +92,8 @@ export async function customerLogin(page: Page, email: string, password = PASSWO
 export async function staffLogin(page: Page, username: string, password = PASSWORD) {
   await page.goto("/staff/login");
   await page.getByLabel("Username").fill(username);
-  await page.getByLabel("Password").fill(password);
+  // exact: the eye button beside it is labelled "Show password".
+  await page.getByLabel("Password", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Log in" }).click();
   await settle(page, "/staff/login");
 }
