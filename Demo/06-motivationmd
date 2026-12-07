@@ -1,0 +1,115 @@
+# 06 · Jobs, Salary and Motivation
+
+Read this file on the days you feel tired of practising. **This is why you are doing it.**
+
+---
+
+## 1. Where you are today
+
+- **1 year of experience** as a full-stack developer.
+- **4 real projects**, and people use them every day:
+  1. A **production tracking portal** with offline sync (J&S Sportswear)
+  2. A **multi-branch POS and inventory system** on Google Cloud (European Sports)
+  3. An **AI-powered order generator** that automates Adobe Illustrator
+  4. A **desktop file-organisation tool** that sorted tens of thousands of files safely
+- The **Strategic Thinker award** from your company.
+- Salary today: **45,000 PKR**.
+
+**The truth:** your work is already at a much higher level than your salary. Most developers with 1 year of experience have built only small practice apps. You have built **live systems** with cloud deployment, AI agents, offline sync and multi-database consistency, and your company recognised your thinking with an award.
+
+The only thing between you and a much better salary is **speaking about it confidently in English**. That is exactly what the 15-day plan fixes. It is a skill, not talent, and skills grow with practice.
+
+---
+
+## 2. How to use the award in interviews
+
+An award is **proof from someone else**, and interviewers trust that more than your own words.
+
+**In "Tell me about yourself", add one line:**
+> "I've been a full-stack developer for one year, and my company gave me the **Strategic Thinker award** for how I plan systems around the business."
+
+**When they ask "What are your strengths?":**
+> "Thinking about the business before the code. My company actually gave me the **Strategic Thinker award** for it. For example, in the AI project, I decided the AI should only plan, and exact code should do the drawing. That made the system reliable."
+
+**When they ask "Why should we hire you?":**
+> "I have one year of experience, but I've already built four live systems, and my company recognised my thinking with the **Strategic Thinker award**. I don't just complete tasks. I understand the problem and choose the right solution."
+
+**Tip:** say "award" **once or twice** in the whole interview, not more. Once is proof; five times sounds like boasting.
+
+Put it on your CV and LinkedIn too:
+> **Strategic Thinker Award**, [company name], [year]
+
+---
+
+## 3. Which roles to apply for
+
+| Priority | Job title to search | Why it fits you |
+|---|---|---|
+| **1** | **Full Stack Developer (Next.js / React)** | Your strongest skill. All 4 projects use it |
+| **2** | **Software Engineer / Associate Software Engineer** | A general title. Many companies hire under this name |
+| **3** | **Python Backend Developer (FastAPI)** | European Sports and AI Apparel are strong Python backends |
+| **4** | **AI Engineer / LLM Application Developer (Junior)** | AI Apparel is a real AI agent in production. This is the fastest-growing area |
+
+Avoid jobs that are **only** "Frontend Developer" or "WordPress Developer": they use less of your skill and usually pay less.
+
+---
+
+## 4. Tech stack for your CV
+
+**Main stack (top of the CV):**
+`Next.js · React · TypeScript · Node.js · PostgreSQL · Tailwind CSS`
+
+**Second stack:**
+`Python · FastAPI · SQLAlchemy / SQLModel · Pydantic`
+
+**What makes you stand out:**
+`OpenAI Agents SDK · Gemini · Structured outputs · Docker · Google Cloud Run · Vercel · Firebase · Offline PWA (IndexedDB)`
+
+Don't spend time on new stacks now. Your stack is what the market asks for. Spend the time on **speaking**, **Git** and **testing**.
+
+---
+
+## 5. Expected salary in Karachi
+
+Job ads and salary sites (December 2026) show roughly **50k–120k a month for junior** full-stack roles and **100k–250k for mid-level**. The sources don't agree with each other, so these are rough numbers.
+
+**You are not a fresher:** 1 year of experience, 4 live projects, AI, cloud, and an award.
+
+| | Amount (per month) |
+|---|---|
+| **What to say when they ask** | **100,000 – 130,000 PKR** |
+| **A realistic offer** | 85,000 – 120,000 PKR |
+| **Your minimum** | about **80,000 PKR** |
+
+Even your **minimum** is almost **double** what you earn today.
+
+**How to say it:**
+> "With one year of experience and the systems I've built, I'm expecting **100 to 130 thousand**. I'm flexible for the right role and team."
+
+**Rules:**
+- **Don't share your current salary first.** If they ask, say: "I'd prefer to discuss what's fair for this role." If they insist, tell the truth calmly, then add: "That's why I'm looking. My work has grown a lot beyond that."
+- Always give a **range**, and make the bottom of it a number you'd be happy with.
+- If the offer is low, ask: "Is there a salary review after probation, for example after 3 months?"
+- **Never accept on the call.** Say: "Thank you, can I reply by tomorrow?" Then think calmly.
+
+---
+
+## 6. Your next steps
+
+1. **15 days:** files 00–04 (explain your projects).
+2. **10 days:** file 05 (technical questions).
+3. **CV and LinkedIn:** for each project, 3 strong lines from its file. Add the award.
+4. **Demo:** these are company projects, so ask before putting code on GitHub. Otherwise, record a **short video demo** of each project.
+5. **Apply to 5–10 jobs every week**, on LinkedIn, Rozee.pk and Indeed. Your first interviews are also practice, so don't wait to feel "ready".
+6. **Later:** with this portfolio and better spoken English, **remote jobs paid in USD** are possible.
+
+---
+
+## 7. When you feel like giving up
+
+- You already did the **hard part**: building real systems. Speaking about them is the **easy part**, and it only needs repetition.
+- Every interview you fail teaches you one question you'll answer better next time.
+- Listen to your Day 1 recording on Day 15. You'll hear the difference yourself.
+- **45k is the past, not your value.**
+
+> "I have built it. Now I will learn to say it."

@@ -10,6 +10,8 @@ The project details are in the other two files:
 | `02-European-Sports.md` | They ask about the **POS / inventory / warehouse system** |
 | `03-Folder-Sorter.md` | They ask about a **smaller project**, **desktop apps**, **Python**, or "**a time you decided not to use AI**" |
 | `04-AI-Apparel-Order-Generator.md` | They ask about **AI**, **LLMs**, **agents**, **automation** or your **most complex project** |
+| `05-Technical-Questions.md` | **Phase 2, after the 15 days**: general technical questions (JavaScript, React, SQL, security, system design, AI, coding round) |
+| `06-Jobs-and-Salary.md` | Which jobs to apply for, the salary to ask for, and **motivation** on tired days |
 
 ---
 
@@ -26,13 +28,13 @@ The project details are in the other two files:
 
 ## 2. Tell me about yourself (the opening, it mentions both projects)
 
-> "My name is [name]. I am a **full-stack developer**. I work with **React, Next.js and TypeScript** on the frontend, and **Python FastAPI and Node.js** on the backend, with **PostgreSQL**.
+> "My name is [name]. I am a **full-stack developer** with **one year of experience**. I work with **React, Next.js and TypeScript** on the frontend, and **Python FastAPI and Node.js** on the backend, with **PostgreSQL**.
 > I have built two systems that are **live and used every day**.
 > The first is a **point-of-sale and inventory system** for European Sports: two shops and a warehouse, each with its own database, running on Google Cloud.
 > The second is a **production tracking portal** for J&S Sportswear. It follows every order from design to dispatch, and it works **offline** on factory tablets.
 > I also built an **AI-powered order generator**: an AI agent reads a team's order sheet and plans the production, and then it automates **Adobe Illustrator** to create every print file.
 > And a smaller **desktop tool** that organised years of design files across our company's hard disks, safely, with full undo.
-> I enjoy understanding the business first, and then building the system around it."
+> I enjoy understanding the business first, and then building the system around it. My company gave me the **Strategic Thinker award** for that."
 
 Then stop, and ask: **"Which project would you like me to explain in detail?"** This keeps you in control.
 
@@ -48,7 +50,10 @@ Fill in the parts in [brackets] with your own details.
 "I want to work in a team and build products that real people use. In my projects I learned a lot, but I worked mostly alone. Now I want to learn from senior developers and grow faster."
 
 **Q: What are your strengths?**
-"I understand the business before I write code. In both projects, I sat with the owners and learned how the business really works. I also care about details. I fix small bugs that confuse users, not only big ones."
+"I understand the business before I write code. In my projects, I sat with the owners and learned how the business really works, and my company gave me the **Strategic Thinker award** for this kind of thinking. I also care about details. I fix small bugs that confuse users, not only big ones."
+
+**Q: Why should we hire you?**
+"I have one year of experience, but I've already built four live systems, and my company recognised my thinking with the **Strategic Thinker award**. I don't just complete tasks. I understand the problem and choose the right solution."
 
 **Q: What is your weakness?**
 "My spoken English is not perfect yet. I am improving it every day by practising out loud. My written English and my technical understanding are stronger."
@@ -113,6 +118,8 @@ Then do the task for that day:
 | **15** | All | **Mock interview 2:** a friend or family member reads random questions. Then record the whole interview and compare it with Day 1. | Speak to a real person |
 
 **How much each day:** about **1.5 hours**. That is the 15-minute routine above, plus about 1 hour 15 minutes for that day's task. If a day is busy, do at least **30 minutes**. Skipping a day hurts more than a short day.
+
+**After these 15 days → Phase 2:** open `05-Technical-Questions.md` and follow its 10-day plan (days 16–25).
 
 The 3–5 day plans at the end of each project file are **extra**, for later or for a second round. For these 15 days, follow only this table.
 
