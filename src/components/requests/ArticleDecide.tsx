@@ -1,8 +1,9 @@
 "use client";
 
-import { useState, useTransition, type ReactNode } from "react";
+import { use, useState, useTransition, type ReactNode } from "react";
 import { Button } from "@/components/ui/Button";
 import { ErrorBox, Textarea } from "@/components/ui/Field";
+import { SharePhotos, ShareButton } from "@/components/ui/ShareButton";
 import { useToast } from "@/components/ui/Toast";
 import { NET_ERROR } from "@/lib/domain/request";
 
@@ -31,6 +32,8 @@ export function ArticleAnswer({ okLabel, changesLabel, placeholder, run, small =
   okPrimary?: boolean; okIcon?: ReactNode;
 }) {
   const toast = useToast();
+  // The customer's pictures (owner 2026-12-07): Share on the left of Request changes.
+  const photos = use(SharePhotos);
   const [asking, setAsking] = useState(false);
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
@@ -61,6 +64,7 @@ export function ArticleAnswer({ okLabel, changesLabel, placeholder, run, small =
         </>
       ) : (
         <div className="flex flex-wrap justify-end gap-2">
+          {photos.length > 0 && <ShareButton photos={photos} />}
           <Button small={small} busy={pending} onClick={() => (onChanges ? onChanges() : quick ? send("changes") : setAsking(true))}>{changesLabel}</Button>
           {okLabel && <Button small={small} variant={okPrimary ? "primary" : "ok"} busy={pending} onClick={() => send("ok")}>{okIcon}{okIcon ? " " : ""}{okLabel}</Button>}
         </div>
@@ -102,6 +106,7 @@ export function ChangeRequestBox({ rev, approved, isApproved, ordered, run }: {
   run: (kind: "approve" | "changes", note: string) => Promise<Result>;
 }) {
   const toast = useToast();
+  const photos = use(SharePhotos);
   const [kind, setKind] = useState<"approve" | "changes" | null>(null);
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
@@ -117,6 +122,7 @@ export function ChangeRequestBox({ rev, approved, isApproved, ordered, run }: {
   if (!kind) {
     return (
       <div className="flex flex-wrap justify-end gap-2 border-t border-line pt-2">
+        {photos.length > 0 && <ShareButton photos={photos} />}
         <Button small onClick={() => setKind("changes")}>Request a change · Rev {rev}</Button>
         {!isApproved && <Button small onClick={() => setKind("approve")}>Request approval · Rev {rev}</Button>}
       </div>

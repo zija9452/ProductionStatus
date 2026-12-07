@@ -4,6 +4,7 @@ import { customerAction } from "@/app/(portal)/portal/[tab]/actions";
 import { ArticleAnswer } from "@/components/requests/ArticleDecide";
 import { Gallery } from "@/components/ui/Gallery";
 import { Pill } from "@/components/ui/Pill";
+import { SharePhotos, sharePhotos } from "@/components/ui/ShareButton";
 import { testPrintRounds, tpApproved, tpChangePending, tpPhotos, type TestPrintRound } from "@/lib/domain/order-flow";
 import { NET_ERROR } from "@/lib/domain/request";
 import type { RequestDetail } from "@/lib/requests/queries";
@@ -56,11 +57,14 @@ export function TestPrintWork({ r }: { r: RequestDetail }) {
         </p>
       )}
       {deciding && <p className="m-0 text-sm">{say}</p>}
-      <Gallery files={files} />
+      {/* Share on the left of Request changes while they decide (owner 2026-12-07); under the pictures otherwise. */}
+      <Gallery files={files} share={!deciding} />
       {deciding && (
+        <SharePhotos value={sharePhotos(files)}>
         <ArticleAnswer okLabel="✓ Approve" changesLabel="Request changes" placeholder="What should we change on the test print?" rev={String(cur.n)}
           run={(decision, note) => customerAction({ code: r.code, action: decision === "ok" ? "c_approve" : "c_changes", note })
             .catch(() => ({ ok: false as const, error: NET_ERROR }))} />
+        </SharePhotos>
       )}
       {/* The revisions are only to look at (owner 2026-11-16): no approve or changes there; only the newest Rev is answered. */}
       {earlier.length > 0 && <EarlierRevisions r={r} list={earlier} />}
@@ -88,7 +92,7 @@ function EarlierRevisions({ r, list }: { r: RequestDetail; list: TestPrintRound[
               </summary>
               <div className="flex flex-col gap-1.5 px-2.5 pb-2.5 max-sm:px-1.5 max-sm:pb-1.5">
                 {/* The same as a mockup's earlier revision (owner 2026-11-13): the pictures as a gallery. */}
-                <Gallery files={tpPhotos(r.files, t.n)} />
+                <Gallery files={tpPhotos(r.files, t.n)} share />
                 {t.note && <p className="m-0 rounded-md bg-bad-soft px-2.5 py-1.5 text-xs whitespace-pre-wrap"><b>↩ You:</b> {t.note}</p>}
               </div>
             </details>

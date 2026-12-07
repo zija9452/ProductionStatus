@@ -294,7 +294,10 @@ export function ActionBox({ d, onDone, plain = false, onCancel }: { d: StaffDeta
   // screen while Submit uploads; the first picture only when none was picked (owner 2026-11-25).
   const mainOf = (id: string) => {
     const mine = ups.filter((u) => u.itemId === id && (!u.error || u.picked));
-    const m = mine.find((u) => mainPick[id] === u.tmp || mainPick[id] === u.draftId) ?? mine[0];
+    // No pick: the first. (Unguarded, "no pick" matched a picture not uploaded yet, so "Main" jumped to each picture
+    // as the one before it finished uploading on Submit, owner 2026-12-07.)
+    const pick = mainPick[id];
+    const m = (pick ? mine.find((u) => u.tmp === pick || u.draftId === pick) : undefined) ?? mine[0];
     return m && (m.draftId ?? m.tmp);
   };
   const makeMain = (itemId: string, tmp: string) => setMainPick((m) => ({ ...m, [itemId]: tmp }));

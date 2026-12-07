@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { createStaffMessageUpload, markHandled, sendCustomerMessage, type StaffDetail } from "@/app/(staff)/app/work-actions";
-import { ChatIcon, Composer, movesAsMessages, Thread, type Quote, type Look, type Msg } from "@/components/requests/chat";
+import { ChatIcon, Composer, inTimeOrder, movesAsMessages, Thread, type Quote, type Look, type Msg } from "@/components/requests/chat";
 import { inCustomerChat } from "@/lib/domain/channels";
 import { ForwardDialog, type ForwardItem } from "./ForwardDialog";
 import { revisionExtra } from "./RevisionReview";
@@ -23,8 +23,7 @@ export function StaffConversation({ d, moves = [], onDone }: { d: StaffDetail; m
   const toast = useToast();
   // The mockup Admin sent shows in the chat with Admin's message, as the customer sees it.
   const sent = movesAsMessages(r, inCustomerChat, "customer");
-  const customerMsgs = [...r.messages.filter((m) => m.channel === "customer" && m.from !== "internal"), ...sent.messages]
-    .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
+  const customerMsgs = inTimeOrder(r.messages.filter((m) => m.channel === "customer" && m.from !== "internal"), sent.messages);
   const [forwarding, setForwarding] = useState<ForwardItem[] | null>(null);
   const [text, setText] = useState("");
   const [reply, setReply] = useState<Quote | null>(null);

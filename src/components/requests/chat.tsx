@@ -5,6 +5,7 @@ import { printVersion, testPrintRounds, tpPhotos } from "@/lib/domain/order-flow
 import { Button } from "@/components/ui/Button";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { ErrorBox } from "@/components/ui/Field";
 import { articlePictures, articleVersion, customerVersion, isReplaced, nextVersionAfter } from "@/lib/domain/articles";
 import { MAX_FILE_BYTES, MSG, NET_ERROR, type DraftFile, itemTitle } from "@/lib/domain/request";
@@ -12,6 +13,7 @@ import { moveRev, type Channel } from "@/lib/domain/channels";
 import type { RequestDetail } from "@/lib/requests/queries";
 import type { UploadTarget } from "@/lib/storage/provider";
 import { ImageViewer } from "@/components/ui/ImageViewer";
+import { sharePhotos, useShare } from "@/components/ui/ShareButton";
 import { FileTile } from "./parts";
 import { uploadToTarget } from "./uploads";
 import { dropChatUpload } from "@/app/upload-actions";
@@ -189,6 +191,17 @@ export function movesAsMessages(r: Pick<RequestDetail, "history" | "files" | "ty
   return { messages, files };
 }
 
+/**
+ * Messages and moves, oldest first. A system line saved together with the action that caused it gets the same time
+ * (one transaction), e.g. "Every article is approved…" with "✓ Article 1 … approved" (owner 2026-12-07: it showed
+ * first). On equal times the saved system line goes after the moves, so the result follows its cause.
+ */
+export function inTimeOrder(saved: Msg[], moves: Msg[]): Msg[] {
+  const after = new Set(saved.filter((m) => m.from === "system").map((m) => m.id));
+  return [...saved, ...moves].sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
+    || Number(after.has(a.id)) - Number(after.has(b.id)));
+}
+
 const isPicture = (f: ChatFile) => f.mime.startsWith("image/") || /\.(png|jpe?g|webp|gif|svg)$/i.test(f.name);
 const sizeText = (b: number) => (b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
 const ALBUM = 4;
@@ -343,8 +356,8 @@ function Bubble({ m, files, look, onForward, onSelect, selecting, quote, onQuote
 }
 
 /**
- * WhatsApp-style ⋯ on a message (shown on hover / focus): Copy the text, and for staff Forward it (text and / or
- * files) to another chat. No edit or delete: the conversation is the record of what was agreed.
+ * WhatsApp-style ⋯ on a message (shown on hover / focus): Copy the text, Share its pictures and text through the
+ * phone's share menu (WhatsApp, owner 2026-12-07), and for staff Forward it (text and / or files) to another chat. No edit or delete: the conversation is the record of what was agreed.
  */
 function MessageMenu({ m, files, onForward, onSelect, onReply }: {
   m: Msg; files: ChatFile[]; onForward?: (m: Msg, files: ChatFile[]) => void; onSelect?: () => void; onReply?: () => void;
@@ -362,7 +375,12 @@ function MessageMenu({ m, files, onForward, onSelect, onReply }: {
   }, [open]);
   const canCopy = !!m.text;
   const canForward = !!onForward && (!!m.text || files.length > 0);
-  if (!canCopy && !canForward && !onReply) return null;
+  const photos = sharePhotos(files);
+  const canShare = !!m.text || photos.length > 0;
+  const { share, prepare } = useShare();
+  // The pictures are fetched when the menu opens, so Share opens the phone's menu at once.
+  useEffect(() => { if (open) prepare(photos); }, [open]); // eslint-disable-line react-hooks/exhaustive-deps -- once per opening
+  if (!canCopy && !canForward && !onReply && !canShare) return null;
   const item = "flex w-full cursor-pointer items-center gap-2 px-3 py-1.5 text-left text-[13px] hover:bg-sunken";
   return (
     <div ref={ref} className="relative mb-1 self-center">
@@ -379,6 +397,15 @@ function MessageMenu({ m, files, onForward, onSelect, onReply }: {
             <button type="button" role="menuitem" className={item} onClick={() => {
               void navigator.clipboard?.writeText(m.text).then(() => { setCopied(true); setTimeout(() => { setCopied(false); setOpen(false); }, 700); });
             }}>⧉ {copied ? "Copied" : "Copy text"}</button>
+          )}
+          {canShare && (
+            // The ⋯ menu closes first: nothing may re-render while the share menu is open (Windows closes it).
+            <button type="button" role="menuitem" className={item} onClick={() => { flushSync(() => setOpen(false)); void share(photos, m.text); }}>
+              <svg aria-hidden viewBox="0 0 24 24" className="size-3.5 fill-none stroke-current stroke-2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M8.7 13.3l6.6 3.4M15.3 7.3l-6.6 3.4" /><circle cx="18" cy="5.5" r="2.5" /><circle cx="6" cy="12" r="2.5" /><circle cx="18" cy="18.5" r="2.5" />
+              </svg>
+              Share
+            </button>
           )}
           {canForward && (
             <button type="button" role="menuitem" className={item} onClick={() => { setOpen(false); onForward!(m, files); }}>↪ Forward</button>

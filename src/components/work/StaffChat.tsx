@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { createStaffMessageUpload, markAdminDesignerHandled, markDesignerMessageHandled, markHandled, reviewArticles, sendStaffMessage, type StaffDetail } from "@/app/(staff)/app/work-actions";
-import { ChatIcon, Composer, movesAsMessages, QuoteBox, Thread, type Quote, type Look, type Msg } from "@/components/requests/chat";
+import { ChatIcon, Composer, inTimeOrder, movesAsMessages, QuoteBox, Thread, type Quote, type Look, type Msg } from "@/components/requests/chat";
 import { Button } from "@/components/ui/Button";
 import { Field, Select } from "@/components/ui/Field";
 import { useToast } from "@/components/ui/Toast";
@@ -63,8 +63,7 @@ export function StaffChat({ d, chat: tab, onDone, replyAsk = null }: {
     && ((d.role === "admin" && chat.channel === "admin_incharge") || (d.role === "incharge" && chat.channel === "incharge_designer" && chat.peerId === passIt.designerId))
     ? passIt : undefined;
   const askedBy = passing ? ({ customer: "customer", admin: "Admin", incharge: "Incharge" } as Record<string, string>)[passing.stageNoteBy ?? "customer"] ?? "customer" : "";
-  const messages = [...r.messages.filter((m) => m.channel === chat.channel && inChat(chat, m, r.designerId)), ...moves]
-    .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
+  const messages = inTimeOrder(r.messages.filter((m) => m.channel === chat.channel && inChat(chat, m, r.designerId)), moves);
 
   const look = (m: Msg): Look => {
     const who = m.author ?? "Staff";

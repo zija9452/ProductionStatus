@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import { Gallery } from "@/components/ui/Gallery";
 import { Pill } from "@/components/ui/Pill";
+import { SharePhotos, sharePhotos } from "@/components/ui/ShareButton";
 import { stageChip } from "@/lib/domain/article-flow";
 import { articlePictures, articleVersion, customerVersion, isReplaced, lastSentRev } from "@/lib/domain/articles";
 import { itemTitle } from "@/lib/domain/request";
@@ -67,8 +68,9 @@ export function ArticleWork({ r, it, actions, pick, customer = false, revActions
           <b>Change requested</b> · {it.changeReqKind === "approve" ? "approve" : "changes on"} Rev {customerVersion(articleVersion(r.files, r.history, it.id, it.changeReqRev))} · waiting for J&amp;S
         </p>
       )}
-      <Gallery files={files} />
-      {actions}
+      {/* The customer's Share sits in the answer row, left of Request changes (owner 2026-12-07); under the pictures when there is none. */}
+      <Gallery files={files} share={customer && !actions} />
+      {customer ? <SharePhotos value={sharePhotos(files)}>{actions}</SharePhotos> : actions}
       {/* Approved: every revision stays in the sequence, the approved one too (owner 2026-11-05). */}
       <ArticleHistory r={r} it={it} customer={customer} except={it.stage === "approved" ? null : files[0]?.rev ?? null} revActions={revActions} />
     </div>
@@ -129,13 +131,13 @@ export function ArticleHistory({ r, it, customer = false, except, revActions }: 
                 {outcome && <span className="ml-auto"><Pill tone={ok ? "ok" : changes.length ? "bad" : "new"}>{outcome}</Pill></span>}
               </summary>
               <div className="flex flex-col gap-1.5 px-2.5 pb-2.5 max-sm:px-1.5 max-sm:pb-1.5">
-              <Gallery files={pics} />
+              <Gallery files={pics} share={customer && !revActions} />
               {(customer ? changes.filter((h) => kindOf(h) === "customer_changes") : changes).map((h) => (
                 <p key={h.id} className="m-0 rounded-md bg-bad-soft px-2.5 py-1.5 text-xs whitespace-pre-wrap">
                   <b>↩ {customer ? "You" : WHO_ASKED(h.action, h.fromLabel)}:</b> {h.note}
                 </p>
               ))}
-              {revActions?.(rev)}
+              {customer ? <SharePhotos value={sharePhotos(pics)}>{revActions?.(rev)}</SharePhotos> : revActions?.(rev)}
               </div>
               </details>
             </li>
@@ -198,7 +200,7 @@ export function ArticleRevisions({ r, customer = false, select, actions }: {
               </p>
             )}
             {shown
-              ? (files.length ? <Gallery files={files} /> : <p className="m-0 text-xs text-muted">No picture yet.</p>)
+              ? (files.length ? <Gallery files={files} share={customer} /> : <p className="m-0 text-xs text-muted">No picture yet.</p>)
               : <p className="m-0 text-xs text-muted">We are working on this article. You will see it here when it is ready.</p>}
             {actions?.(it)}
           </section>

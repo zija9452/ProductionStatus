@@ -210,26 +210,19 @@ export default function OrderWizard({ customerId, mockups, fabrics, hasTerms, pr
   const [shown, setShown] = useState<"all" | "not" | "ordered">("all");
   const orderedTilesN = allTiles.filter(({ c }) => wasOrdered(c)).length;
   const tiles = d.kind === "addon" || shown === "all" ? allTiles : allTiles.filter(({ c }) => wasOrdered(c) === (shown === "ordered"));
-  // Search (owner 2026-10-28: hundreds of mockups): team / mockup name, MR number, article name, product; every word
-  // must match. Without a search only the newest TILE_PAGE show, more on "Show more".
+  // Search (owner 2026-10-28: hundreds of mockups): team / mockup name, MR number, product (Jersey, Round Neck…); every
+  // word must match. Not the article number (owner 2026-12-07: every mockup has an Article 1 / #1, so it found them all). Without a search only the newest TILE_PAGE show, more on "Show more".
   const [q, setQ] = useState(() => (preselect && mockups.some((x) => x.code === preselect) ? preselect : ""));
   const [shownN, setShownN] = useState(TILE_PAGE);
   const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const found = words.length
     ? tiles.filter(({ m, c }) => {
-      const text = [m.code, m.title, c.label, c.itemName, c.categoryName].join(" ").toLowerCase();
+      const text = [m.code, m.title, c.itemName, c.categoryName].join(" ").toLowerCase();
       return words.every((w) => text.includes(w));
     })
     : tiles;
   const visible = words.length ? found : found.slice(0, shownN);
-  // "Select all of MR-…": the mockups the search found (a whole team at once).
-  const foundMockups = words.length ? [...new Map(found.map(({ m }) => [m.code, m])).values()].slice(0, 6) : [];
   const pickedN = d.picks.reduce((n, p) => n + p.categories.length, 0);
-  const selectAll = (m: ApprovedMockup) => setD((x) => {
-    const keep = x.picks.filter((p) => p.code !== m.code);
-    const cats = m.categories.filter((c) => d.kind !== "addon" || c.deliveredIn.length).map((c) => c.itemId);
-    return { ...x, picks: [...keep, newPick(m, cats, lastFabric)] };
-  });
   /** Adds or takes out one article (kept in the mockup's order); its mockup's pick goes when it has none left. */
   const toggleArticle = (m: ApprovedMockup, itemId: string) => setD((x) => {
     const pk = x.picks.find((p) => p.code === m.code);
@@ -495,7 +488,7 @@ export default function OrderWizard({ customerId, mockups, fabrics, hasTerms, pr
           {allTiles.length > 0 && (
             <div className="flex flex-col gap-2">
               <div className="flex flex-wrap items-center gap-3">
-                <div className="min-w-[220px] flex-1"><SearchBox value={q} onChange={setQ} placeholder="Search by team, mockup no. or article…" /></div>
+                <div className="min-w-[220px] flex-1"><SearchBox value={q} onChange={setQ} placeholder="Search by team, mockup no. or product…" /></div>
               </div>
               {d.kind !== "addon" && orderedTilesN > 0 && (
                 <FilterChips value={shown} onChange={(k) => { setShown(k); setShownN(TILE_PAGE); }} options={[
@@ -503,13 +496,6 @@ export default function OrderWizard({ customerId, mockups, fabrics, hasTerms, pr
                   { key: "not", label: "Not ordered yet" },
                   { key: "ordered", label: "Already ordered" },
                 ]} />
-              )}
-              {foundMockups.length > 0 && (
-                <div className="flex flex-wrap gap-2">
-                  {foundMockups.map((m) => (
-                    <Button key={m.code} small onClick={() => selectAll(m)}>✓ Select all of {m.code} · {m.title}</Button>
-                  ))}
-                </div>
               )}
               {words.length > 0 && !found.length && <span className="text-sm text-muted">Nothing found for “{q.trim()}”.</span>}
               {!words.length && !tiles.length && <span className="text-sm text-muted">{shown === "not" ? "Every article here is ordered already." : "Nothing ordered yet."}</span>}

@@ -84,7 +84,7 @@ export function CustomerActions({ r }: { r: RequestDetail }) {
       {r.type === "mockup" && r.at === "client" && (
         <Panel>
           <h3>Your mockup is ready</h3>
-          <Gallery files={sent} />
+          <Gallery files={sent} share />
           <a href="#conversation" className="w-fit text-sm font-semibold text-accent">Approve or request changes in the chat →</a>
         </Panel>
       )}
@@ -92,7 +92,7 @@ export function CustomerActions({ r }: { r: RequestDetail }) {
       {r.type === "mockup" && r.at === "done" && (
         <Panel sunk>
           <b>Mockup approved</b>
-          <Gallery files={sent} />
+          <Gallery files={sent} share />
           <div><PendingLink href={`/portal/order/new?from=${encodeURIComponent(r.code)}`} className={buttonClass("primary")}>Place order from this mockup</PendingLink></div>
         </Panel>
       )}

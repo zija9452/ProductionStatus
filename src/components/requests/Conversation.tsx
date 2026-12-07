@@ -11,7 +11,7 @@ import type { RequestDetail } from "@/lib/requests/queries";
 import { inCustomerChat } from "@/lib/domain/channels";
 import { articlePictures } from "@/lib/domain/articles";
 import { itemTitle, NET_ERROR } from "@/lib/domain/request";
-import { ChatIcon, Composer, movesAsMessages, Thread, type Quote, type Look, type Msg } from "./chat";
+import { ChatIcon, Composer, inTimeOrder, movesAsMessages, Thread, type Quote, type Look, type Msg } from "./chat";
 
 /** Starters for an empty conversation (they only fill the box; the customer edits before sending). */
 const QUICK = [
@@ -96,7 +96,7 @@ export function Conversation({ r }: { r: RequestDetail }) {
   // The mockup Admin sent shows in the chat with Admin's message, like a WhatsApp picture.
   const sent = movesAsMessages(r, inCustomerChat, "customer");
   const thread = {
-    messages: [...r.messages, ...sent.messages].sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()),
+    messages: inTimeOrder(r.messages, sent.messages),
     files: [...r.files, ...sent.files],
   };
   // No "waiting for reply" label (owner 2026-10-26); only a question from J&S is flagged.
