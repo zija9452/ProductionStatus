@@ -86,6 +86,6 @@ describe("Spec 017: Catalog, Fabrics, Width & Height", () => {
   const admin = staff(["admin"]);
   it("open for Admin; the old Categories / Products / Styles addresses still open (they go to Catalog)", () => {
     for (const s of ["catalog", "fabrics", "width-height", "categories", "products", "styles"]) expect(canAccess(admin, "admin", `/app/administration/${s}`)).toBe(true);
-    expect(canAccess(admin, "admin", "/app/administration/customers/8d5c8d4e-8a7b-4c1e-9d2f-0a1b2c3d4e5f/width-height")).toBe(true);
+    expect(canAccess(admin, "admin", "/app/administration/customers/8d5c8d4e-8a7b-4c1e-9d2f-0a1b2c3d4e5f/catalog")).toBe(true);
   });
 });

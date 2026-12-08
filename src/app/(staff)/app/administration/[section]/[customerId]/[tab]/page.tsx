@@ -3,10 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { CustomerDetails, CustomerTabs } from "@/components/admin/CustomersAdmin";
-import { FabricsAdmin } from "@/components/admin/FabricsAdmin";
-import { PanelSizesAdmin } from "@/components/admin/PanelSizesAdmin";
-import { GarmentWeightsAdmin } from "@/components/admin/GarmentWeightsAdmin";
-import { StylesAdmin } from "@/components/admin/StylesAdmin";
+import { CustomerCatalogAdmin, CustomerFabricsAdmin } from "@/components/admin/CustomerCatalogAdmin";
 import { PriceAdmin } from "@/components/admin/PriceAdmin";
 import { TermsAdmin } from "@/components/admin/TermsAdmin";
 import * as Q from "@/lib/admin/queries";
@@ -18,20 +15,15 @@ type Props = PageProps<"/app/administration/[section]/[customerId]/[tab]">;
 async function Body({ c, tab }: { c: Q.CustomerDetail; tab: CustomerTab }) {
   switch (tab) {
     case "details": return <CustomerDetails c={c} />;
-    // Spec 017: the customer's own catalog, fabrics and widths & heights (the same as Administration's).
-    case "catalog": {
-      const [rows, groups, products] = await Promise.all([Q.listStyles(c.id), Q.listGroups(c.id), Q.listCategories(c.id)]);
-      return <StylesAdmin rows={rows} groups={groups} products={products} customerId={c.id} />;
-    }
-    case "fabrics": return <FabricsAdmin rows={await Q.listFabrics(c.id)} customerId={c.id} />;
-    case "width-height": return <PanelSizesAdmin rows={await Q.listPanelSizes(c.id)} customer />;
-    case "garment-weight": return <GarmentWeightsAdmin data={await Q.listGarmentWeights(c.id)} customer />;
+    // Spec 017 (owner 2026-12-08): every global style and fabric, each switched on for this customer.
+    case "catalog": return <CustomerCatalogAdmin rows={await Q.listCustomerStyles(c.id)} customerId={c.id} />;
+    case "fabrics": return <CustomerFabricsAdmin rows={await Q.listCustomerFabrics(c.id)} customerId={c.id} />;
     case "price-list": {
-      // Spec 017 (owner 2026-11-24): the customer's own products and fabrics only. Older rows on a global product stay
-      // listed and editable, so that product is still offered for them.
-      const [ownP, globalP, fabrics, rows] = await Promise.all([Q.listCategories(c.id), Q.listCategories(), Q.listFabrics(c.id), Q.listPriceRows(c.id)]);
-      const used = globalP.filter((p) => rows.some((r) => r.categoryId === p.id)).map((p) => ({ ...p, label: `${p.label} (Global)` }));
-      return <PriceAdmin customerId={c.id} rows={rows} categories={[...ownP, ...used]} fabrics={fabrics} />;
+      // Global products with a style switched on for this customer, and the fabrics switched on. Older rows on another
+      // product stay listed and editable.
+      const [styles, products, fabrics, rows] = await Promise.all([Q.listCustomerStyles(c.id), Q.listCategories(), Q.listCustomerFabrics(c.id), Q.listPriceRows(c.id)]);
+      const offered = products.filter((p) => styles.some((s) => s.on && s.categoryId === p.id) || rows.some((r) => r.categoryId === p.id));
+      return <PriceAdmin customerId={c.id} rows={rows} categories={offered} fabrics={fabrics.filter((f) => f.on)} />;
     }
     case "terms": return <TermsAdmin customerId={c.id} versions={await Q.listTerms(c.id)} />;
   }
@@ -56,7 +48,7 @@ async function CustomerPage({ params }: Pick<Props, "params">) {
   );
 }
 
-/** One customer in Administration: Details · Catalog · Fabrics · Width & Height · Price list · Terms. */
+/** One customer in Administration: Details · Catalog · Fabrics · Price list · Terms. */
 export default function AdministrationCustomer({ params }: Props) {
   return (
     <>

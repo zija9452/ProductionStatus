@@ -2,7 +2,7 @@
 
 import { randomUUID } from "node:crypto";
 import { hashPassword } from "better-auth/crypto";
-import { and, desc, eq, inArray, isNotNull, ne, notInArray, or, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull, ne, notInArray, or, sql } from "drizzle-orm";
 import { refresh, updateTag } from "next/cache";
 import { MASTER_TAG } from "@/lib/cache/master";
 import { ringAllStaff } from "@/lib/realtime/staff-ring";
@@ -18,13 +18,13 @@ import { decryptSecret, encryptSecret } from "@/lib/crypto/secret-box";
 import { env } from "@/lib/env";
 import { cloudStorage, storageFor } from "@/lib/storage";
 import { companyDocKey, customerDocKey, employeeFileKey } from "@/lib/storage/keys";
-import { ownedBy, stylesByProduct } from "@/lib/admin/queries";
+import { enabledStyleIds, orderFabrics, ownedBy, stylesByProduct } from "@/lib/admin/queries";
 import { safe } from "@/lib/safe-action";
 import type { ProviderName, UploadTarget } from "@/lib/storage/provider";
 
 export type Result<T = undefined> = { ok: true; data?: T } | { ok: false; error: string };
 
-const { user, account, session, customer, category, articleGroup, part, style, panelSize, garmentWeight, fabric, machine, courier, employee, department, printOption, paperSize, paperGsm, customerDoc, priceRow, termsVersion, companyTerms } = schema;
+const { user, account, session, customer, category, articleGroup, part, style, customerStyle, customerFabric, panelSize, garmentWeight, fabric, machine, courier, employee, department, printOption, paperSize, paperGsm, customerDoc, priceRow, termsVersion, companyTerms } = schema;
 
 async function admin() {
   return (await requireAdmin()).user;
@@ -580,7 +580,7 @@ export const saveStyle = act(async function saveStyle(input: unknown): Promise<R
   const me = await admin();
   const p = parse(S.Style, input);
   if ("error" in p) return { ok: false, error: p.error };
-  const { id, name, active, sortOrder, patterns, sizes, mockups, specs, photos } = p.data;
+  const { id, name, active, sortOrder, patterns, sizes, mockups, photos } = p.data;
   const before = id ? await db().query.style.findFirst({ where: eq(style.id, id) }) : undefined;
   if (id && !before) return { ok: false, error: "Not found." };
   const categoryId = before?.articleId ?? p.data.categoryId;
@@ -596,10 +596,14 @@ export const saveStyle = act(async function saveStyle(input: unknown): Promise<R
     ? await db().update(style).set(values).where(eq(style.id, before.id)).returning({ id: style.id })
     : await db().insert(style).values(values).returning({ id: style.id });
 
-  const existing = await db().select().from(customerDoc).where(eq(customerDoc.styleId, row.id));
-  const keep = new Set([...mockups, ...specs, ...photos].flatMap((f) => (f.id ? [f.id] : [])));
+  // Only the style's own mockups and photos: customers' size specs and old company size specs are left as they are
+  // (owner 2026-12-08: size specs are per customer; old requests still point at the old ones).
+  const existing = await db().select().from(customerDoc).where(and(
+    eq(customerDoc.styleId, row.id), isNull(customerDoc.customerId), inArray(customerDoc.kind, ["mockup_pattern", "piece_photo"]),
+  ));
+  const keep = new Set([...mockups, ...photos].flatMap((f) => (f.id ? [f.id] : [])));
   const gone = existing.filter((d) => !keep.has(d.id));
-  const lists = [["mockup_pattern", mockups, "mockup"], ["size_chart", specs, "size spec"], ["piece_photo", photos, "real piece"]] as const;
+  const lists = [["mockup_pattern", mockups, "mockup"], ["piece_photo", photos, "real piece"]] as const;
   for (const [kind, list, word] of lists) {
     for (const [i, f] of list.entries()) {
       const common = { categoryId, neckStyle: name, active, sortOrder: i + 1, isMain: f.isMain };
@@ -623,9 +627,69 @@ export const saveStyle = act(async function saveStyle(input: unknown): Promise<R
     ));
   }
   await logAdmin(me.id, "style", row.id, before ? "Updated" : "Created", {
-    product: product.name, style: name, oldName: before?.name, active, patterns, sizes, mockups: mockups.length, specs: specs.length, photos: photos.length,
+    product: product.name, style: name, oldName: before?.name, active, patterns, sizes, mockups: mockups.length, photos: photos.length,
   });
   return done(row.id);
+});
+
+/**
+ * A global style for one customer (owner 2026-12-08): their own size specs (kept, added or removed; removed files
+ * leave the cloud) and whether it is on for them. It is on only with a size spec; one customer's specs never touch
+ * another's.
+ */
+export const saveCustomerStyle = act(async function saveCustomerStyle(input: unknown): Promise<Result> {
+  const me = await admin();
+  const p = parse(S.CustomerStyle, input);
+  if ("error" in p) return { ok: false, error: p.error };
+  const { customerId, styleId, active, specs } = p.data;
+  if (!(await customerOf(customerId))) return { ok: false, error: "Customer not found." };
+  const [s] = await db().select({ id: style.id, name: style.name, articleId: style.articleId, product: category.name, owner: category.customerId })
+    .from(style).innerJoin(category, eq(category.id, style.articleId)).where(eq(style.id, styleId));
+  if (!s || s.owner !== null) return { ok: false, error: "This style no longer exists." };
+  const mine = and(eq(customerDoc.customerId, customerId), eq(customerDoc.styleId, s.id), eq(customerDoc.kind, "size_chart"));
+  const existing = await db().select().from(customerDoc).where(mine);
+  const keep = new Set(specs.flatMap((f) => (f.id ? [f.id] : [])));
+  if ([...keep].some((id) => !existing.some((d) => d.id === id))) return { ok: false, error: "A size spec was removed meanwhile. Open the style again." };
+  const gone = existing.filter((d) => !keep.has(d.id));
+  if (gone.length) {
+    const ids = gone.map((d) => d.id);
+    const used = await db().select({ id: schema.requestItem.id }).from(schema.requestItem)
+      .where(sql`${schema.requestItem.sizeChartDocIds} && ${sql.raw(`'{${ids.join(",")}}'::uuid[]`)}`).limit(1);
+    if (used.length) return { ok: false, error: "A size spec you removed was sent with a request, so it stays. Add a new one and make it main instead." };
+  }
+  await withTx(async (tx) => {
+    for (const [i, f] of specs.entries()) {
+      const common = { categoryId: s.articleId, neckStyle: s.name, active: true, sortOrder: i + 1, isMain: f.isMain };
+      if (f.id) await tx.update(customerDoc).set(common).where(and(mine, eq(customerDoc.id, f.id)));
+      else if (f.file) {
+        await tx.insert(customerDoc).values({
+          ...common, customerId, kind: "size_chart", styleId: s.id, name: `${s.product} · ${s.name} · size spec · ${randomUUID().slice(0, 8)}`,
+          provider: f.file.provider, fileKey: f.file.key, fileName: f.file.name, mime: f.file.mime, size: f.file.size,
+        });
+      }
+    }
+    if (gone.length) await tx.delete(customerDoc).where(inArray(customerDoc.id, gone.map((d) => d.id)));
+    await tx.insert(customerStyle).values({ customerId, styleId: s.id, active })
+      .onConflictDoUpdate({ target: [customerStyle.customerId, customerStyle.styleId], set: { active, updatedAt: new Date() } });
+  });
+  for (const d of gone) if (d.provider && d.fileKey) await storageFor(d.provider as ProviderName).delete(d.fileKey).catch(() => {});
+  await logAdmin(me.id, "customer_style", `${customerId}:${s.id}`, active ? "Switched on" : "Switched off", { style: s.name, product: s.product, specs: specs.length });
+  return done();
+});
+
+/** A global fabric switched on or off for one customer (owner 2026-12-08). */
+export const saveCustomerFabric = act(async function saveCustomerFabric(input: unknown): Promise<Result> {
+  const me = await admin();
+  const p = parse(S.CustomerFabric, input);
+  if ("error" in p) return { ok: false, error: p.error };
+  const { customerId, fabricId, active } = p.data;
+  if (!(await customerOf(customerId))) return { ok: false, error: "Customer not found." };
+  const f = await db().query.fabric.findFirst({ where: and(eq(fabric.id, fabricId), isNull(fabric.customerId)) });
+  if (!f) return { ok: false, error: "This fabric no longer exists." };
+  await db().insert(customerFabric).values({ customerId, fabricId, active })
+    .onConflictDoUpdate({ target: [customerFabric.customerId, customerFabric.fabricId], set: { active, updatedAt: new Date() } });
+  await logAdmin(me.id, "customer_fabric", `${customerId}:${fabricId}`, active ? "Switched on" : "Switched off", { name: f.name, gsm: f.gsm });
+  return done();
 });
 
 /**
@@ -709,17 +773,19 @@ export const savePriceRow = act(async function savePriceRow(input: unknown): Pro
   if ("error" in p) return { ok: false, error: p.error };
   const { id, ...data } = p.data;
   if (!(await customerOf(data.customerId))) return { ok: false, error: "Customer not found." };
-  // Spec 017 (owner 2026-11-24): a price is for one of the customer's own products; an older row may keep its global one.
+  // Spec 017 (owner 2026-12-08): a price is for a global product with a style switched on for the customer, and a
+  // fabric switched on for them; an older row may keep its product and fabric.
   const product = await db().query.category.findFirst({ where: eq(category.id, data.categoryId) });
   const before = id ? await db().query.priceRow.findFirst({ where: and(eq(priceRow.id, id), eq(priceRow.customerId, data.customerId)) }) : undefined;
-  if (!product || (product.customerId !== data.customerId && before?.categoryId !== product.id)) {
-    return { ok: false, error: "Choose one of this customer's own products." };
+  const onStyles = await enabledStyleIds(data.customerId);
+  const offered = product && product.customerId === null
+    && (await db().select({ id: style.id }).from(style).where(eq(style.articleId, product.id))).some((x) => onStyles.has(x.id));
+  if (!product || (!offered && before?.categoryId !== product.id)) {
+    return { ok: false, error: "Choose a product with a style switched on for this customer." };
   }
-  // Their own fabric (Fabrics tab); an older row may keep its fabric.
   // It keeps the label, "Polyzone 160 GSM" (owner 2026-11-25: one name may have several GSMs).
-  const ownFabric = (await db().select({ name: fabric.name, gsm: fabric.gsm }).from(fabric).where(eq(fabric.customerId, data.customerId)))
-    .some((f) => fabricLabel(f) === data.fabricName);
-  if (!ownFabric && before?.fabricName !== data.fabricName) return { ok: false, error: "Choose one of this customer's own fabrics." };
+  const onFabric = (await orderFabrics(data.customerId)).some((f) => fabricLabel(f) === data.fabricName);
+  if (!onFabric && before?.fabricName !== data.fabricName) return { ok: false, error: "Choose a fabric switched on for this customer." };
   const mine = and(eq(priceRow.id, id ?? ""), eq(priceRow.customerId, data.customerId));
   const [row] = id
     ? await db().update(priceRow).set(data).where(mine).returning({ id: priceRow.id })

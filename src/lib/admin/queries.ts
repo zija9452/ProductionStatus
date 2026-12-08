@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, isNotNull, isNull, or, sql, type AnyColumn } from "drizzle-orm";
+import { and, asc, desc, eq, exists, inArray, isNotNull, isNull, sql, type AnyColumn } from "drizzle-orm";
 import { cacheMaster } from "@/lib/cache/master";
 import { db, schema } from "@/lib/db/client";
 import { storageFor } from "@/lib/storage";
@@ -7,7 +7,7 @@ import type { ProviderName } from "@/lib/storage/provider";
 import type { PrintLists } from "@/lib/domain/printing";
 import { fabricLabel, type FabricChoice } from "@/lib/domain/products";
 import type { TransferLists } from "@/lib/domain/transfer";
-const { user, account, customer, category, articleGroup, part, style, panelSize, garmentWeight, fabric, machine, courier, employee, department, printOption, paperSize, paperGsm, customerDoc, priceRow, termsVersion, companyTerms, adminLog } = schema;
+const { user, account, customer, category, articleGroup, part, style, customerStyle, customerFabric, panelSize, garmentWeight, fabric, machine, courier, employee, department, printOption, paperSize, paperGsm, customerDoc, priceRow, termsVersion, companyTerms, adminLog } = schema;
 
 /** Order 1, 2, 3… first; an Order left at 0 (not set) goes last (owner 2026-10-27). */
 export const byOrder = (col: AnyColumn) => [sql`${col} = 0`, asc(col)];
@@ -104,25 +104,27 @@ export const listFabrics = (owner: CatalogOwner = null) => db().select().from(fa
   .orderBy(...byOrder(fabric.sortOrder), asc(fabric.name));
 
 /**
- * Fabric names an order form offers (spec 017): the customer's own active fabrics; with `withGlobal` (Admin's
- * "+ Add Order" only) the active global ones after them.
+ * Fabric names an order form offers (spec 017, owner 2026-12-08): the active global fabrics switched on for the
+ * customer; with `withGlobal` (Admin's "+ Add Order" only) every active global fabric.
  */
 export async function orderFabrics(customerId: string, withGlobal = false): Promise<FabricChoice[]> {
   "use cache: remote";
   cacheMaster();
+  const on = and(eq(customerFabric.fabricId, fabric.id), eq(customerFabric.customerId, customerId), eq(customerFabric.active, true));
   const rows = await db().select({ name: fabric.name, gsm: fabric.gsm }).from(fabric)
-    .where(and(eq(fabric.active, true), withGlobal ? or(eq(fabric.customerId, customerId), isNull(fabric.customerId)) : eq(fabric.customerId, customerId)))
-    .orderBy(desc(sql`${fabric.customerId} is not null`), ...byOrder(fabric.sortOrder), asc(fabric.name));
-  // One entry per "Polyzone 160 GSM" (owner 2026-11-25: a name may have several GSMs); the customer's own comes first.
+    .where(and(eq(fabric.active, true), isNull(fabric.customerId), withGlobal ? undefined : exists(db().select({ x: sql`1` }).from(customerFabric).where(on))))
+    .orderBy(...byOrder(fabric.sortOrder), asc(fabric.name));
+  // One entry per "Polyzone 160 GSM" (owner 2026-11-25: a name may have several GSMs).
   const seen = new Set<string>();
   return rows.filter((r) => !seen.has(fabricLabel(r)) && !!seen.add(fabricLabel(r)));
 }
 
-/** The GSM of each of a customer's own fabrics by name (spec 017), to show "Polyzone 160 GSM". */
+/** The GSM of each fabric switched on for a customer by name (spec 017), to show "Polyzone 160 GSM". */
 export async function ownFabricGsm(customerId: string): Promise<Record<string, number>> {
   "use cache: remote";
   cacheMaster();
-  const rows = await db().select({ name: fabric.name, gsm: fabric.gsm }).from(fabric).where(eq(fabric.customerId, customerId));
+  const rows = await db().select({ name: fabric.name, gsm: fabric.gsm }).from(fabric)
+    .innerJoin(customerFabric, and(eq(customerFabric.fabricId, fabric.id), eq(customerFabric.customerId, customerId), eq(customerFabric.active, true)));
   return Object.fromEntries(rows.flatMap((r) => (r.gsm ? [[r.name, r.gsm]] : [])));
 }
 export const listCouriers = () => db().select().from(courier).orderBy(...byOrder(courier.sortOrder), asc(courier.name));
@@ -273,6 +275,47 @@ export async function listStyles(owner: CatalogOwner = null) {
   }));
 }
 export type StyleRow = Awaited<ReturnType<typeof listStyles>>[number];
+
+/** Spec 017 (owner 2026-12-08): ids of the global styles switched on for a customer. */
+export async function enabledStyleIds(customerId: string) {
+  const rows = await db().select({ id: customerStyle.styleId }).from(customerStyle)
+    .where(and(eq(customerStyle.customerId, customerId), eq(customerStyle.active, true)));
+  return new Set(rows.map((r) => r.id));
+}
+
+/** Spec 017 (owner 2026-12-08): ids of the global fabrics switched on for a customer. */
+export async function enabledFabricIds(customerId: string) {
+  const rows = await db().select({ id: customerFabric.fabricId }).from(customerFabric)
+    .where(and(eq(customerFabric.customerId, customerId), eq(customerFabric.active, true)));
+  return new Set(rows.map((r) => r.id));
+}
+
+/**
+ * A customer's Catalog tab (owner 2026-12-08): every global style with its details, this customer's own size specs
+ * (main first) and whether it is on for them.
+ */
+export async function listCustomerStyles(customerId: string) {
+  const [rows, on, files] = await Promise.all([
+    listStyles(null),
+    enabledStyleIds(customerId),
+    db().select().from(customerDoc).where(and(eq(customerDoc.customerId, customerId), eq(customerDoc.kind, "size_chart"), isNotNull(customerDoc.styleId)))
+      .orderBy(desc(customerDoc.isMain), asc(customerDoc.sortOrder), asc(customerDoc.createdAt)),
+  ]);
+  return Promise.all(rows.map(async (r) => ({
+    ...r,
+    on: on.has(r.key),
+    specs: await Promise.all(files.filter((d) => d.styleId === r.key).map(async (d): Promise<StyleFile> =>
+      ({ id: d.id, name: d.name, fileName: d.fileName, mime: d.mime, url: await docUrl(d), isMain: d.isMain }))),
+  })));
+}
+export type CustomerStyleRow = Awaited<ReturnType<typeof listCustomerStyles>>[number];
+
+/** A customer's Fabrics tab (owner 2026-12-08): every global fabric and whether it is on for them. */
+export async function listCustomerFabrics(customerId: string) {
+  const [rows, on] = await Promise.all([listFabrics(null), enabledFabricIds(customerId)]);
+  return rows.map((f) => ({ ...f, on: on.has(f.id) }));
+}
+export type CustomerFabricRow = Awaited<ReturnType<typeof listCustomerFabrics>>[number];
 
 /**
  * Width & Height (spec 017): each style of one owner with its panels × sizes and the inches saved for them, in the

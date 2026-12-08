@@ -24,7 +24,8 @@ async function NewOrderBody({ searchParams }: { searchParams: PageProps<"/app/ne
   if (!c) return <CustomerPick customers={customers} />;
   const [mockups, fabrics, catalog, last, terms] = await Promise.all([
     approvedMockups(c.id),
-    // Spec 017: the customer's own products and fabrics first, then the global ones (only here, never in the portal).
+    // Spec 017 (owner 2026-12-08): every active global product and fabric (only here, never in the portal); products
+    // with no style switched on for this customer are marked.
     orderFabrics(c.id, true),
     customerCatalog(c.id, { withGlobal: true }),
     lastOrderFabric(c.id),
@@ -38,7 +39,7 @@ async function NewOrderBody({ searchParams }: { searchParams: PageProps<"/app/ne
         <Link href="/app/new-order" className="text-[13px] font-semibold text-accent">Change</Link>
       </div>
       <OrderWizardClient key={c.id} admin customerId={c.id} mockups={mockups} fabrics={fabrics} hasTerms={!!terms}
-        lastFabric={((f) => (f ? fabricLabel(f) : undefined))(fabrics.find((f) => fabricLabel(f) === last) ?? fabrics.find((f) => f.name === last))} products={catalog.map((x) => ({ id: x.id, label: x.label, group: `${x.groups[0]?.name ?? "Other"}${x.global ? " (Global)" : ""}`, styles: x.styles }))} />
+        lastFabric={((f) => (f ? fabricLabel(f) : undefined))(fabrics.find((f) => fabricLabel(f) === last) ?? fabrics.find((f) => f.name === last))} products={catalog.map((x) => ({ id: x.id, label: x.label, group: `${x.groups[0]?.name ?? "Other"}${x.global ? " (not active for this customer)" : ""}`, styles: x.styles }))} />
     </>
   );
 }

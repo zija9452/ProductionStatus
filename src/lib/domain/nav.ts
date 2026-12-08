@@ -179,12 +179,10 @@ export const OLD_CATALOG_SECTIONS: readonly string[] = ["categories", "products"
 /** Tabs on one customer's page in Administration → Customers → <customer>. */
 export const CUSTOMER_TABS = [
   { tab: "details", label: "Details" },
-  // Spec 017 (owner 2026-11-24): the customer's own catalog, fabrics and widths & heights (the same tabs as
-  // Administration), shown only to them; replaces "Size specs".
+  // Spec 017 (owner 2026-12-08): the global styles and fabrics, each switched on for this customer; the customer's
+  // own size specs go on a style here. Width & Height and Ready Garment Weight are on Admin's global tabs.
   { tab: "catalog", label: "Catalog" },
   { tab: "fabrics", label: "Fabrics" },
-  { tab: "width-height", label: "Width & Height" },
-  { tab: "garment-weight", label: "Ready Garment Weight" },
   { tab: "price-list", label: "Price list" },
   { tab: "terms", label: "Terms" },
 ] as const;

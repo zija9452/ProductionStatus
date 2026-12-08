@@ -78,3 +78,27 @@ The widths and heights come from the style's Width & Height tab. Sizes match how
 **Estimate** covers orders not yet through Transfer.
 
 **Consumed** covers order parts through Transfer, or through Cutting for a line straight to Cutting, plus the shortfalls found at Transfer or later that went through Transfer or Cutting again. A shortfall counts only its part's panels (one sleeve for "Sleeve"), for its pieces. A shortfall redone only in Stitching or Finishing adds nothing. Dispatch does not matter.
+
+## Change 2026-12-08: one global catalog, switched on per customer (owner)
+
+**Input** (owner, 2026-12-08): "admin hi add kre catalog jo k globally he … category, product, style, patterns, Sizes, Mockup Patterns, Real piece photo … is me size spec na ho, customer catalog me ye sb details a jayen, or wo bhi disable … size specs ka option sb se last me … jb admin add kre koi product style to by default customers pas disable rhe"; "delete kr do ss sports ka, global ka hi rhen … fabrics bhi global rhen phr active disable k sath by default disable, or size spec k baghair nhi ho skta he active".
+
+This replaces decisions 1, 3 and 4 above for new work.
+
+1. **Only Admin → Catalog adds** categories, products, styles (patterns, sizes, mockup patterns, real piece photos) and fabrics. The global style form has **no Size specs**. Width & Height and Ready Garment Weight are kept per global style, on Admin's tabs.
+2. **Customer page tabs**: Details · Catalog · Fabrics · Price list · Terms.
+   - **Catalog** lists every global style. Its details are read-only there. Last come the customer's own **Size specs** (several files, one main), then **Active**.
+   - **Fabrics** lists every global fabric with **Active**.
+3. **Off by default.** A new global style or fabric is off for every customer until Admin switches it on for that customer (tables `customer_style`, `customer_fabric`; no row = off).
+4. **A style cannot be on without a size spec.** Removing the customer's last spec switches it off.
+5. **Specs are per customer.** A spec is a `customer_doc` with that customer's id and the style's id. One customer's spec never replaces another's or the global data.
+6. **Who sees what.** The portal (mockup wizard, order form, sizing specs, price list) shows only the active global styles and fabrics switched on for that customer, with that customer's own specs. Admin's "+ Add Order" offers every active global style and fabric.
+7. **Old data.** The ss sports test catalog (its own category, products, style, fabrics and their files) is deleted. Old global size specs stay in the database, because old requests point at them, but they are no longer shown or picked.
+
+### Acceptance (2026-12-08)
+- [ ] The global style form has no Size specs field.
+- [ ] A new global style shows as Off in every customer's Catalog tab.
+- [ ] Active cannot be ticked or saved without a size spec.
+- [ ] Two customers' specs for the same style stay separate.
+- [ ] The portal shows only the styles and fabrics that are on, with the customer's own specs.
+- [ ] `tsc`, `eslint` and the unit tests pass.

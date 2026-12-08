@@ -1,11 +1,11 @@
-import { and, eq, isNull, or, sql } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { db, schema, withTx } from "@/lib/db/client";
 import { categorySizes, OLD_DESIGN, orderTitle, validateOrderStep } from "@/lib/domain/order";
 import { ON_HOLD_ACTION, ON_HOLD_LABEL, partCode, splitOrder } from "@/lib/domain/sub-orders";
 import { expandRows, sheetSizes } from "@/lib/domain/sheet";
 import { formatCode } from "@/lib/domain/request";
 import { fabricLabel } from "@/lib/domain/products";
-import { latestTerms } from "@/lib/admin/queries";
+import { latestTerms, orderFabrics } from "@/lib/admin/queries";
 import { approvedMockups } from "@/lib/requests/queries";
 import { productsById } from "@/lib/requests/products";
 import { requestKeyPrefix } from "@/lib/storage/keys";
@@ -37,15 +37,15 @@ export async function createOrder(d: OrderSubmit, by: {
   const mockups = await approvedMockups(by.customer.id);
   const byCode = new Map(mockups.map((m) => [m.code, m]));
   // Old designs (owner 2026-10-28): any offered product, with at least one picture uploaded for this order.
-  // Spec 017: the customer's own catalog; Admin's "+ Add Order" may also use the global one.
-  const own = (col: typeof schema.category.customerId | typeof schema.fabric.customerId) =>
-    by.by === "Admin" ? or(eq(col, by.customer.id), isNull(col)) : eq(col, by.customer.id);
+  // Spec 017 (owner 2026-12-08): the global catalog. A customer only the styles and fabrics switched on for them;
+  // Admin's "+ Add Order" every active one.
+  const forCustomer = by.by === "Admin" ? undefined : by.customer.id;
   const products = new Map((await db().select({ id: schema.category.id, name: schema.category.name }).from(schema.category)
-    .where(and(eq(schema.category.active, true), own(schema.category.customerId)))).map((c) => [c.id, c.name]));
+    .where(and(eq(schema.category.active, true), isNull(schema.category.customerId)))).map((c) => [c.id, c.name]));
   const prefix = requestKeyPrefix(by.customer.folderSlug, d.id);
   // Old designs: the product's styles (spec 017: category → article → style).
   const oldIds = [...new Set(d.picks.filter((x) => x.code === OLD_DESIGN).flatMap((x) => x.categories.flatMap((c) => (c.categoryId ? [c.categoryId] : []))))];
-  const oldStyles = await productsById(oldIds);
+  const oldStyles = await productsById(oldIds, forCustomer);
   for (const pk of d.picks) {
     if (pk.code === OLD_DESIGN) {
       for (const c of pk.categories) {
@@ -76,11 +76,9 @@ export async function createOrder(d: OrderSubmit, by: {
   if (new Set(d.picks.map((x) => x.code)).size !== d.picks.length) return { ok: false, error: "A mockup is chosen twice." };
   if (d.picks.some((pk) => pk.sheets.some((s) => s.original && !s.original.key.startsWith(prefix)))) return { ok: false, error: "An order sheet does not belong to this order. Upload it again." };
   // Spec 017 (owner 2026-11-24): the line keeps the fabric with its GSM ("Polyzone 160 GSM"), as it was when ordered,
-  // so the job sheet, every stage, shipment and the reports show it. The customer's own fabric wins over a global one.
-  const fabricRows = await db().select({ name: schema.fabric.name, gsm: schema.fabric.gsm, own: schema.fabric.customerId }).from(schema.fabric)
-    .where(and(eq(schema.fabric.active, true), own(schema.fabric.customerId)));
+  // so the job sheet, every stage, shipment and the reports show it.
   // The form sends the label (owner 2026-11-25: "Polyzone" may be 130, 160 and 200 GSM, each its own choice).
-  const active = new Set(fabricRows.map(fabricLabel));
+  const active = new Set(await orderFabrics(by.customer.id, !forCustomer).then((f) => f.map(fabricLabel)));
   const badFabric = d.picks.flatMap((x) => x.categories).find((c) => !active.has(c.fabric));
   if (badFabric) return { ok: false, error: `Choose a fabric from the list for ${badFabric.categoryName}.` };
 

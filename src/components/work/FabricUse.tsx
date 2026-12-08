@@ -196,8 +196,8 @@ export function FabricUse({ orders }: { orders: FabricUseOrder[] }) {
   /** What the Consumed list covers, said above it (owner 2026-11-25). */
   const rangeText = f.from || f.to ? `Used on ${f.from ? dmy(f.from) : "the start"} – ${f.to ? dmy(f.to) : "today"}`
     : tokens.length ? "Order # search · all dates" : `Used on ${dmy(range.from)} – ${dmy(range.to)} · last 30 days`;
-  /** The customer's Width & Height tab, where the missing sizes are filled in. */
-  const fixHref = (o: FabricUseOrder) => `/app/administration/customers/${o.customerId}/width-height`;
+  /** Admin's Width & Height tab (owner 2026-12-08: global per style), where the missing sizes are filled in. */
+  const fixHref = "/app/administration/width-height";
 
   const set = (k: keyof Filters, v: string) => setF({ ...f, [k]: v });
   const applied = (Object.keys(NONE) as (keyof Filters)[]).filter((k) => f[k]).length;
@@ -229,12 +229,12 @@ export function FabricUse({ orders }: { orders: FabricUseOrder[] }) {
         { key: "paperDiff", header: "Difference", className: "tabular-nums text-right whitespace-nowrap", cell: (x: Row) => <Diff n={paperOf(x).diff} /> },
       ]),
     { key: "at", header: "Now at", className: "whitespace-nowrap", cell: ({ o, sf }) => atName(sf?.at ?? o.at) },
-    // A click goes to the customer's Width & Height tab to fill them in (owner 2026-11-24).
-    { key: "check", header: "Not measured", cell: ({ o, r, sf }) => (sf ? (sf.kg ? <span className="text-ok">All measured</span> : (
-      <Link href={fixHref(o)} onClick={(e) => e.stopPropagation()} className="text-bad underline decoration-dotted underline-offset-2 hover:decoration-solid">
+    // A click goes to Admin's Width & Height tab to fill them in (owner 2026-11-24; global since 2026-12-08).
+    { key: "check", header: "Not measured", cell: ({ r, sf }) => (sf ? (sf.kg ? <span className="text-ok">All measured</span> : (
+      <Link href={fixHref} onClick={(e) => e.stopPropagation()} className="text-bad underline decoration-dotted underline-offset-2 hover:decoration-solid">
         {sf.part} · {sf.size} <FiArrowRight aria-hidden className="inline" size={12} />
       </Link>)) : r.missing.length
-      ? <Link href={fixHref(o)} onClick={(e) => e.stopPropagation()} title={`${r.missing.join("\n")}\n\nOpen ${o.customer}'s Width & Height`}
+      ? <Link href={fixHref} onClick={(e) => e.stopPropagation()} title={`${r.missing.join("\n")}\n\nOpen Width & Height`}
           className="text-bad underline decoration-dotted underline-offset-2 hover:decoration-solid">
           {r.pieces - r.measured ? `${r.pieces - r.measured} pcs · ` : ""}{missingText(r.missing)} <FiArrowRight aria-hidden className="inline" size={12} />
         </Link>
@@ -429,7 +429,7 @@ export function FabricUse({ orders }: { orders: FabricUseOrder[] }) {
         {cur.r.missing.length > 0 && (
           <Sec title="Not measured">
             <p className="m-0 text-[15px] text-bad">{missingText(cur.r.missing)}</p>
-            <Link href={fixHref(cur.o)} className="inline-flex items-center gap-1 self-start text-[15px] font-semibold text-accent">Add them on {cur.o.customer}&apos;s Width &amp; Height <FiArrowRight aria-hidden size={15} /></Link>
+            <Link href={fixHref} className="inline-flex items-center gap-1 self-start text-[15px] font-semibold text-accent">Add them on Width &amp; Height <FiArrowRight aria-hidden size={15} /></Link>
           </Sec>
         )}
         <Sec title="How it is worked out">

@@ -28,22 +28,21 @@ const columns: Column<StyleRow>[] = [
     cell: (r) => r.sizes.join(", ") || <span className="text-muted">–</span>,
   },
   { key: "mockups", header: "Mockups", className: "tabular-nums", cell: (r) => r.mockups.length || <span className="text-bad">0</span> },
-  { key: "specs", header: "Size specs", className: "tabular-nums", cell: (r) => r.specs.length || <span className="text-bad">0</span> },
   { key: "active", header: "Status", cell: (r) => (r.active ? <Pill tone="ok">Shown</Pill> : <Pill tone="bad">Hidden</Pill>) },
 ];
 
 /** A file in a style's list: saved (`id`) or picked in the browser (uploaded on Save). */
 /** `url`: the saved file's link; `preview`: a picked picture shown before upload. */
-type Item = {
+export type Item = {
   key: string; id?: string; picked?: File; uploaded?: PickedUpload; name: string; mime: string; url?: string; preview?: string; isMain: boolean; progress?: number;
 };
-const fromSaved = (f: StyleFile): Item => ({ key: f.id, id: f.id, name: f.fileName ?? f.name, mime: f.mime ?? "", url: f.url ?? undefined, isMain: f.isMain });
+export const fromSaved = (f: StyleFile): Item => ({ key: f.id, id: f.id, name: f.fileName ?? f.name, mime: f.mime ?? "", url: f.url ?? undefined, isMain: f.isMain });
 
 /**
  * Mockup patterns or size specs of a style (owner 2026-10-29): several files, one marked Main (shown first to
  * customers). The first file added is main; "Make main" moves it.
  */
-function FileList({ label, hint, accept, items, onChange, busy }: {
+export function FileList({ label, hint, accept, items, onChange, busy }: {
   label: string; hint: string; accept: string; items: Item[]; onChange: (x: Item[]) => void; busy: boolean;
 }) {
   const add = (files: File[]) => onChange([...items, ...files.map((f, i) => ({
@@ -75,11 +74,28 @@ function FileList({ label, hint, accept, items, onChange, busy }: {
   );
 }
 
-const filesKey = (x: Item[]) => x.map((f) => `${f.id ?? f.key}:${f.isMain ? 1 : 0}`).join(",");
+export const filesKey = (x: Item[]) => x.map((f) => `${f.id ?? f.key}:${f.isMain ? 1 : 0}`).join(",");
+/** A file list as a save sends it: saved files by id, new ones by their upload. */
+export const filesOut = (x: Item[]) => x.map((f) => (f.id ? { id: f.id, isMain: f.isMain } : { file: f.uploaded, isMain: f.isMain }));
+
+/** Uploads the picked files of a list (once each; kept if the server then refuses the save). */
+export async function sendFiles(list: Item[], set: (x: Item[]) => void, kind: "mockup_pattern" | "size_chart" | "piece_photo", customerId: string | null) {
+  let cur = list;
+  for (const it of list) {
+    if (!it.picked || it.uploaded) continue;
+    const put = (patch: Partial<Item>) => { cur = cur.map((x) => (x.key === it.key ? { ...x, ...patch } : x)); set(cur); };
+    put({ progress: 0 });
+    const u = await uploadPicked(it.picked, (f) => createDocUpload({ customerId, kind, ...f }), (progress) => put({ progress }));
+    if (!u.ok) { put({ progress: undefined }); return { ok: false as const, error: u.error }; }
+    put({ progress: undefined, uploaded: u.data! });
+  }
+  return { ok: true as const, items: cur };
+}
 
 /**
- * A style (owner 2026-10-29): category → product (both can be made here with "+ Create"), style name, its parts, its
- * mockup patterns and size specs (one main each), order and status. The product is fixed once saved.
+ * A global style (owner 2026-10-29): category → product (both can be made here with "+ Create"), style name, its
+ * parts, sizes, mockup patterns (one main) and real piece photos, order and status. The product is fixed once saved.
+ * Size specs are per customer, on the customer's Catalog tab (owner 2026-12-08).
  */
 function StyleForm({ row, rows, groups, products, close, customerId }: {
   row: StyleRow | null; rows: StyleRow[]; groups: NamedRow[]; products: ProductRow[]; close: () => void; customerId: string | null;
@@ -90,27 +106,14 @@ function StyleForm({ row, rows, groups, products, close, customerId }: {
   const [patterns, setPatterns] = useState<string[]>(row?.patterns ?? []);
   const [sizes, setSizes] = useState<string[]>(row?.sizes ?? []);
   const [mockups, setMockups] = useState<Item[]>(() => row?.mockups.map(fromSaved) ?? []);
-  const [specs, setSpecs] = useState<Item[]>(() => row?.specs.map(fromSaved) ?? []);
   const [photos, setPhotos] = useState<Item[]>(() => row?.photos.map(fromSaved) ?? []);
   const [uploading, setUploading] = useState(false);
 
   const changed = !row || v.name.trim() !== row.name || v.sortOrder !== row.sortOrder || v.active !== row.active || patterns.join("|") !== row.patterns.join("|") || sizes.join("|") !== row.sizes.join("|")
-    || filesKey(mockups) !== filesKey(row.mockups.map(fromSaved)) || filesKey(specs) !== filesKey(row.specs.map(fromSaved))
+    || filesKey(mockups) !== filesKey(row.mockups.map(fromSaved))
     || filesKey(photos) !== filesKey(row.photos.map(fromSaved));
 
-  /** Uploads the picked files of a list (once each; kept if the server then refuses the save). */
-  async function send(list: Item[], set: (x: Item[]) => void, kind: "mockup_pattern" | "size_chart" | "piece_photo") {
-    let cur = list;
-    for (const it of list) {
-      if (!it.picked || it.uploaded) continue;
-      const put = (patch: Partial<Item>) => { cur = cur.map((x) => (x.key === it.key ? { ...x, ...patch } : x)); set(cur); };
-      put({ progress: 0 });
-      const u = await uploadPicked(it.picked, (f) => createDocUpload({ customerId, kind, ...f }), (progress) => put({ progress }));
-      if (!u.ok) { put({ progress: undefined }); return { ok: false as const, error: u.error }; }
-      put({ progress: undefined, uploaded: u.data! });
-    }
-    return { ok: true as const, items: cur };
-  }
+  const send = (list: Item[], set: (x: Item[]) => void, kind: "mockup_pattern" | "piece_photo") => sendFiles(list, set, kind, customerId);
 
   return (
     <form className="flex flex-col gap-5" onSubmit={(e) => {
@@ -118,14 +121,11 @@ function StyleForm({ row, rows, groups, products, close, customerId }: {
       run(async () => {
         setUploading(true);
         const m = await send(mockups, setMockups, "mockup_pattern");
-        const c = m.ok ? await send(specs, setSpecs, "size_chart") : m;
-        const ph = c.ok ? await send(photos, setPhotos, "piece_photo") : c;
+        const ph = m.ok ? await send(photos, setPhotos, "piece_photo") : m;
         setUploading(false);
         if (!m.ok) return m;
-        if (!c.ok) return c;
         if (!ph.ok) return ph;
-        const out = (x: Item[]) => x.map((f) => (f.id ? { id: f.id, isMain: f.isMain } : { file: f.uploaded, isMain: f.isMain }));
-        return saveStyle({ id: row?.key, ...v, patterns, sizes, mockups: out(m.items), specs: out(c.items), photos: out(ph.items) });
+        return saveStyle({ id: row?.key, ...v, patterns, sizes, mockups: filesOut(m.items), photos: filesOut(ph.items) });
       }, "Style saved", close);
     }}>
       {row ? (
@@ -152,11 +152,10 @@ function StyleForm({ row, rows, groups, products, close, customerId }: {
       <NamesEditor label="Sizes" value={sizes} onChange={setSizes} what="size" placeholder="Size, e.g. M" max={20}
         hint="S, M, L, XL… Their panel widths and heights go on the Width & Height tab." />
       <FileList label="Mockup patterns" hint="One is main: customers see it first." accept={DOC_ACCEPT.mockup_pattern} items={mockups} onChange={setMockups} busy={uploading} />
-      <FileList label="Size specs" hint="One is main." accept={DOC_ACCEPT.size_chart} items={specs} onChange={setSpecs} busy={uploading} />
       <FileList label="Real piece photos (optional)" hint="Photos of a real made piece. Customers see them on a Real piece tab; main first."
         accept={DOC_ACCEPT.piece_photo} items={photos} onChange={setPhotos} busy={uploading} />
       <Field label="Order"><Input type="number" min={0} value={v.sortOrder} onChange={(e) => setV({ ...v, sortOrder: Number(e.target.value) })} /></Field>
-      <ActiveBox checked={v.active} onChange={(active) => setV({ ...v, active })} label="Active (customers see it)" />
+      <ActiveBox checked={v.active} onChange={(active) => setV({ ...v, active })} label="Active (can be switched on for customers)" />
       {/* The form is long: the error also shows by the button, where the click was (owner 2026-10-29). */}
       {error && <ErrorBox>{error}</ErrorBox>}
       <Button type="submit" variant="primary" busy={pending} disabled={!changed}>{pending ? "Saving…" : row ? "Save" : "Add style"}</Button>

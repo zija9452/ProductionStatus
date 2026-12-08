@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Category, CustomerDoc, Fabric, GarmentWeights, Named, PanelSizes, PriceRow, StaffCreate, StaffUpdate, Terms, UploadRequest, Style } from "@/lib/admin/schemas";
+import { Category, CustomerDoc, Fabric, GarmentWeights, Named, PanelSizes, PriceRow, StaffCreate, StaffUpdate, Terms, UploadRequest, Style, CustomerStyle } from "@/lib/admin/schemas";
 
 describe("StaffCreate", () => {
   const ok = { name: "Bilal", username: " Bilal ", email: "", role: "filing-designer", password: "12345678" };
@@ -29,11 +29,11 @@ it("Article needs a name and one category", () => {
   expect(Category.parse({ ...p, name: " Jersey " }).name).toBe("Jersey");
 });
 
-it("Style needs a product, a name, and one main mockup pattern and size spec", () => {
+it("Style needs a product, a name, and one main mockup pattern (no size specs: per customer, 2026-12-08)", () => {
   const png = { provider: "cloudinary", key: "company/docs/mockup_pattern/r.png", name: "r.png", mime: "image/png", size: 10 };
   const s = {
     categoryId: PROD, name: " Round neck ", active: true, sortOrder: 0, patterns: ["Front", "Back"],
-    mockups: [{ file: png, isMain: true }], specs: [{ file: png, isMain: true }],
+    mockups: [{ file: png, isMain: true }],
   };
   expect(Style.parse(s).name).toBe("Round neck");
   expect(Style.safeParse({ ...s, name: "" }).success).toBe(false);
@@ -44,10 +44,19 @@ it("Style needs a product, a name, and one main mockup pattern and size spec", (
   expect(Style.parse(s).sizes).toEqual([]);
   expect(Style.parse({ ...s, sizes: [" S ", "M"] }).sizes).toEqual(["S", "M"]);
   expect(Style.safeParse({ ...s, sizes: ["M", "m"] }).success).toBe(false);
-  expect(Style.safeParse({ ...s, specs: [{ file: png, isMain: false }] }).success).toBe(false);
   expect(Style.safeParse({ ...s, mockups: [{ file: png, isMain: true }, { file: png, isMain: true }] }).success).toBe(false);
   expect(Style.safeParse({ ...s, mockups: [{ file: { ...png, name: "r.zip", mime: "application/zip" }, isMain: true }] }).success).toBe(true);
-  expect(Style.safeParse({ ...s, specs: [{ file: { ...png, name: "c.zip", mime: "application/zip" }, isMain: true }] }).success).toBe(false);
+});
+
+it("CustomerStyle: active only with a size spec, one main, PDF or image", () => {
+  const png = { provider: "cloudinary", key: "customers/x/docs/size_chart/c.png", name: "c.png", mime: "image/png", size: 10 };
+  const c = { customerId: CUST, styleId: PROD, active: true, specs: [{ file: png, isMain: true }] };
+  expect(CustomerStyle.safeParse(c).success).toBe(true);
+  expect(CustomerStyle.safeParse({ ...c, specs: [] }).success).toBe(false);
+  expect(CustomerStyle.safeParse({ ...c, active: false, specs: [] }).success).toBe(true);
+  expect(CustomerStyle.safeParse({ ...c, specs: [{ file: png, isMain: false }] }).success).toBe(false);
+  expect(CustomerStyle.safeParse({ ...c, specs: [{ file: png, isMain: true }, { file: png, isMain: true }] }).success).toBe(false);
+  expect(CustomerStyle.safeParse({ ...c, specs: [{ file: { ...png, name: "c.zip", mime: "application/zip" }, isMain: true }] }).success).toBe(false);
 });
 
 describe("CustomerDoc", () => {

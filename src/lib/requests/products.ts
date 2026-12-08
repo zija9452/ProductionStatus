@@ -1,16 +1,19 @@
-import { and, asc, desc, eq, inArray, isNotNull, isNull, or } from "drizzle-orm";
-import { activeStyles, byOrder, docUrl } from "@/lib/admin/queries";
+import { and, asc, eq, inArray, isNull, or } from "drizzle-orm";
+import { activeStyles, byOrder, docUrl, enabledStyleIds } from "@/lib/admin/queries";
 import { db, schema } from "@/lib/db/client";
 import { pickDoc, pickDocs, type SizeChart } from "@/lib/domain/products";
 
 const { category, articleGroup, customerDoc } = schema;
 type Doc = typeof customerDoc.$inferSelect;
 
-/** Size charts or mockup patterns that can apply to this customer: their own and the company defaults. */
+/**
+ * Size charts or mockup patterns that can apply to this customer: their own and the company defaults. Size specs are
+ * only the customer's own (owner 2026-12-08: the global catalog has none; old company charts are no longer picked).
+ */
 async function docsFor(customerId: string, kind: "size_chart" | "mockup_pattern" | "piece_photo" | "product_cover", categoryIds?: string[]) {
   return db().select().from(customerDoc).where(and(
     eq(customerDoc.kind, kind),
-    or(eq(customerDoc.customerId, customerId), isNull(customerDoc.customerId)),
+    kind === "size_chart" ? eq(customerDoc.customerId, customerId) : or(eq(customerDoc.customerId, customerId), isNull(customerDoc.customerId)),
     categoryIds ? inArray(customerDoc.categoryId, categoryIds) : undefined,
   )).orderBy(...byOrder(customerDoc.sortOrder), asc(customerDoc.name));
 }
@@ -20,7 +23,7 @@ export type CatalogChart = CatalogDoc & { chart: SizeChart | null };
 export type CatalogProduct = {
   /** `styles`: the product's style names (every offered product has at least one, owner 2026-10-27). */
   id: string; name: string; label: string; styles: string[];
-  /** Spec 017: from the global catalog (only in Admin's "+ Add Order"), not the customer's own. */
+  /** Spec 017: none of its styles is switched on for this customer (only in Admin's "+ Add Order"). */
   global: boolean;
   /** By style: the customer's own size charts for it, else the company ones (see pickDocs). */
   sizeCharts: Record<string, CatalogChart[]>;
@@ -41,10 +44,14 @@ export type CatalogProduct = {
   parts: Record<string, string[]>;
 };
 
-/** Active style names of some or all products with each style's own patterns (`activeStyles` order). */
-async function stylesWithParts(categoryIds?: string[]) {
+/**
+ * Active style names of some or all products with each style's own patterns (`activeStyles` order); with `only`, just
+ * those styles (the ones switched on for a customer, owner 2026-12-08).
+ */
+async function stylesWithParts(categoryIds?: string[], only?: Set<string>) {
   const out = new Map<string, { styles: string[]; parts: Record<string, string[]> }>();
   for (const r of await activeStyles(categoryIds)) {
+    if (only && !only.has(r.id)) continue;
     const o = out.get(r.articleId) ?? { styles: [], parts: {} };
     o.styles.push(r.name);
     o.parts[r.name] = r.patterns;
@@ -57,23 +64,23 @@ const view = async (d: Doc): Promise<CatalogDoc> => ({ id: d.id, name: d.name, u
 
 /**
  * Active products that have a style, for the mockup wizard, each with the mockup picture and size charts this
- * customer sees per style. Spec 017: only the customer's own catalog; `withGlobal` (Admin's "+ Add Order" only) adds
- * the global products after them. A customer never sees another customer's catalog.
+ * customer sees per style. Spec 017 (owner 2026-12-08): the global catalog, only the styles switched on for this
+ * customer, with their own size specs; `withGlobal` (Admin's "+ Add Order" only) offers every active global style.
  */
 export async function customerCatalog(customerId: string, opts: { withGlobal?: boolean } = {}): Promise<CatalogProduct[]> {
-  const mine = eq(category.customerId, customerId);
-  const owners = opts.withGlobal ? or(mine, isNull(category.customerId)) : mine;
-  const [rows, styles, charts, patterns, photos, covers, groups] = await Promise.all([
-    db().select().from(category).where(and(eq(category.active, true), owners))
-      .orderBy(desc(isNotNull(category.customerId)), ...byOrder(category.sortOrder), asc(category.name)),
-    stylesWithParts(),
+  const on = await enabledStyleIds(customerId);
+  const [rows, styles, charts, patterns, photos, covers, groups, onNames] = await Promise.all([
+    db().select().from(category).where(and(eq(category.active, true), isNull(category.customerId)))
+      .orderBy(...byOrder(category.sortOrder), asc(category.name)),
+    stylesWithParts(undefined, opts.withGlobal ? undefined : on),
     docsFor(customerId, "size_chart"),
     docsFor(customerId, "mockup_pattern"),
     docsFor(customerId, "piece_photo"),
     docsFor(customerId, "product_cover"),
-    db().select().from(articleGroup).where(and(eq(articleGroup.active, true), opts.withGlobal ? or(eq(articleGroup.customerId, customerId), isNull(articleGroup.customerId)) : eq(articleGroup.customerId, customerId)))
-      .orderBy(desc(isNotNull(articleGroup.customerId)), ...byOrder(articleGroup.sortOrder), asc(articleGroup.name))
+    db().select().from(articleGroup).where(and(eq(articleGroup.active, true), isNull(articleGroup.customerId)))
+      .orderBy(...byOrder(articleGroup.sortOrder), asc(articleGroup.name))
       .then((g) => g.map((x, rank) => ({ id: x.id, name: x.name, rank }))),
+    stylesWithParts(undefined, on),
   ]);
   return Promise.all(rows.filter((c) => styles.has(c.id)).map(async (c) => {
     const { styles: names, parts } = styles.get(c.id)!;
@@ -87,7 +94,7 @@ export async function customerCatalog(customerId: string, opts: { withGlobal?: b
       return { s, pattern: d ? await view(d) : null, extras: await Promise.all(extras.map(view)), photos: await Promise.all(real.map(view)), charts: cs };
     }));
     return {
-      id: c.id, name: c.name, label: c.name, styles: names, global: c.customerId === null,
+      id: c.id, name: c.name, label: c.name, styles: names, global: !onNames.has(c.id),
       sizeCharts: Object.fromEntries(perStyle.map((x) => [x.s, x.charts])),
       mockupPatterns: Object.fromEntries(perStyle.flatMap((x) => (x.pattern ? [[x.s, x.pattern]] : []))),
       mockupExtras: Object.fromEntries(perStyle.map((x) => [x.s, x.extras])),
@@ -101,13 +108,13 @@ export async function customerCatalog(customerId: string, opts: { withGlobal?: b
 
 /**
  * Products with their label, style names, each style's part names and whose catalog they are in (`customerId`, null =
- * global; spec 017), for submit checks.
+ * global; spec 017), for submit checks. With `forCustomer`, only the styles switched on for that customer (2026-12-08).
  */
-export async function productsById(ids: string[]) {
+export async function productsById(ids: string[], forCustomer?: string) {
   if (!ids.length) return new Map<string, { label: string; customerId: string | null; styles: string[]; parts: Record<string, string[]> }>();
   const [rows, styles] = await Promise.all([
     db().select({ id: category.id, name: category.name, customerId: category.customerId }).from(category).where(inArray(category.id, ids)),
-    stylesWithParts(ids),
+    forCustomer ? enabledStyleIds(forCustomer).then((on) => stylesWithParts(ids, on)) : stylesWithParts(ids),
   ]);
   return new Map(rows.map((r) => [r.id, { label: r.name, customerId: r.customerId, styles: styles.get(r.id)?.styles ?? [], parts: styles.get(r.id)?.parts ?? {} }]));
 }

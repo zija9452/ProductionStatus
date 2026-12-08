@@ -163,6 +163,25 @@ export const style = pgTable("style", {
 }, (t) => [unique("style_article_name_unique").on(t.articleId, t.name)]);
 
 /**
+ * Spec 017 (owner 2026-12-08): a global style switched on for one customer. No row = off (a new style is off for
+ * everyone). It can be on only while the customer has a size spec for it (`customer_doc` with both ids).
+ */
+export const customerStyle = pgTable("customer_style", {
+  customerId: uuid("customer_id").notNull().references(() => customer.id, { onDelete: "cascade" }),
+  styleId: uuid("style_id").notNull().references(() => style.id, { onDelete: "cascade" }),
+  active: boolean("active").notNull().default(false),
+  ...timestamps,
+}, (t) => [primaryKey({ columns: [t.customerId, t.styleId] })]);
+
+/** Spec 017 (owner 2026-12-08): a global fabric switched on for one customer. No row = off. */
+export const customerFabric = pgTable("customer_fabric", {
+  customerId: uuid("customer_id").notNull().references(() => customer.id, { onDelete: "cascade" }),
+  fabricId: uuid("fabric_id").notNull().references(() => fabric.id, { onDelete: "cascade" }),
+  active: boolean("active").notNull().default(false),
+  ...timestamps,
+}, (t) => [primaryKey({ columns: [t.customerId, t.fabricId] })]);
+
+/**
  * Spec 017: width and height in inches (owner 2026-11-24; meters before) of one panel (a style pattern) in one size, typed by Admin on the Width & Height
  * tab. Rows of panels or sizes the style no longer has are removed when the style is saved.
  */

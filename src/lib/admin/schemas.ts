@@ -192,8 +192,8 @@ const StyleFileIn = z.object({ id: z.string().uuid().optional(), file: StoredFil
 const oneMain = (list: { isMain: boolean }[]) => list.filter((f) => f.isMain).length === 1;
 
 /**
- * A style (owner 2026-10-29): product, name, parts, mockup patterns and size specs. Both lists need at least one file
- * and exactly one main.
+ * A global style (owner 2026-10-29): product, name, parts and mockup patterns (at least one, exactly one main). Size
+ * specs are per customer since 2026-12-08 (`CustomerStyle`).
  */
 export const Style = z.object({
   id: z.string().uuid().optional(),
@@ -208,15 +208,28 @@ export const Style = z.object({
   sizes: z.array(z.string().trim().min(1, "A size needs a name.").max(20, "Use 20 letters or fewer for a size.")).max(40).default([])
     .refine((x) => new Set(x.map((n) => n.toLowerCase())).size === x.length, { message: "Two sizes have the same name." }),
   mockups: z.array(StyleFileIn).min(1, "Add the main mockup pattern.").max(20),
-  specs: z.array(StyleFileIn).min(1, "Add the main size spec.").max(20),
   /** Photos of a real made piece (optional, owner 2026-11-03): pictures only, one main when there are any. */
   photos: z.array(StyleFileIn).max(20).default([]),
 }).refine((d) => oneMain(d.mockups), { message: "Mark one mockup pattern as main.", path: ["mockups"] })
   .refine((d) => !d.photos.length || oneMain(d.photos), { message: "Mark one real piece photo as main.", path: ["photos"] })
   .refine((d) => d.photos.every((f) => !f.file || docFileOk("piece_photo", f.file.name, f.file.mime)), { message: "Real piece photos: pictures only.", path: ["photos"] })
-  .refine((d) => oneMain(d.specs), { message: "Mark one size spec as main.", path: ["specs"] })
-  .refine((d) => d.mockups.every((f) => !f.file || docFileOk("mockup_pattern", f.file.name, f.file.mime)), { message: "Mockup patterns: PDF or image.", path: ["mockups"] })
-  .refine((d) => d.specs.every((f) => !f.file || docFileOk("size_chart", f.file.name, f.file.mime)), { message: "Size specs: PDF or image.", path: ["specs"] });
+  .refine((d) => d.mockups.every((f) => !f.file || docFileOk("mockup_pattern", f.file.name, f.file.mime)), { message: "Mockup patterns: PDF or image.", path: ["mockups"] });
+
+/**
+ * A global style for one customer (owner 2026-12-08): their own size specs (one main when there are any) and whether
+ * it is on for them. It can be on only with a size spec.
+ */
+export const CustomerStyle = z.object({
+  customerId: z.string().uuid(),
+  styleId: z.string().uuid(),
+  active: z.boolean(),
+  specs: z.array(StyleFileIn).max(20),
+}).refine((d) => !d.specs.length || oneMain(d.specs), { message: "Mark one size spec as main.", path: ["specs"] })
+  .refine((d) => d.specs.every((f) => !f.file || docFileOk("size_chart", f.file.name, f.file.mime)), { message: "Size specs: PDF or image.", path: ["specs"] })
+  .refine((d) => !d.active || d.specs.length > 0, { message: "Add a size spec before making it active.", path: ["active"] });
+
+/** A global fabric switched on or off for one customer (owner 2026-12-08). */
+export const CustomerFabric = z.object({ customerId: z.string().uuid(), fabricId: z.string().uuid(), active: z.boolean() });
 
 /**
  * Inches (owner 2026-11-24; meters before): empty = not given yet; else a number with up to 4 decimals (owner's

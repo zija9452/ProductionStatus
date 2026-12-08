@@ -1,4 +1,4 @@
-# 00 · MAIN: The Interview
+# 00 · MAIN: 
 
 This is the file for the **real interview**. It follows the order most interviews go in.
 The project details are in the other two files:
@@ -50,7 +50,7 @@ Fill in the parts in [brackets] with your own details.
 "I want to work in a team and build products that real people use. In my projects I learned a lot, but I worked mostly alone. Now I want to learn from senior developers and grow faster."
 
 **Q: What are your strengths?**
-"I understand the business before I write code. In my projects, I sat with the owners and learned how the business really works, and my company gave me the **Strategic Thinker award** for this kind of thinking. I also care about details. I fix small bugs that confuse users, not only big ones."
+"I understand the business before I write code. In my projects, I sat with the management heads and managers and learned how the business really works, and my company gave me the **Strategic Thinker award** for this kind of thinking. I also care about details. I fix small bugs that confuse users, not only big ones."
 
 **Q: Why should we hire you?**
 "I have one year of experience, but I've already built four live systems, and my company recognised my thinking with the **Strategic Thinker award**. I don't just complete tasks. I understand the problem and choose the right solution."

@@ -12,7 +12,7 @@ import { cacheLife, cacheTag } from "next/cache";
 export const MASTER_TAG = "master";
 
 /** Tables the cached lists read. tests/unit/master-cache.test.ts checks that every file writing one clears MASTER_TAG. */
-export const MASTER_TABLES = ["machine", "printOption", "paperSize", "paperGsm", "courier", "fabric", "department", "employee"] as const;
+export const MASTER_TABLES = ["machine", "printOption", "paperSize", "paperGsm", "courier", "fabric", "customerFabric", "department", "employee"] as const;
 
 /**
  * Admin's save clears the lists at once (updateTag); these times are only a safety net for a write made outside the app

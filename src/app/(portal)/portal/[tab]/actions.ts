@@ -55,9 +55,9 @@ async function checkMockupItems(d: MockupSubmit, customer: { id: string; folderS
   if (allFiles.some((f) => !f.key.startsWith(prefix))) return { error: "A file does not belong to this request. Upload it again." };
 
   const categoryIds = [...new Set(items.map((i) => i.categoryId))];
-  const [products, shown] = await Promise.all([productsById(categoryIds), docsShown(customer.id, items)]);
-  // Spec 017: only the customer's own catalog is offered to them.
-  if (items.some((i) => products.get(i.categoryId)?.customerId !== customer.id)) return { error: "An article no longer exists. Remove it and add it again." };
+  const [products, shown] = await Promise.all([productsById(categoryIds, customer.id), docsShown(customer.id, items)]);
+  // Spec 017 (owner 2026-12-08): the global catalog, only the styles switched on for this customer.
+  if (items.some((i) => products.get(i.categoryId)?.customerId !== null)) return { error: "An article no longer exists. Remove it and add it again." };
   // Every product has styles (owner 2026-10-27): each item names one of its product's styles.
   const badStyle = items.find((i) => !products.get(i.categoryId)!.styles.includes(i.neckStyle));
   if (badStyle) return { error: `Choose a style for ${products.get(badStyle.categoryId)!.label} from the list.` };
