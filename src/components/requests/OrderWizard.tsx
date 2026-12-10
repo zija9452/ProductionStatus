@@ -10,7 +10,7 @@ import { Button, buttonClass } from "@/components/ui/Button";
 import { ErrorBox, Field, FieldGroup, Input, Note, Select } from "@/components/ui/Field";
 import { FilterChips, SearchBox } from "@/components/ui/ListControls";
 import { OldTag, Pill } from "@/components/ui/Pill";
-import { categorySizes, colorLabel, OLD_DESIGN, ORDER_STEPS, pickName, sheetPerArticle, validateOrderStep, type OldDesignProduct, type OldFile, type OrderDraft, type OrderKind, type OriginalFile, type Pick } from "@/lib/domain/order";
+import { categorySizes, colorLabel, OLD_DESIGN, ORDER_MSG, ORDER_STEPS, pickName, sheetPerArticle, validateOrderStep, type OldDesignProduct, type OldFile, type OrderDraft, type OrderKind, type OriginalFile, type Pick } from "@/lib/domain/order";
 import { colorsTable, orderedSizes, sheetSizes, totalPieces, type Sheet as SheetData } from "@/lib/domain/sheet";
 import type { ApprovedMockup } from "@/lib/requests/queries";
 import { fabricLabel, type FabricChoice } from "@/lib/domain/products";
@@ -18,10 +18,13 @@ import { OldDesignDialog } from "./OldDesignDialog";
 import { ImageViewer } from "@/components/ui/ImageViewer";
 import { HoldMark } from "@/components/ui/HoldMark";
 import { ZoomButton } from "@/components/ui/ZoomButton";
-import { LockNote, Panel, Stepper } from "./parts";
+import { Stepper } from "./parts";
 import { readOrderSheet } from "./read-sheet";
 import { uploadToTarget } from "./uploads";
 import { SheetForm } from "./SheetForm";
+import { previewEstimate } from "@/app/estimate-actions";
+import { EstimateNote, EstimateTable } from "@/components/ui/EstimateTable";
+import type { Estimate } from "@/lib/domain/estimate";
 import { heldName, heldTitle, isCfEntry } from "@/lib/domain/shortfall";
 
 type Sheet = Pick["sheets"][number];
@@ -171,6 +174,18 @@ export default function OrderWizard({ customerId, mockups, fabrics, hasTerms, pr
   const [tried, setTried] = useState(false);
   // Review: the article whose sizes sheet is open.
   const [openRows, setOpenRows] = useState<string | null>(null);
+  // Owner 2026-12-09: the Review step shows the estimate from the customer's price list (the server works it out).
+  const [est, setEstimate] = useState<{ for: OrderDraft; e?: Estimate; error?: string } | null>(null);
+  // Only the answer for the order as it is now (an older one shows as loading).
+  const estimate = est?.for === d ? est : null;
+  useEffect(() => {
+    if (step !== 3 || !d.kind) return;
+    let live = true;
+    previewEstimate({ customerId: admin ? customerId : undefined, draft: { id: d.id, kind: d.kind, rush: d.rush, picks: d.picks } })
+      .then((r) => live && setEstimate(r.ok ? { for: d, e: r.data } : { for: d, error: r.error }))
+      .catch(() => live && setEstimate({ for: d, error: "The prices could not be loaded." }));
+    return () => { live = false; };
+  }, [step, d, admin, customerId]);
   const [tc, setTc] = useState(false);
   const [reading, setReading] = useState<string | null>(null);
   const [submitting, start] = useTransition();
@@ -233,6 +248,21 @@ export default function OrderWizard({ customerId, mockups, fabrics, hasTerms, pr
         .map((c) => pk.categories.find((y) => y.itemId === c.itemId) ?? newPick(m, [itemId], lastFabric).categories[0]);
     return { ...x, picks: cats.length ? x.picks.map((p) => (p.code === m.code ? { ...p, categories: cats } : p)) : x.picks.filter((p) => p.code !== m.code) };
   });
+  /**
+   * Takes one article out of the order on the sheet step (owner 2026-12-09: a mockup picked by mistake); its mockup goes
+   * when it has none left, and with no article left the customer is back on "Choose mockups".
+   */
+  const removeArticle = (code: string, itemId: string, name: string) => {
+    if (!window.confirm(`Remove ${name} from this order? Its fabric and sizes will be removed.`)) return;
+    const picks = d.picks.flatMap((p) => {
+      if (p.code !== code) return [p];
+      const categories = p.categories.filter((c) => c.itemId !== itemId);
+      return categories.length ? [sheetPerArticle({ ...p, categories })] : [];
+    });
+    setD((x) => ({ ...x, picks }));
+    setError("");
+    if (!picks.length) setStep(1);
+  };
   const setPick = (code: string, fn: (p: Pick) => Pick) => setD((x) => ({ ...x, picks: x.picks.map((p) => (p.code === code ? fn(p) : p)) }));
   const setSheet = (code: string, no: number, s: Sheet) => setPick(code, (p) => ({ ...p, sheets: p.sheets.map((x) => (x.no === no ? s : x)) }));
   /** An article's picture: its approved mockup picture, or an old design's first picture. */
@@ -263,6 +293,11 @@ export default function OrderWizard({ customerId, mockups, fabrics, hasTerms, pr
   const isPending = (p: Pick, c: Pick["categories"][number]) => byCode.get(p.code)?.categories.find((x) => x.itemId === c.itemId)?.status === "pending";
   /** The article's number in its MR (none for an old design). */
   const articleNo = (p: Pick, c: Pick["categories"][number]) => byCode.get(p.code)?.categories.find((x) => x.itemId === c.itemId)?.n;
+  /** The article's category first (owner 2026-12-09): "Baseball · Jersey", as two products may share a name. */
+  const withGroup = (p: Pick, c: Pick["categories"][number], name: string) => {
+    const g = byCode.get(p.code)?.categories.find((x) => x.itemId === c.itemId)?.group;
+    return g ? `${g} · ${name}` : name;
+  };
   const articlePic = (p: Pick, c: Pick["categories"][number]) =>
     p.code === OLD_DESIGN ? oldThumb(c) : byCode.get(p.code)?.categories.find((x) => x.itemId === c.itemId)?.image?.url;
 
@@ -313,6 +348,8 @@ export default function OrderWizard({ customerId, mockups, fabrics, hasTerms, pr
   function submit() {
     const e = validateOrderStep(d, 3, admin || tc) || extraError();
     setError(e);
+    // Owner 2026-12-09: the terms mistake is shown at the checkbox: bring it into view.
+    if (e === ORDER_MSG.terms) document.getElementById("order-terms")?.scrollIntoView({ behavior: "smooth", block: "center" });
     if (e) return;
     start(async () => {
       const disc = extra.compensation === "discounted";
@@ -448,7 +485,7 @@ export default function OrderWizard({ customerId, mockups, fabrics, hasTerms, pr
             <Input type="number" min={0} max={extra.discountType === "percentage" ? 100 : undefined} step="0.01" inputMode="decimal" value={extra.discount}
               aria-invalid={!!exErr} className={exErr ? "!border-bad" : ""} onChange={(e) => setExtra((x) => ({ ...x, discount: e.target.value }))} />
           </Field>
-          {exErr && <span className="mt-1 block text-xs font-semibold text-bad">{exErr}</span>}
+          {exErr && <div className="mt-1"><ErrorBox>{exErr}</ErrorBox></div>}
         </div>
       </>}
     </div>
@@ -460,7 +497,8 @@ export default function OrderWizard({ customerId, mockups, fabrics, hasTerms, pr
       {/* "New order request" is in the top bar; no "Draft saved" anywhere (owner 2026-11-06). */}
       {d.kind === "addon" && <span className="text-xs text-muted">Add-on</span>}
       <Stepper steps={ORDER_STEPS} current={step} />
-      {error && !(step === 2 && tried) && <ErrorBox>{error}</ErrorBox>}
+      {/* The terms mistake shows under its own checkbox (owner 2026-12-09), not here. */}
+      {error && !(step === 2 && tried) && error !== ORDER_MSG.terms && <ErrorBox>{error}</ErrorBox>}
 
       {step === 0 && (
         <div className="grid grid-cols-[repeat(auto-fit,minmax(240px,1fr))] gap-3.5">
@@ -601,12 +639,17 @@ export default function OrderWizard({ customerId, mockups, fabrics, hasTerms, pr
                       <div className="flex flex-wrap items-start justify-between gap-2">
                         {/* Article number + product, and the article's own name (owner 2026-11-06). */}
                         <span className="flex min-w-0 flex-col">
-                          <b>{articleNo(p, c) ? `Article ${articleNo(p, c)} · ` : ""}{c.categoryName}</b>
+                          {/* Owner 2026-12-09: what is still missing sits right next to the article's name. */}
+                          <span className="flex flex-wrap items-center gap-2">
+                            <b>{articleNo(p, c) ? `Article ${articleNo(p, c)} · ` : ""}{withGroup(p, c, c.categoryName)}</b>
+                            <Pill tone={ok ? "ok" : "new"}>{ok ? "✓ Filled" : !c.fabric && !ready(sheet) ? "Add fabric & sizes" : !c.fabric ? "Add fabric" : "Add sizes"}</Pill>
+                          </span>
                           {ownName(c) && <span className="text-xs text-muted">{ownName(c)}</span>}
                           {isPending(p, c) && <span className="text-xs font-semibold text-warn">⏳ On hold until you approve the design</span>}
                         </span>
-                        {/* Says what is still missing, or that this article is filled in (owner 2026-11-06). */}
-                        <Pill tone={ok ? "ok" : "new"}>{ok ? "✓ Filled" : !c.fabric && !ready(sheet) ? "Add fabric & sizes" : !c.fabric ? "Add fabric" : "Add sizes"}</Pill>
+                        {/* Owner 2026-12-09: take out an article picked by mistake, right here. */}
+                        <button type="button" aria-label={`Remove ${c.label ?? c.categoryName} from this order`} title="Remove from this order"
+                          className={buttonClass("default", true)} onClick={() => removeArticle(p.code, c.itemId, c.label ?? c.categoryName)}>Remove</button>
                       </div>
                       <div className="flex flex-col gap-3">
                         <div className="flex flex-wrap items-start gap-3">
@@ -620,7 +663,7 @@ export default function OrderWizard({ customerId, mockups, fabrics, hasTerms, pr
                             {fabrics.map((f) => <option key={fabricLabel(f)} value={fabricLabel(f)}>{fabricLabel(f)}</option>)}
                           </Select>
                         </Field>
-                        {articleError(p, c)?.fabric && <span data-field-error className="mt-1 block text-xs font-semibold text-bad">Choose a fabric.</span>}
+                        {articleError(p, c)?.fabric && <div data-field-error className="mt-1"><ErrorBox>Choose a fabric.</ErrorBox></div>}
                         {lastFabric && c.fabric === lastFabric && <span className="mt-1 block text-xs text-muted">Same as your last order</span>}
                         </div>
                         {/* Colour type after the fabric (owner 2026-11-11): Normal unless the customer picks Neon. */}
@@ -637,7 +680,7 @@ export default function OrderWizard({ customerId, mockups, fabrics, hasTerms, pr
                         <div className="flex flex-col gap-1.5">
                           <span className="text-xs font-semibold">Sizes</span>
                           {sheet && sheetBox(p, sheet)}
-                          {articleError(p, c) && !articleError(p, c)!.fabric && <span data-field-error className="text-xs font-semibold text-bad">{articleError(p, c)!.text}</span>}
+                          {articleError(p, c) && !articleError(p, c)!.fabric && <div data-field-error><ErrorBox>{articleError(p, c)!.text}</ErrorBox></div>}
                         </div>
                         {/* This article's own note (owner 2026-11-12): it goes only with this article's part. */}
                         <Field label="Notes" optional>
@@ -679,11 +722,27 @@ export default function OrderWizard({ customerId, mockups, fabrics, hasTerms, pr
       )}
 
       {step === 3 && (
-        <>
-          <Panel>
+        // Owner 2026-12-09: like a real checkout: the order on the left, its price summary in a card on the right that
+        // stays in view while scrolling; one column on tablets and phones (the summary under the order).
+        <div className="grid items-start gap-4 min-[1100px]:grid-cols-[minmax(0,1fr)_400px] min-[1100px]:grid-rows-[auto_1fr]">
+        <div className="flex min-w-0 flex-col gap-4">
+          {/* 014: parts whose design is pending start after the customer approves it. */}
+          {d.picks.some((p) => p.categories.some((c) => isPending(p, c))) && (
+            <p className="m-0 border-l-[3px] border-warn bg-warn-soft px-3 py-2 text-[13px]">
+              ⏳ Articles marked “On hold” start after you approve their design. The delivery date counts from the last design approval.
+            </p>
+          )}
+          {/* Owner 2026-12-09: one box: the order's details on top (a line under them), then each mockup's articles. */}
+          <div className="flex flex-col divide-y divide-line rounded-xl border border-line bg-surface">
+          <div className="p-4">
             <dl className="m-0 grid grid-cols-[140px_1fr] gap-x-3.5 gap-y-1.5 text-sm max-[520px]:grid-cols-1">
+              {/* Owner 2026-12-09: which mockups and how many articles, not a bare count. */}
+              {/* Owner 2026-12-09: the team (the mockup's name) first, on its own row; several mockups, every team. */}
+              <dt className="text-muted">{d.picks.length === 1 ? "Team" : "Teams"}</dt>
+              <dd className="m-0 font-semibold">{d.picks.map((p) => byCode.get(p.code)?.title ?? oldTeams(p)).join(", ")}</dd>
               <dt className="text-muted">Order type</dt><dd className="m-0">{d.kind === "addon" ? "Add-on" : "New order"}</dd>
-              <dt className="text-muted">Mockups</dt><dd className="m-0">{d.picks.length}</dd>
+              <dt className="text-muted">{d.picks.length === 1 ? "Mockup" : "Mockups"}</dt>
+              <dd className="m-0">{d.picks.map((p) => pickName(p.code)).join(", ")} · {pickedN} {pickedN === 1 ? "article" : "articles"}</dd>
               <dt className="text-muted">{admin ? "Priority" : "Deadline"}</dt><dd className="m-0">{d.rush ? "Rush" : "Normal"}</dd>
               {admin && <>
                 <dt className="text-muted">Deadline</dt><dd className="m-0">{extra.neededBy || "–"}</dd>
@@ -692,18 +751,13 @@ export default function OrderWizard({ customerId, mockups, fabrics, hasTerms, pr
                   {extra.compensation === "discounted" && ` · ${extra.discountType === "percentage" ? `${extra.discount}%` : `${extra.discount} flat`}`}</dd>
               </>}
             </dl>
-          </Panel>
-          {/* 014: parts whose design is pending start after the customer approves it. */}
-          {d.picks.some((p) => p.categories.some((c) => isPending(p, c))) && (
-            <p className="m-0 border-l-[3px] border-warn bg-warn-soft px-3 py-2 text-[13px]">
-              ⏳ Articles marked “On hold” start after you approve their design. The delivery date counts from the last design approval.
-            </p>
-          )}
+          </div>
           {d.picks.map((p) => {
             const m = byCode.get(p.code);
             return (
-              <div key={p.code} className="flex flex-col gap-3.5 rounded-xl border border-line bg-surface p-4">
-                <div className="flex items-center gap-3"><div><span className="font-mono text-xs">{pickName(p.code)}</span><h3>{m?.title ?? oldTeams(p)}</h3></div></div>
+              <div key={p.code} className="flex flex-col gap-3.5 p-4">
+                {/* Owner 2026-12-09: one mockup is named in the details above; a heading only tells several apart. */}
+                {d.picks.length > 1 && <div className="flex items-center gap-3"><div><span className="font-mono text-xs">{pickName(p.code)}</span><h3>{m?.title ?? oldTeams(p)}</h3></div></div>}
                 <div className="overflow-x-auto">
                   <table className="w-full border-collapse text-sm">
                     <thead><tr>{["Article", "Fabric", "Order sheet", "Notes", "Pieces"].map((h) => <th key={h} className={`border-b border-line px-2.5 py-2 text-left text-xs font-bold uppercase ${h === "Pieces" ? "text-right" : ""}`}>{h}</th>)}</tr></thead>
@@ -718,7 +772,7 @@ export default function OrderWizard({ customerId, mockups, fabrics, hasTerms, pr
                             className={rowsOf ? "cursor-pointer hover:[&>td]:bg-sunken" : ""}>
                             <td className="border-b border-line p-2.5">
                               {rowsOf && <span className="mr-1.5 inline-block w-3 text-muted">{isOpen ? "▾" : "▸"}</span>}
-                              {c.label ?? c.categoryName}{isPending(p, c) && <span className="ml-2 text-xs font-semibold text-warn">⏳ On hold</span>}
+                              {withGroup(p, c, c.label ?? c.categoryName)}{isPending(p, c) && <span className="ml-2 text-xs font-semibold text-warn">⏳ On hold</span>}
                             </td>
                             <td className="border-b border-line p-2.5">{fabricText(c.fabric)} · {colorLabel(c.colorType)}</td>
                             <td className="border-b border-line p-2.5">{sh?.fileName ?? "–"}</td>
@@ -736,18 +790,40 @@ export default function OrderWizard({ customerId, mockups, fabrics, hasTerms, pr
               </div>
             );
           })}
-          {!admin && <LockNote>After you submit, this order is locked and can&apos;t be edited.</LockNote>}
-          {!admin && <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={tc} onChange={(e) => setTc(e.target.checked)} className="size-4 accent-[var(--brand)]" />
-            I accept the <Link href="/portal/terms" target="_blank" className="font-semibold text-accent">Terms &amp; conditions</Link>
-            {!hasTerms && <span className="text-xs text-muted">(No terms published yet)</span>}
-          </label>}
-        </>
+          </div>
+        </div>
+          {/* Owner 2026-12-09: the price summary, per piece, as a subtotal; shipping and discounts come on the invoice. */}
+            <aside aria-label="Price summary" className="flex flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-[0_6px_24px_rgba(0,0,0,.07)] min-[1100px]:sticky min-[1100px]:top-4 min-[1100px]:col-start-2 min-[1100px]:row-span-2 min-[1100px]:row-start-1">
+              <div className="h-1 bg-[linear-gradient(90deg,var(--brand),#ffd24a)]" />
+              <div className="flex flex-col gap-4 p-5 max-sm:p-4">
+              <h3 className="m-0 font-display text-lg font-bold uppercase tracking-[.03em]">Price summary</h3>
+              {!estimate ? <span className="text-sm text-muted">Working out the prices…</span>
+                : estimate.error ? <span className="text-sm text-muted">{estimate.error}</span>
+                : <><EstimateTable e={estimate.e!} /><EstimateNote unpriced={estimate.e!.unpriced} /></>}
+              </div>
+            </aside>
+          {/* Owner 2026-12-09: the terms as one plain sentence with the lock note: under the order on a computer, the very last
+            thing on tablets and phones (after the price summary). */}
+          {!admin && <div className="flex flex-col gap-1.5 min-[1100px]:col-start-1">
+            <label className="flex cursor-pointer items-start gap-2.5 text-sm leading-snug">
+              <input id="order-terms" type="checkbox" checked={tc} aria-invalid={error === ORDER_MSG.terms} aria-describedby={error === ORDER_MSG.terms ? "order-terms-error" : undefined}
+                onChange={(e) => { setTc(e.target.checked); if (e.target.checked && error === ORDER_MSG.terms) setError(""); }} className="mt-0.5 size-4 shrink-0 accent-[var(--brand)]" />
+              <span>
+                I accept the{" "}
+                <Link href="/portal/terms" target="_blank" className="text-ink underline underline-offset-2 hover:text-accent">terms &amp; conditions</Link>
+                {!hasTerms && <span className="text-xs text-muted"> (none published yet)</span>}
+              </span>
+            </label>
+            <span className="pl-[26px] text-xs text-muted">Once submitted, the order can&apos;t be edited.</span>
+            {/* Owner 2026-12-09: in the app's red error box, as it was at the top (every error in the order form). */}
+            {error === ORDER_MSG.terms && <div id="order-terms-error" className="mt-1"><ErrorBox>{error}</ErrorBox></div>}
+          </div>}
+        </div>
       )}
 
       {/* Always on screen (owner 2026-11-10: no scrolling to the end for Continue after picking one article). It covers the
           page's own padding (22px, phone 8px) on the sides and below, so it does not jump up at the end of the page. */}
-      <div className="sticky bottom-0 z-20 -mx-[22px] -mb-[22px] flex flex-wrap items-center justify-between gap-2.5 border-t border-line bg-surface px-[22px] py-3 max-sm:-mx-2 max-sm:-mb-2 max-sm:px-2">
+      <div className="sticky bottom-0 z-20 -mx-[var(--page-x)] -mb-[22px] flex flex-wrap items-center justify-between gap-2.5 border-t border-line bg-surface px-[22px] py-3 max-sm:-mx-2 max-sm:-mb-2 max-sm:px-2">
         <div className="flex gap-2.5">
           <Button onClick={cancel}>Cancel</Button>
           {step > 0 && <Button onClick={() => { setError(""); setStep(step - 1); }}>Back</Button>}

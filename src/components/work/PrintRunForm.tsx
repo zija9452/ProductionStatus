@@ -32,21 +32,29 @@ export const Warn = ({ label, value, className = "-mt-4" }: { label?: string; va
  * One choice from a short list, one click (owner 2026-11-12: every choice looks the same): square boxes, up to 4 in a
  * row and filling the width, the chosen one marked ✓.
  */
-export function Chips<T extends string | number>({ label, options, value, onChange, error }: {
+export function Chips<T extends string | number>({ label, options, value, onChange, error, last, bare = false }: {
   label: string; options: { key: T; label: string }[]; value: T | null; onChange: (v: T) => void; error?: string;
+  /** Last time's choice (owner 2026-12-10): a small "Last time" tag on it. */
+  last?: T | null;
+  /** No label of its own (the question card shows it). */
+  bare?: boolean;
 }) {
   if (!options.length) return null;
   return (
     <div role="radiogroup" aria-label={label} className="flex flex-col gap-1.5">
-      <Label>{label}</Label>
+      {!bare && <Label>{label}</Label>}
       <div className="grid gap-2 max-sm:!grid-cols-2" style={{ gridTemplateColumns: `repeat(${Math.min(4, options.length)}, minmax(0, 1fr))` }}>
         {options.map((o) => {
           const on = value === o.key;
+          const was = last != null && last === o.key;
+          // Big, clear boxes for the floor's tablets (owner 2026-12-10): the chosen one filled, a ✓ before it.
           return (
             <button key={String(o.key)} type="button" role="radio" aria-checked={on} onClick={() => onChange(o.key)}
-              className={`min-w-0 cursor-pointer truncate border px-2.5 py-2.5 text-center text-sm ${on ? "border-brand bg-accent-soft font-semibold"
-                : error ? "border-bad bg-surface" : "border-line bg-surface hover:border-muted"}`}>
-              {on && "✓ "}{o.label}
+              className={`relative flex min-h-12 min-w-0 cursor-pointer flex-col items-center justify-center gap-0.5 border px-2.5 py-2.5 text-center text-sm transition-colors ${on
+                ? "border-brand bg-brand font-bold text-brand-ink shadow-sm"
+                : error ? "border-bad bg-surface" : "border-line bg-surface hover:border-brand hover:bg-accent-soft"}`}>
+              <span className="max-w-full truncate">{on && "✓ "}{o.label}</span>
+              {was && <span className={`text-[10.5px] font-semibold tracking-wide uppercase ${on ? "text-brand-ink/80" : "text-muted"}`}>Last time</span>}
             </button>
           );
         })}

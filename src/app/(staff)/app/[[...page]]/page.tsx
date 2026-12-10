@@ -59,7 +59,8 @@ async function ListFor({ filter, page, empty, ordersOnly, stage, prodStage, came
     fit: <ShortfallList fit rows={cfes.rows} paging={cfes} page={cfe.page} empty="No confirmations to check." />,
   } : undefined;
   // Every list, Admin's Inbox too (owner 2026-11-18), loads 100 at a time; search and chips go to the server.
-  const first = await listRequestPage(filter);
+  // Admin's All Orders and Inbox (Admin-only pages): each order part's amount (owner 2026-12-09).
+  const first = await listRequestPage(filter, {}, { amounts: page === "orders" || page === "inbox" });
   return <WorkList rows={first.rows} empty={empty} paging={{ page, total: first.total, counts: first.counts }} only={filter.type ?? dept} ordersOnly={ordersOnly} stage={stage} prodStage={prodStage} camera={camera}
     allOrders={page === "orders" || page === "inbox"} add={page === "orders" ? "Add Order" : page === "mockups" ? "Add Mockup" : undefined} shortfalls={shortfalls} confirmations={confirmations} />;
 }

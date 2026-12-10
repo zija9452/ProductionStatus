@@ -1,4 +1,5 @@
-import { pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import { check, integer, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import { user } from "./auth.ts";
 
 /** One club/company per customer user. */
@@ -14,6 +15,19 @@ export const customer = pgTable("customer", {
   phone: text("phone").notNull(),
   /** Windows-safe folder name used by storage paths. */
   folderSlug: text("folder_slug").notNull().unique(),
+  /** The currency last used in this customer's price list, offered first next time (owner 2026-12-09). */
+  currency: text("currency").$type<"USD" | "PKR">().notNull().default("USD"),
+  /**
+   * Rush charge, per piece (owner 2026-12-09): "flat" = `rushValue` cents in `rushCurrency`; "percent" = `rushValue`
+   * hundredths of a percent of the item's price (10% = 1000). Null = no rush charge.
+   */
+  rushKind: text("rush_kind").$type<"flat" | "percent">(),
+  rushValue: integer("rush_value"),
+  rushCurrency: text("rush_currency").$type<"USD" | "PKR">().notNull().default("USD"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
-});
+}, (t) => [
+  check("customer_currency", sql`${t.currency} in ('USD', 'PKR')`),
+  check("customer_rush_currency", sql`${t.rushCurrency} in ('USD', 'PKR')`),
+  check("customer_rush", sql`(${t.rushKind} is null and ${t.rushValue} is null) or (${t.rushKind} in ('flat', 'percent') and ${t.rushValue} > 0)`),
+]);

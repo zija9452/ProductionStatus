@@ -1,6 +1,8 @@
 "use client";
 
 import { isOffline, onConnectivity } from "./connectivity";
+import { offlineDb } from "./db";
+import { pictureUrls } from "./picture-urls";
 
 /**
  * Spec 019 (FR-005a, research R11a): pictures are kept as links only. A picture that cannot load with no internet shows
@@ -30,4 +32,25 @@ export function watchPictures(): () => void {
     });
   });
   return () => { document.removeEventListener("error", onError, true); back(); };
+}
+
+/**
+ * Owner 2026-12-09: the pictures of the saved copies `keys` (the work page's orders, open shortfalls and confirmations)
+ * are kept on the device by the service worker; the rest are dropped. Resolves when it is done (10 minutes at most, or
+ * as soon as the device goes offline). No service worker (dev server): nothing to do.
+ */
+export async function keepPictures(keys: string[]): Promise<void> {
+  if (isOffline() || !navigator.serviceWorker) return;
+  const sw = (await navigator.serviceWorker.getRegistration("/app/"))?.active;
+  if (!sw) return;
+  const copies = await offlineDb.details.bulkGet(keys);
+  const urls = pictureUrls(copies.map((c) => c?.data));
+  await new Promise<void>((done) => {
+    const ch = new MessageChannel();
+    const finish = () => { clearTimeout(stop); off(); done(); };
+    const stop = setTimeout(finish, 10 * 60 * 1000);
+    const off = onConnectivity(() => { if (isOffline()) finish(); });
+    ch.port1.onmessage = finish;
+    sw.postMessage({ type: "pictures", urls }, [ch.port2]);
+  });
 }

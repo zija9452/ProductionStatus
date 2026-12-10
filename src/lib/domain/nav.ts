@@ -40,6 +40,8 @@ const ADMIN: NavItem[] = [
   })),
   // Shipment Pictures (owner 2026-11-24): under Shipment like the other stages, the same list as that user sees.
   { page: "production/shipment-pictures", label: "Shipment Pictures", title: "Shipment Pictures", subtitle: "Add the shipment pictures and box images, then save", empty: "No shipment waiting for pictures.", sub: true },
+  // Billing (owner 2026-12-10): invoices, orders not invoiced yet and payments; "+ New invoice".
+  { page: "billing", label: "Billing", title: "Billing", subtitle: "Invoices, orders not invoiced yet and payments", empty: "No invoices yet." },
   // Reports (owner 2026-11-21): Generate report → the PDF viewer or the Excel.
   { page: "reports", label: "Reports", title: "Reports", empty: "No reports." },
 ];
@@ -184,7 +186,11 @@ export const CUSTOMER_TABS = [
   { tab: "catalog", label: "Catalog" },
   { tab: "fabrics", label: "Fabrics" },
   { tab: "price-list", label: "Price list" },
+  // Owner 2026-12-09: the customer's rush charge, per piece: flat ($ or Rs) or a percent of the item's price.
+  { tab: "rush", label: "Rush Charges" },
   { tab: "terms", label: "Terms" },
+  // Owner 2026-12-10: this customer's invoices, orders not invoiced yet, payments and opening balance.
+  { tab: "billing", label: "Billing" },
 ] as const;
 export type CustomerTab = (typeof CUSTOMER_TABS)[number]["tab"];
 

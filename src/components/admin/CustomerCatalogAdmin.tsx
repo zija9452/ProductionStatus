@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { saveCustomerFabric, saveCustomerStyle } from "@/app/(staff)/app/administration/actions";
 import { FileTile } from "@/components/requests/parts";
-import { Button } from "@/components/ui/Button";
+import { FormButtons } from "./CatalogForms";
 import type { Column } from "@/components/ui/DataTable";
 import { ErrorBox, FieldGroup, Note } from "@/components/ui/Field";
 import { DetailList, F } from "@/components/ui/Detail";
@@ -85,7 +85,7 @@ function CustomerStyleForm({ row, customerId, close }: { row: CustomerStyleRow; 
         Active (this customer sees it){noSpec ? " — add a size spec first" : ""}
       </label>
       {error && <ErrorBox>{error}</ErrorBox>}
-      <Button type="submit" variant="primary" busy={pending} disabled={!changed}>{pending ? "Saving…" : "Save"}</Button>
+      <FormButtons pending={pending} disabled={!changed} />
     </form>
   );
 }
@@ -131,14 +131,13 @@ function CustomerFabricForm({ row, customerId, close }: { row: CustomerFabricRow
       <DetailList>
         <F k="Fabric">{row.name}</F>
         <F k="GSM">{row.gsm ?? <span className="text-muted">Not set</span>}</F>
-        <F k="Global status">{row.active ? <Pill tone="ok">Shown</Pill> : <Pill tone="bad">Hidden by Admin</Pill>}</F>
       </DetailList>
       <label className="flex items-center gap-2 text-sm">
         <input type="checkbox" checked={on} onChange={(e) => setOn(e.target.checked)} className="size-4 accent-[var(--brand)]" />
         Active (this customer can choose it)
       </label>
       {error && <ErrorBox>{error}</ErrorBox>}
-      <Button type="submit" variant="primary" busy={pending} disabled={on === row.on}>{pending ? "Saving…" : "Save"}</Button>
+      <FormButtons pending={pending} disabled={on === row.on} />
     </form>
   );
 }

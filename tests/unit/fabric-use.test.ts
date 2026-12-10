@@ -93,11 +93,12 @@ describe("shortfalls that still need fabric (owner 2026-11-25)", () => {
 
 describe("Consumed search (owner 2026-11-25)", () => {
   it("reads several order numbers, by number or code", () => {
-    expect(codeTokens("1691, or-1700  OR-1701-2").map((t) => t.code)).toEqual(["OR-1691", "OR-1700", "OR-1701-2"]);
+    expect(codeTokens("1691, or-01700  OR-01701-2 5").map((t) => t.code)).toEqual(["OR-01691", "OR-01700", "OR-01701-2", "OR-00005"]);
     const t = codeTokens("1691");
-    expect(codeMatches(t, ["OR-1691-1"], "")).toBe(true);
+    expect(codeMatches(t, ["OR-01691-1"], "")).toBe(true);
     expect(codeMatches(t, ["OR-16910-1"], "")).toBe(false);
-    expect(codeMatches(codeTokens("1691-1-S1"), ["OR-1691-1", "OR-1691-1-S1"], "")).toBe(true);
+    expect(codeMatches(codeTokens("1691-1-S1"), ["OR-01691-1", "OR-01691-1-S1"], "")).toBe(true);
+    expect(codeTokens("100000")[0].code).toBe("OR-100000");
     expect(codeMatches(codeTokens("testing"), ["OR-1-1"], "Fabric testing")).toBe(true);
   });
   it("covers the last 30 days, today included", () => {

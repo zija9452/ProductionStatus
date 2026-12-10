@@ -1,4 +1,5 @@
-import { boolean, date, integer, jsonb, numeric, pgEnum, pgTable, primaryKey, text, timestamp, unique, uuid, type AnyPgColumn } from "drizzle-orm/pg-core";
+import { boolean, check, date, index, integer, jsonb, numeric, pgEnum, pgTable, primaryKey, text, timestamp, unique, uuid, type AnyPgColumn } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 import { user } from "./auth.ts";
 import { customer } from "./customer.ts";
 
@@ -245,18 +246,34 @@ export const customerDoc = pgTable("customer_doc", {
   ...timestamps,
 }, (t) => [unique("customer_doc_name").on(t.customerId, t.kind, t.name).nullsNotDistinct()]);
 
-/** A customer's own price list: one row per category + fabric, three quantity bands (Rs). */
+/**
+ * A customer's own price list (owner 2026-12-09). A row is a single piece (Product + Style + Fabric) or a kit, always a
+ * pair (two pieces of one Category). One normal price and Oversize prices (2XL, 3XL…, in order), all in the
+ * row's currency's cents (US cents or paisa: $12.50 = 1250, Rs 1,500 = 150000; owner 2026-12-09). The fabric
+ * keeps its label, "Polyzone 160 GSM" (owner 2026-11-25: one name may have several GSMs).
+ */
 export const priceRow = pgTable("price_row", {
   id: uuid("id").primaryKey().defaultRandom(),
   customerId: uuid("customer_id").notNull().references(() => customer.id, { onDelete: "cascade" }),
-  categoryId: uuid("article_id").notNull().references(() => category.id),
-  fabricName: text("fabric_name").notNull(),
-  price1: integer("price_1").notNull(),
-  price2: integer("price_2").notNull(),
-  price3: integer("price_3").notNull(),
-  sortOrder: integer("sort_order").notNull().default(0),
+  kind: text("kind").$type<"single" | "kit">().notNull().default("single"),
+  product1Id: uuid("product_1_id").notNull().references(() => category.id),
+  style1Id: uuid("style_1_id").notNull().references(() => style.id),
+  fabric1: text("fabric_1").notNull(),
+  /** The kit's second piece; null on a single piece. */
+  product2Id: uuid("product_2_id").references(() => category.id),
+  style2Id: uuid("style_2_id").references(() => style.id),
+  fabric2: text("fabric_2"),
+  /** Owner 2026-12-09: chosen on each price ($ for exports, or Rs); the customer's last choice is offered next time. */
+  currency: text("currency").$type<"USD" | "PKR">().notNull().default("USD"),
+  price: integer("price").notNull(),
+  sizePrices: jsonb("size_prices").$type<{ size: string; price: number }[]>().notNull().default([]),
   ...timestamps,
-});
+}, (t) => [
+  check("price_row_kind", sql`${t.kind} in ('single', 'kit')`),
+  check("price_row_currency", sql`${t.currency} in ('USD', 'PKR')`),
+  check("price_row_kit_pair", sql`(${t.kind} = 'kit') = (${t.product2Id} is not null and ${t.style2Id} is not null and ${t.fabric2} is not null)`),
+  index("price_row_customer_idx").on(t.customerId),
+]);
 
 /** A customer's own Terms & conditions, append-only; requests record the version they accepted. */
 export const termsVersion = pgTable("terms_version", {

@@ -194,11 +194,12 @@ export function fabricTiles<O extends { customerId: string; fabric: string; gsm:
 
 /**
  * Order numbers typed in a search (owner 2026-11-25: several at once), split by spaces or commas: "1691" means
- * OR-1691 (one starting with a digit gets "OR-"). A token matches an order part of that number (OR-1691-1), the part itself, or a name containing it.
+ * OR-01691 (one starting with a digit gets "OR-" and its number 5 digits, so "5" finds OR-00005). A token matches an order part of
+ * that number (OR-01691-1), the part itself, or a name containing it.
  */
 export function codeTokens(text: string): { raw: string; code: string }[] {
   return text.split(/[\s,;]+/).map((x) => x.trim()).filter(Boolean)
-    .map((raw) => ({ raw, code: /^\d/.test(raw) ? `OR-${raw.toUpperCase()}` : raw.toUpperCase() }));
+    .map((raw) => ({ raw, code: /^\d/.test(raw) ? `OR-${raw.toUpperCase().replace(/^\d+/, (d) => d.padStart(5, "0"))}` : raw.toUpperCase() }));
 }
 export const codeMatches = (tokens: { raw: string; code: string }[], codes: string[], title: string) =>
   tokens.some((t) => codes.some((c) => c === t.code || c.startsWith(`${t.code}-`)) || title.toLowerCase().includes(t.raw.toLowerCase()));

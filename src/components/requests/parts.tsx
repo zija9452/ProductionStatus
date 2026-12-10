@@ -93,7 +93,7 @@ export function FileTile({ name, mime, url, href, onRemove, progress, error, mai
 export const AddFileTile = ({ onPick, label = "Add file", accept, multiple = true }: {
   onPick: (files: File[]) => void; label?: string; accept?: string; multiple?: boolean;
 }) => (
-  <label className="flex size-[76px] cursor-pointer flex-col items-center justify-center gap-0.5 rounded-md border-[1.5px] border-dashed border-line text-[11px] text-muted hover:border-accent">
+  <label className="flex size-[76px] cursor-pointer flex-col items-center justify-center gap-0.5 rounded-md border-[1.5px] border-dashed border-line px-1 text-center text-[11px] leading-tight text-muted hover:border-accent">
     <b className="text-xl leading-none text-accent">+</b>{label}
     <input type="file" multiple={multiple} accept={accept} className="sr-only" onChange={(e) => { onPick([...(e.target.files ?? [])]); e.target.value = ""; }} />
   </label>

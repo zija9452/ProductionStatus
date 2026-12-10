@@ -1,5 +1,6 @@
 "use client";
 
+import { KitBar, KitCell, type RowKit } from "@/components/work/KitPairing";
 import { FaQuestion } from "react-icons/fa6";
 import { PendingLink } from "@/components/ui/PendingLink";
 import { F, Sec } from "@/components/ui/Detail";
@@ -127,7 +128,8 @@ const COLUMNS: Column<RequestRow>[] = [
       {/* Just "2 of 3", small (owner 2026-11-21): the order number is already on the line above. */}
       {r.groupCode && r.groupParts > 1 && <span className="font-sans text-[9.5px] font-normal text-muted">{r.partNo} of {r.groupParts}</span>}
     </span>
-  ), code: true },
+    // Stays on the left while the table scrolls sideways, like Shipment ID (owner 2026-12-09: Inbox and All Orders).
+  ), code: true, sticky: true },
   { key: "type", header: "Type", cell: (r) => <TypeTag r={r} /> },
   { key: "title", header: "Order name", cell: (r) => <>{r.title}<OldTag on={r.oldDesign} /></>, className: "min-w-[195px] max-w-[300px] truncate" },
   { key: "customer", header: "Customer", cell: (r) => r.customerName },
@@ -421,6 +423,11 @@ const ALL_ORDER_COLUMNS: Column<RequestRow>[] = (() => {
     { key: "psize", header: "Print Size", cell: (r) => (p(r)?.print_size ? `${p(r)!.print_size}${p(r)!.size_unit ? ` ${p(r)!.size_unit}` : ""}` : "–"), className: "whitespace-nowrap" },
     // Where the order is now (it replaces "Now with" here, owner 2026-11-14); once sent, "✓ Shipped".
     { key: "dept", header: "Department", cell: (r) => (r.type === "order" && r.at === "done" ? <Pill tone="ok">✓ Shipped</Pill> : r.holders?.length ? <HolderLines groups={r.holders} compact /> : <StatusLine holder={r.at} name={nowWith(r.type, r.at, r.designer)} />) },
+    // Admin only (owner 2026-12-09): this part's own amount from the order's price summary, never the whole order's.
+    { key: "amount", header: "Amount", cell: (r) => (r as RequestRow & { amount?: string }).amount ?? "–", className: "whitespace-nowrap text-right font-semibold tabular-nums" },
+    // Kit (owner 2026-12-09, Admin only): "Single" or "KIT · OR-…" for Basketball / American Football / Soccer articles;
+    // pairing is done from the side panel's top.
+    { key: "kit", header: "Kit", cell: (r) => <KitCell kit={(r as RequestRow & { kit?: RowKit }).kit ?? null} /> },
     { key: "compensation", header: "Compensation", cell: (r) => compensationText(r) },
     { key: "shipItems", header: "Related Shipment_Items", cell: NONE },
   ];
@@ -777,6 +784,8 @@ function Detail({ d, chat, onDone, allOrdersRow, ordersPage = false }: { d: Staf
   const afterCutting = isStage(view as never) && STAGES.indexOf(view as Stage) > STAGES.indexOf("cutting");
   return (
     <>
+      {/* Kit pairing on top (owner 2026-12-09, Admin's All Orders / Inbox; opens a second side panel). */}
+      {d.kit && <KitBar key={r.code} code={r.code} initial={d.kit} />}
       {d.role === "camera" && <RetakeNote r={r} />}
       {/* Designer pictures show in the chats (with the move that sent them); production has no chat, so it keeps them here. */}
       {/* Printing downloads the print files to its PC (owner 2026-11-11), as "<order> - <customer>". */}

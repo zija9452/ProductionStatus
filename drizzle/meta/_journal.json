@@ -813,6 +813,111 @@
       "when": 1796732834984,
       "tag": "0115_customer_style_fabric",
       "breakpoints": true
+    },
+    {
+      "idx": 116,
+      "version": "7",
+      "when": 1796790727117,
+      "tag": "0116_shipment_code_from_1",
+      "breakpoints": true
+    },
+    {
+      "idx": 117,
+      "version": "7",
+      "when": 1796794514894,
+      "tag": "0117_price_row_drop_old",
+      "breakpoints": true
+    },
+    {
+      "idx": 118,
+      "version": "7",
+      "when": 1796794529178,
+      "tag": "0118_price_row_single_kit",
+      "breakpoints": true
+    },
+    {
+      "idx": 119,
+      "version": "7",
+      "when": 1796795540799,
+      "tag": "0119_customer_currency",
+      "breakpoints": true
+    },
+    {
+      "idx": 120,
+      "version": "7",
+      "when": 1796795765432,
+      "tag": "0120_price_row_currency",
+      "breakpoints": true
+    },
+    {
+      "idx": 121,
+      "version": "7",
+      "when": 1796802771333,
+      "tag": "0121_customer_rush_charge",
+      "breakpoints": true
+    },
+    {
+      "idx": 122,
+      "version": "7",
+      "when": 1796805139552,
+      "tag": "0122_order_estimate",
+      "breakpoints": true
+    },
+    {
+      "idx": 123,
+      "version": "7",
+      "when": 1796816627881,
+      "tag": "0123_order_kit_pair",
+      "breakpoints": true
+    },
+    {
+      "idx": 124,
+      "version": "7",
+      "when": 1796818389469,
+      "tag": "0124_order_kit_no_decision",
+      "breakpoints": true
+    },
+    {
+      "idx": 125,
+      "version": "7",
+      "when": 1796820526020,
+      "tag": "0125_scale_indexes",
+      "breakpoints": true
+    },
+    {
+      "idx": 126,
+      "version": "7",
+      "when": 1796820757595,
+      "tag": "0126_invoices",
+      "breakpoints": true
+    },
+    {
+      "idx": 127,
+      "version": "7",
+      "when": 1796876167578,
+      "tag": "0127_invoice_no_due_date",
+      "breakpoints": true
+    },
+    {
+      "idx": 128,
+      "version": "7",
+      "when": 1796876178021,
+      "tag": "0128_invoice_advance",
+      "breakpoints": true
+    },
+    {
+      "idx": 129,
+      "version": "7",
+      "when": 1796882888663,
+      "tag": "0129_payment_proof",
+      "breakpoints": true
+    },
+    {
+      "idx": 130,
+      "version": "7",
+      "when": 1796882985328,
+      "tag": "0130_payment_proof_optional",
+      "breakpoints": true
     }
   ]
 }

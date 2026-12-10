@@ -118,10 +118,22 @@ export const request = pgTable("request", {
   oldDesign: boolean("old_design").notNull().default(false),
   /** Packing finished; the part waits for its order's other parts to be dispatched together. */
   packedAt: timestamp("packed_at", { withTimezone: true }),
+  /**
+   * Kit pairing (owner 2026-12-09): Admin pairs two order parts of one customer in a kit category (Basketball, American
+   * Football, Soccer), maybe from two orders, before dispatch; both point at each other. Not paired = a single piece.
+   * The customer's prices don't change; the invoice uses the kit price.
+   */
+  kitWith: uuid("kit_with").references((): AnyPgColumn => request.id, { onDelete: "set null" }),
   submittedAt: timestamp("submitted_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
 }, (t) => [
   index("request_order_group_idx").on(t.orderGroup),
+  // Owner 2026-12-09 (1,000,000+ orders): lists (newest first, by type / stage / customer), parts of an order, kits.
+  index("request_type_submitted_idx").on(t.type, t.submittedAt),
+  index("request_at_submitted_idx").on(t.at, t.submittedAt),
+  index("request_customer_submitted_idx").on(t.customerId, t.submittedAt),
+  index("request_group_code_idx").on(t.groupCode),
+  index("request_kit_with_idx").on(t.kitWith),
   // No "where at = 'hold'": a new enum value can't be used in the migration that adds it.
   index("request_hold_item_idx").on(t.holdItemId),
 ]);
@@ -201,7 +213,11 @@ export const requestItem = pgTable("request_item", {
   sheetNo: integer("sheet_no"),
   route: routeEnum("route"),
   sizes: jsonb("sizes").$type<Record<string, number>>().notNull().default({}),
-});
+}, (t) => [
+  // Owner 2026-12-09 (1,000,000+ orders): an order's items and the items made from a mockup article are found by index.
+  index("request_item_request_idx").on(t.requestId),
+  index("request_item_source_idx").on(t.sourceItemId),
+]);
 
 /** Files attached to a request: customer designs and category files now; designer revisions and replies later. */
 export const requestFile = pgTable("request_file", {
@@ -233,7 +249,7 @@ export const requestFile = pgTable("request_file", {
   size: integer("size").notNull(),
   uploadedBy: text("uploaded_by").references(() => user.id, { onDelete: "set null" }),
   ...created,
-});
+}, (t) => [index("request_file_request_idx").on(t.requestId)]);
 
 /** Every move of a request (spec §9 history). */
 export const requestHistory = pgTable("request_history", {
@@ -287,7 +303,7 @@ export const requestMessage = pgTable("request_message", {
   /** A step of a confirmation (spec 016): the message shows as its card (question or answer). */
   confirmationId: uuid("confirmation_id").references((): AnyPgColumn => confirmation.id, { onDelete: "set null" }),
   ...created,
-});
+}, (t) => [index("request_message_request_idx").on(t.requestId)]);
 
 /** An order's sheet for one mockup: uploaded Excel rows (names & numbers) or typed sizes only. */
 export const orderSheet = pgTable("order_sheet", {

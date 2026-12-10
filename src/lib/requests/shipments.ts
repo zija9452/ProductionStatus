@@ -5,6 +5,7 @@ import { db, schema, withTx } from "@/lib/db/client";
 import { customerSignalId, signal } from "@/lib/realtime/signal";
 import { docUrl } from "@/lib/admin/queries";
 import { withKinds } from "@/lib/domain/history-kind";
+import { padCodeNumber } from "@/lib/domain/request";
 import { storageFor } from "@/lib/storage";
 import type { ProviderName } from "@/lib/storage/provider";
 import type { ShipmentFile } from "@/lib/db/schema/shipment";
@@ -71,7 +72,7 @@ export type ShippableCustomer = Awaited<ReturnType<typeof shippableByCustomer>>[
  */
 export async function nextShipmentCode() {
   const r = await db().execute<{ n: string }>(sql`select (case when is_called then last_value + 1 else last_value end)::text as n from shipment_code_seq`);
-  return `SH-${r.rows[0].n}`;
+  return `SH-${padCodeNumber(r.rows[0].n)}`;
 }
 
 export async function activeCouriers() {
@@ -188,7 +189,7 @@ export async function createShipment(s: NewShipment, actorId: string): Promise<{
       }
     }
     const [{ n }] = await tx.execute<{ n: string }>(sql`select nextval('shipment_code_seq')::text as n`).then((r) => r.rows);
-    const code = `SH-${n}`;
+    const code = `SH-${padCodeNumber(n)}`;
     const [sh] = await tx.insert(shipment).values({
       code, customerId: s.customerId, date: s.date, courier: s.courier, trackingNo: s.trackingNo, boxNo: s.boxNo,
       weight: s.weight.toFixed(2), createdBy: actorId,

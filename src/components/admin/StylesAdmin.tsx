@@ -3,7 +3,6 @@
 import { useState } from "react";
 import { createDocUpload, deleteStyle, saveCategory, saveStyle } from "@/app/(staff)/app/administration/actions";
 import { AddFileTile, FileTile } from "@/components/requests/parts";
-import { Button } from "@/components/ui/Button";
 import type { Column } from "@/components/ui/DataTable";
 import { ErrorBox, Field, FieldGroup, Input, Note } from "@/components/ui/Field";
 import { uploadPicked, type PickedUpload } from "@/components/ui/FilePicker";
@@ -12,7 +11,7 @@ import type { NamedRow, ProductRow, StyleFile, StyleRow } from "@/lib/admin/quer
 import { DOC_ACCEPT } from "@/lib/domain/admin-rules";
 import { AdminList, serialColumn, useRun } from "./AdminList";
 import { CategorySelect } from "./CategoriesAdmin";
-import { ActiveBox, DeleteButton, NamesEditor, NewNamedForm, nextOrder, SelectOrCreate } from "./CatalogForms";
+import { ActiveBox, DeleteButton, FormButtons, NamesEditor, NewNamedForm, nextOrder, SelectOrCreate } from "./CatalogForms";
 
 const columns: Column<StyleRow>[] = [
   { key: "group", header: "Category", cell: (r) => r.groupName ?? <span className="text-muted">–</span> },
@@ -158,7 +157,7 @@ function StyleForm({ row, rows, groups, products, close, customerId }: {
       <ActiveBox checked={v.active} onChange={(active) => setV({ ...v, active })} label="Active (can be switched on for customers)" />
       {/* The form is long: the error also shows by the button, where the click was (owner 2026-10-29). */}
       {error && <ErrorBox>{error}</ErrorBox>}
-      <Button type="submit" variant="primary" busy={pending} disabled={!changed}>{pending ? "Saving…" : row ? "Save" : "Add style"}</Button>
+      <FormButtons label={row ? "Save" : "Add style"} pending={pending} disabled={!changed} />
       {row && <DeleteButton what={`${row.productLabel} · ${row.name}`} pending={pending} action={() => deleteStyle(row.key)} onDeleted={close} />}
     </form>
   );

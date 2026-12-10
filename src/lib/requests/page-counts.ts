@@ -15,6 +15,8 @@ export async function pageCount(role: Role, department: Department | null, userI
   if (role === "shipment_photos") return page === "queue" ? countToPhotograph() : 0;
   // Admin's Production → Shipment Pictures (owner 2026-11-24): the same number.
   if (role === "admin" && page === "production/shipment-pictures") return countToPhotograph();
+  // Billing (owner 2026-12-10): customers' payment proofs to check.
+  if (page === "billing") return role === "admin" ? (await import("@/lib/billing/queries")).proofsToCheck() : 0;
   if (page === "after-approval") return (await changeRequestCount()) + (await tpChangeRequestCount());
   // Spec 016: the confirmations waiting on me (a designer: still open on their orders).
   if (page === "confirmations") return countConfirmations({ role, department, userId });

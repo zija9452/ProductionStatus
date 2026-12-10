@@ -1,4 +1,5 @@
 import { and, asc, desc, eq, exists, inArray, isNotNull, isNull, sql, type AnyColumn } from "drizzle-orm";
+import { rushOf } from "@/lib/domain/prices";
 import { cacheMaster } from "@/lib/cache/master";
 import { db, schema } from "@/lib/db/client";
 import { storageFor } from "@/lib/storage";
@@ -7,7 +8,7 @@ import type { ProviderName } from "@/lib/storage/provider";
 import type { PrintLists } from "@/lib/domain/printing";
 import { fabricLabel, type FabricChoice } from "@/lib/domain/products";
 import type { TransferLists } from "@/lib/domain/transfer";
-const { user, account, customer, category, articleGroup, part, style, customerStyle, customerFabric, panelSize, garmentWeight, fabric, machine, courier, employee, department, printOption, paperSize, paperGsm, customerDoc, priceRow, termsVersion, companyTerms, adminLog } = schema;
+const { user, account, customer, category, articleGroup, part, style, customerStyle, customerFabric, panelSize, garmentWeight, fabric, machine, courier, employee, department, printOption, paperSize, paperGsm, customerDoc, priceRow, orderEstimate, termsVersion, companyTerms, adminLog } = schema;
 
 /** Order 1, 2, 3… first; an Order left at 0 (not set) goes last (owner 2026-10-27). */
 export const byOrder = (col: AnyColumn) => [sql`${col} = 0`, asc(col)];
@@ -119,14 +120,6 @@ export async function orderFabrics(customerId: string, withGlobal = false): Prom
   return rows.filter((r) => !seen.has(fabricLabel(r)) && !!seen.add(fabricLabel(r)));
 }
 
-/** The GSM of each fabric switched on for a customer by name (spec 017), to show "Polyzone 160 GSM". */
-export async function ownFabricGsm(customerId: string): Promise<Record<string, number>> {
-  "use cache: remote";
-  cacheMaster();
-  const rows = await db().select({ name: fabric.name, gsm: fabric.gsm }).from(fabric)
-    .innerJoin(customerFabric, and(eq(customerFabric.fabricId, fabric.id), eq(customerFabric.customerId, customerId), eq(customerFabric.active, true)));
-  return Object.fromEntries(rows.flatMap((r) => (r.gsm ? [[r.name, r.gsm]] : [])));
-}
 export const listCouriers = () => db().select().from(courier).orderBy(...byOrder(courier.sortOrder), asc(courier.name));
 export const listMachines = () => db().select().from(machine).orderBy(...byOrder(machine.sortOrder), asc(machine.name));
 /** Departments for Employees (owner 2026-11-14), in Admin's order, with how many employees each has. */
@@ -230,7 +223,8 @@ export async function activeMachineNames() {
 /** One customer with its login details (Administration → Customers → <customer>). */
 export async function customerById(id: string) {
   const rows = await db().select({
-    id: customer.id, userId: user.id, clubName: customer.clubName, phone: customer.phone, folderSlug: customer.folderSlug,
+    id: customer.id, userId: user.id, clubName: customer.clubName, phone: customer.phone, folderSlug: customer.folderSlug, currency: customer.currency,
+    rushKind: customer.rushKind, rushValue: customer.rushValue, rushCurrency: customer.rushCurrency,
     email: user.email, status: user.status, verified: user.emailVerified, createdAt: user.createdAt,
   }).from(customer).innerJoin(user, eq(user.id, customer.userId)).where(eq(customer.id, id)).limit(1);
   if (!rows[0]) return null;
@@ -238,6 +232,13 @@ export async function customerById(id: string) {
   return { ...rows[0], methods: methods.map((m) => m.p) };
 }
 export type CustomerDetail = NonNullable<Awaited<ReturnType<typeof customerById>>>;
+
+/** A customer's rush charge (owner 2026-12-09), for their price list and its PDF; null when none. */
+export async function rushCharge(customerId: string) {
+  const [c] = await db().select({ rushKind: customer.rushKind, rushValue: customer.rushValue, rushCurrency: customer.rushCurrency })
+    .from(customer).where(eq(customer.id, customerId)).limit(1);
+  return c ? rushOf(c) : null;
+}
 
 /** Signed link (1 hour) to a doc's file, or null when it has none. */
 export const docUrl = async (r: { provider: string | null; fileKey: string | null }) =>
@@ -376,15 +377,92 @@ export async function listGarmentWeights(owner: CatalogOwner = null) {
 export type GarmentWeights = Awaited<ReturnType<typeof listGarmentWeights>>;
 export type GarmentWeightStyle = GarmentWeights["styles"][number];
 
-/** A customer's price rows; `category` is the product name. */
+/**
+ * A customer's price list (owner 2026-12-09): each row with its Category and its piece(s) by name, in the catalog's
+ * order: every single piece first, then the kits (owner 2026-12-09); inside, Category → Product → Style.
+ */
 export async function listPriceRows(customerId: string) {
+  const rows = await db().select().from(priceRow).where(eq(priceRow.customerId, customerId));
+  if (!rows.length) return [];
+  const productIds = [...new Set(rows.flatMap((r) => [r.product1Id, r.product2Id]).filter((x): x is string => !!x))];
+  const styleIds = [...new Set(rows.flatMap((r) => [r.style1Id, r.style2Id]).filter((x): x is string => !!x))];
+  const [products, styles] = await Promise.all([
+    db().select({ id: category.id, name: category.name, sort: category.sortOrder, groupId: category.groupId, group: articleGroup.name, groupSort: articleGroup.sortOrder })
+      .from(category).leftJoin(articleGroup, eq(articleGroup.id, category.groupId)).where(inArray(category.id, productIds)),
+    db().select({ id: style.id, name: style.name, sort: style.sortOrder }).from(style).where(inArray(style.id, styleIds)),
+  ]);
+  const P = new Map(products.map((x) => [x.id, x]));
+  const St = new Map(styles.map((x) => [x.id, x]));
+  const piece = (productId: string, styleId: string, fabric: string) =>
+    ({ productId, product: P.get(productId)?.name ?? "", styleId, style: St.get(styleId)?.name ?? "", fabric });
+  const out = rows.map((r) => {
+    const first = P.get(r.product1Id);
+    const pieces = [piece(r.product1Id, r.style1Id, r.fabric1)];
+    if (r.kind === "kit" && r.product2Id && r.style2Id && r.fabric2) pieces.push(piece(r.product2Id, r.style2Id, r.fabric2));
+    return {
+      row: { id: r.id, kind: r.kind, currency: r.currency, groupId: first?.groupId ?? null, group: first?.group ?? "Other", pieces, price: r.price, sizePrices: r.sizePrices },
+      order: [r.kind === "kit" ? 1 : 0, first?.groupSort ?? 9999, first?.group ?? "", first?.sort ?? 9999, first?.name ?? "", St.get(r.style1Id)?.sort ?? 9999, r.fabric1] as const,
+    };
+  });
+  const cmp = (a: readonly (string | number)[], b: readonly (string | number)[]) => {
+    for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return typeof a[i] === "number" ? (a[i] as number) - (b[i] as number) : String(a[i]).localeCompare(String(b[i]));
+    return 0;
+  };
+  return out.sort((a, b) => cmp(a.order, b.order)).map((x) => x.row);
+}
+export type PriceListRow = Awaited<ReturnType<typeof listPriceRows>>[number];
+
+/** Rows a page of "Not invoiced yet" brings at a time; the next ones load on scroll (like every list, owner 2026-10-29). */
+export const ESTIMATE_PAGE = 50;
+
+/** One row of "Not invoiced yet" (owner 2026-12-09): no line details, those are in its PDF. */
+export type AwaitingRow = { code: string; date: string; articles: number; pieces: number; amount: string };
+
+/** The date chips (owner 2026-12-09): customers mostly look for recent bills. */
+export const DATE_RANGES = ["month", "3m", "year", "all"] as const;
+export type DateRange = (typeof DATE_RANGES)[number];
+/** Where a chip starts: this calendar month, the last 3 months, this calendar year. */
+function rangeStart(r: Exclude<DateRange, "all">, now = new Date()) {
+  if (r === "month") return new Date(now.getFullYear(), now.getMonth(), 1);
+  if (r === "year") return new Date(now.getFullYear(), 0, 1);
+  return new Date(now.getFullYear(), now.getMonth() - 3, now.getDate());
+}
+
+const AWAIT_DAY = new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "short", year: "numeric", timeZone: "Asia/Karachi" });
+
+/**
+ * A page of the customer's orders awaiting an invoice (owner 2026-12-09: 1000+ rows, so like the other lists): the
+ * search (order number) runs on the server over every row, ESTIMATE_PAGE rows from `offset`, newest first, with how
+ * many match in all.
+ */
+export async function awaitingPage(customerId: string, page: { q?: string; offset?: number; range?: DateRange } = {}) {
+  const { totalsText } = await import("@/lib/domain/estimate");
+  const q = page.q?.trim().replace(/[%_\\]/g, (c) => `\\${c}`);
+  const since = page.range && page.range !== "all" ? rangeStart(page.range) : null;
+  const where = and(eq(orderEstimate.customerId, customerId), isNull(orderEstimate.invoiceId),
+    q ? sql`${orderEstimate.orderCode} ilike ${`%${q}%`}` : undefined,
+    since ? sql`${orderEstimate.createdAt} >= ${since}` : undefined);
+  const [rows, [n]] = await Promise.all([
+    db().select({ code: orderEstimate.orderCode, at: orderEstimate.createdAt, lines: orderEstimate.lines, totals: orderEstimate.totals })
+      .from(orderEstimate).where(where).orderBy(desc(orderEstimate.createdAt)).limit(ESTIMATE_PAGE).offset(page.offset ?? 0),
+    db().select({ n: sql<number>`count(*)::int` }).from(orderEstimate).where(where),
+  ]);
+  return {
+    rows: rows.map((r): AwaitingRow => ({ code: r.code, date: AWAIT_DAY.format(r.at), articles: r.lines.length,
+      pieces: r.lines.reduce((x, l) => x + l.pieces, 0), amount: totalsText(r.totals) })),
+    total: n?.n ?? 0,
+  };
+}
+
+/** Everything the customer has awaiting an invoice, added up (the total card: every row, whatever the search). */
+export async function awaitingTotal(customerId: string) {
+  const { sumTotals, totalsText } = await import("@/lib/domain/estimate");
   const rows = await db().select({
-    id: priceRow.id, categoryId: priceRow.categoryId, category: category.name, fabricName: priceRow.fabricName,
-    price1: priceRow.price1, price2: priceRow.price2, price3: priceRow.price3, sortOrder: priceRow.sortOrder,
-  }).from(priceRow).innerJoin(category, eq(category.id, priceRow.categoryId))
-    .where(eq(priceRow.customerId, customerId))
-    .orderBy(asc(priceRow.sortOrder), asc(category.sortOrder));
-  return rows;
+    totals: orderEstimate.totals,
+    // The order's pieces, added up in the database (not every line sent here).
+    pieces: sql<number>`(select coalesce(sum((x->>'pieces')::int), 0) from jsonb_array_elements(${orderEstimate.lines}) x)::int`,
+  }).from(orderEstimate).where(and(eq(orderEstimate.customerId, customerId), isNull(orderEstimate.invoiceId)));
+  return { text: totalsText(sumTotals(rows.map((r) => r.totals))), count: rows.length, pieces: rows.reduce((n, r) => n + r.pieces, 0) };
 }
 
 /**

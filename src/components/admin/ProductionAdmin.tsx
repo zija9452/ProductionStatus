@@ -3,8 +3,7 @@
 import { useState } from "react";
 import { createEmployeeUpload, deleteProductionEntry, saveEmployee, savePaperSize, savePrintOption } from "@/app/(staff)/app/administration/actions";
 import type { Column } from "@/components/ui/DataTable";
-import { ErrorBox, Field, FieldGroup, Input, Note, Select, Textarea } from "@/components/ui/Field";
-import { Button } from "@/components/ui/Button";
+import { ErrorBox, Field, FieldGroup, Input, Select, Textarea } from "@/components/ui/Field";
 import { uploadPicked } from "@/components/ui/FilePicker";
 import { AddFileTile, FileTile } from "@/components/requests/parts";
 import type { EmployeeRow, PaperSizeRow } from "@/lib/admin/queries";
@@ -16,7 +15,7 @@ import { DESIGN_TEAM_NAME, DESIGN_TEAMS, type DesignTeam } from "@/lib/domain/ro
 /** The department shown (owner 2026-11-14: Admin adds departments). */
 type Dept = { key: string; name: string };
 import { AdminList, useRun } from "./AdminList";
-import { ActiveBox, DeleteButton, NamesEditor, NameOrderForm, NewNamedForm, nextOrder, SelectOrCreate } from "./CatalogForms";
+import { ActiveBox, DeleteButton, FormButtons, NamesEditor, NameOrderForm, NewNamedForm, nextOrder, SelectOrCreate } from "./CatalogForms";
 
 const status = (active: boolean) => (active ? <Pill tone="ok">Active</Pill> : <Pill tone="bad">Hidden</Pill>);
 const ACTIVE = "Active (shown in the lists)";
@@ -147,11 +146,10 @@ function EmployeeForm({ row, dept, close }: { row: EmployeeRow | null; dept: Dep
             ))}
             {!busy && files.length < 20 && <AddFileTile label="Add files" onPick={(fs) => setFiles((xs) => [...xs, ...fs.slice(0, 20 - xs.length).map(pickedItem)])} />}
           </div>
-          {files.some((f) => f.picked && !f.saved) && !busy && <Note>Not uploaded yet: they are sent when you save.</Note>}
         </FieldGroup>
         <Field label="Notes" optional><Textarea value={v.notes} maxLength={2000} onChange={(e) => set("notes", e.target.value)} /></Field>
         <ActiveBox checked={v.active} onChange={(x) => set("active", x)} label={ACTIVE} />
-        <Button type="submit" variant="primary" busy={busy} disabled={!!row && !changed}>{row ? "Save" : "Add employee"}</Button>
+        <FormButtons label={row ? "Save" : "Add employee"} pending={busy} disabled={!!row && !changed} />
       </form>
       {row && <DeleteButton what={row.name} pending={busy} action={() => deleteProductionEntry("employee", row.id)} onDeleted={close} />}
     </>
@@ -232,7 +230,7 @@ function PaperSizeForm({ row, brands, close }: { row: PaperSizeRow | null; brand
           <NamesEditor label="Paper GSM" value={v.gsm} onChange={(gsm) => setV({ ...v, gsm })} what="GSM" placeholder="GSM, e.g. 50 GSM" max={40}
             hint="Each GSM this size comes in" />
         )}
-        <Button type="submit" variant="primary" busy={pending} disabled={!changed || !v.brandId || !v.name.trim() || !v.gsm.length}>{row ? "Save" : "Add"}</Button>
+        <FormButtons label={row ? "Save" : "Add"} pending={pending} disabled={!changed || !v.brandId || !v.name.trim() || !v.gsm.length} />
       </form>
       {row && <DeleteButton what={`${row.brand} ${row.name}`} pending={pending} action={() => deleteProductionEntry("paper_size", row.id)} onDeleted={close} />}
     </>

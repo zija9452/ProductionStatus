@@ -3,7 +3,6 @@
 import { useEffect, useMemo } from "react";
 import { AddFileTile, FileTile } from "@/components/requests/parts";
 import { uploadToTarget } from "@/components/requests/uploads";
-import { Note } from "@/components/ui/Field";
 import type { UploadTarget } from "@/lib/storage/provider";
 import { friendlyError } from "@/lib/domain/errors";
 
@@ -58,7 +57,6 @@ export function FilePicker({ accept, label = "Upload", current, picked, onPick, 
         {!busy && <AddFileTile label={picked || current ? "Replace" : label} accept={accept} multiple={false}
           onPick={(fs) => fs[0] && onPick(fs[0])} />}
       </div>
-      {picked && !busy && <Note>Not uploaded yet: it is sent when you save.</Note>}
     </div>
   );
 }

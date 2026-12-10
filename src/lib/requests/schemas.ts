@@ -106,7 +106,7 @@ export const OrderSubmit = z.object({
       }).nullable(),
     })).min(1).max(20),
   })).min(1).max(20),
-  termsAccepted: z.literal(true, { error: "Accept the Terms & conditions to submit." }),
+  termsAccepted: z.literal(true, { error: "Please agree to the Terms & Conditions to place your order." }),
 });
 export type OrderSubmit = z.infer<typeof OrderSubmit>;
 

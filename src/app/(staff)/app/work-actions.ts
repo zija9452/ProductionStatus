@@ -1,5 +1,6 @@
 "use server";
 
+import { kitStateOf, type KitState } from "@/lib/requests/kit";
 import { activeMachineNames, printListsFor, transferLists } from "@/lib/admin/queries";
 import type { TransferLists } from "@/lib/domain/transfer";
 import type { PrintLists } from "@/lib/domain/printing";
@@ -95,6 +96,8 @@ function canDownloadOrder(s: Staff, r: { designerId: string | null }) {
 
 export type StaffDetail = {
   r: RequestDetail;
+  /** Kit pairing (owner 2026-12-09): Admin's kit state of a Basketball / American Football / Soccer order part, sent with the details. */
+  kit?: KitState | null;
   actions: (MockupAction | OrderAction | "complete")[];
   /** Production: label of the Complete button for this stage. */
   completeLabel: string | null;
@@ -273,10 +276,13 @@ export async function staffRequestDetail(code: string, page?: string): Promise<S
   const full = await getRequest(code);
   if (!full || !(canView(s, full) || canViewProduction(s, full))) return null;
   const r = visibleTo(full, chatsOf(s, full), s.activeRole === "admin", s.user.id);
-  const sfs = r.type === "order" ? await orderShortfalls(r.id) : [];
-  const sfRows = r.type === "order" ? await shortfallRowsOf(r.id) : {};
+  // Owner 2026-12-09 (the panel was slow): reads that don't need each other go together, not one after another.
+  const [sfs, sfRows, docs] = await Promise.all([
+    r.type === "order" ? orderShortfalls(r.id) : Promise.resolve([]),
+    r.type === "order" ? shortfallRowsOf(r.id) : Promise.resolve({}),
+    r.type === "mockup" ? itemDocs(r.items) : Promise.resolve({}),
+  ]);
   const partsByItem = sfs.length ? await itemParts(r.id) : {};
-  const docs = r.type === "mockup" ? await itemDocs(r.items) : {};
   if (isStage(s.activeRole as never)) {
     const mine = r.at === s.activeRole;
     return {
@@ -295,7 +301,18 @@ export async function staffRequestDetail(code: string, page?: string): Promise<S
     };
   }
   const actor = actorOf(s);
-  const reuse = r.type === "order" ? await reuseSource(r) : null;
+  const order = r.type === "order";
+  // Started now, awaited at the end: they don't need the actions.
+  const extras = Promise.all([
+    s.activeRole === "admin" && order ? kitStateOf(r.code) : null,
+    activeMachineNames(),
+    order ? printRunsOf(r.id) : [],
+    order ? transferRunsOf(r.id) : [],
+    order ? previousOrder(r) : null,
+    order ? machineRefOf(r) : null,
+    order ? cfFields(s, r) : {},
+  ]);
+  const reuse = order ? await reuseSource(r) : null;
   const actions = actor ? actionsFor(actor, r, !!reuse) : [];
   // Article-wise mockups: the Incharge gives articles to designers on the articles themselves.
   const assigns = actions.includes("assign") || (r.type === "mockup" && r.articleWise
@@ -305,7 +322,14 @@ export async function staffRequestDetail(code: string, page?: string): Promise<S
     // The Checker's / Incharge's ↩ to a designer: the one who made it, or another (owner 2026-11-12).
     || (r.type === "order" && actions.includes("back") && (actor?.role === "checker" || actor?.role === "incharge"));
   // Article-wise mockups: mockup designers first, then filing designers (owner 2026-11-03).
-  const all = assigns ? await (r.type === "mockup" ? (r.articleWise ? allDesigners() : mockupDesigners()) : filingDesigners()) : [];
+  const needsIncharges = (r.type === "mockup" && r.articleWise && (actions.includes("submit") || s.activeRole === "admin"))
+    || (order && actions.includes("forward"));
+  const [all, fTeam, incharges, [kit, machines, printRuns, transferRuns, prev, machineRef, cf]] = await Promise.all([
+    assigns ? (r.type === "mockup" ? (r.articleWise ? allDesigners() : mockupDesigners()) : filingDesigners()) : Promise.resolve([]),
+    order && actions.includes("submit") ? filingTeam() : Promise.resolve(null),
+    needsIncharges ? inchargeNames() : Promise.resolve(undefined),
+    extras,
+  ]);
   // Admin's list has "Mockup Incharge" on its own, so the Mockup Incharge (who also designs) is not listed again.
   const team = all.filter((x) => !(s.activeRole === "admin" && "roles" in x && (x.roles as string[]).includes("incharge") && x.dept === (r.type === "order" ? "filing" : "mockup")))
     .map((x) => ({ id: x.id, name: x.name, dept: x.dept, incharge: "roles" in x && (x.roles as string[]).includes("incharge") }));
@@ -326,22 +350,21 @@ export async function staffRequestDetail(code: string, page?: string): Promise<S
     ? ["test_print", "tp_photos", "tp_ok", "back"] : [];
   const channels = chatTabs(s, r, actions.filter((a) => !top.includes(a)));
   const inChat = new Set<string>(channels.flatMap((c) => c.actions));
-  return { r, actions, designers, routes, lastFiles, canDownload: r.type === "order" && canDownloadOrder(s, r), completeLabel: null, shortfalls: [], orderShortfalls: sfs, sfRows, partsByItem, itemDocs: docs,
-    canMessageCustomer: s.activeRole === "admin", channels, boxActions: actions.filter((a) => !inChat.has(a) && !top.includes(a)), meId: s.user.id, role: s.activeRole, machines: await activeMachineNames(),
-    printRuns: r.type === "order" ? await printRunsOf(r.id) : [],
-    transferRuns: r.type === "order" ? await transferRunsOf(r.id) : [],
-    addonOf: r.type === "order" ? (await previousOrder(r))?.code ?? null : null,
-    machineRef: r.type === "order" ? await machineRefOf(r) : null,
+  return { r, kit,
+    actions, designers, routes, lastFiles, canDownload: r.type === "order" && canDownloadOrder(s, r), completeLabel: null, shortfalls: [], orderShortfalls: sfs, sfRows, partsByItem, itemDocs: docs,
+    canMessageCustomer: s.activeRole === "admin", channels, boxActions: actions.filter((a) => !inChat.has(a) && !top.includes(a)), meId: s.user.id, role: s.activeRole, machines,
+    printRuns, transferRuns,
+    addonOf: prev?.code ?? null,
+    machineRef,
     dept: s.user.department,
-    ...(r.type === "order" ? await cfFields(s, r) : {}),
+    ...cf,
     // Names on "Mockup Incharge · Subhan" (owner 2026-11-03): the designer's Send to and Admin's lists.
-    checkTeam: r.type === "order" && actions.includes("submit")
-      ? (await filingTeam()).filter((x) => x.id !== s.user.id).map((x) => ({
+    checkTeam: fTeam
+      ? fTeam.filter((x) => x.id !== s.user.id).map((x) => ({
         id: x.id, name: x.name, role: x.roles.includes("checker") ? "checker" as const : x.roles.includes("incharge") ? "incharge" as const : "designer" as const,
       }))
       : undefined,
-    incharges: (r.type === "mockup" && r.articleWise && (actions.includes("submit") || s.activeRole === "admin"))
-      || (r.type === "order" && actions.includes("forward")) ? await inchargeNames() : undefined };
+    incharges };
 }
 
 /** Runs a staff workflow action (forward, assign, submit, approve, send, back, ask). */
@@ -669,15 +692,18 @@ export async function offlineListPage(page: string, input: unknown): Promise<Req
   const filter = listFilter(activeRole, user.department, user.id, page);
   const p = ListPageInput.safeParse(input);
   if (!filter || !p.success) return null;
-  return listRequestPage(filter, p.data);
+  return listRequestPage(filter, p.data, { amounts: activeRole === "admin" && AMOUNT_PAGES.has(page) });
 }
+
+/** Admin's lists that show each order part's amount (owner 2026-12-09); no other role gets amounts. */
+const AMOUNT_PAGES = new Set(["orders", "inbox"]);
 
 export async function moreRequests(page: string, input: unknown): Promise<RequestPage | null> {
   const { user, activeRole } = await requireStaff(`/app/${page}`);
   const filter = listFilter(activeRole, user.department, user.id, page);
   const p = ListPageInput.safeParse(input);
   if (!filter || !p.success) return null;
-  return listRequestPage(filter, p.data);
+  return listRequestPage(filter, p.data, { amounts: activeRole === "admin" && AMOUNT_PAGES.has(page) });
 }
 
 /**

@@ -51,7 +51,7 @@ function Choice({ on, icon, title, line, onClick, disabled }: { on: boolean; ico
 
 /**
  * Generate report (owner 2026-11-21): one roomy pop-up, step by step: the report, the From–To dates,
- * the customer (only those sent a box in the range, a search dropdown), its boxes (all, some or one; "SH-10001 · Box # 4",
+ * the customer (only those sent a box in the range, a search dropdown), its boxes (all, some or one; "SH-00001 · Box # 4",
  * searchable); or Pending orders for all customers or the picked ones. Then Show PDF or Download Excel at the bottom,
  * by a summary of the choice.
  */

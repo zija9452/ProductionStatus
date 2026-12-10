@@ -14,11 +14,13 @@ import { db, schema, withTx } from "@/lib/db/client";
 import { isMainAdmin, LAST_ADMIN_MSG, MAIN_ADMIN_MSG, ROLE_OPTIONS, wouldRemoveAdmin } from "@/lib/domain/admin-rules";
 import { staffEmail } from "@/lib/domain/auth-rules";
 import { fabricLabel } from "@/lib/domain/products";
+import { centsOk, checkSizePrices } from "@/lib/domain/prices";
 import { decryptSecret, encryptSecret } from "@/lib/crypto/secret-box";
 import { env } from "@/lib/env";
 import { cloudStorage, storageFor } from "@/lib/storage";
 import { companyDocKey, customerDocKey, employeeFileKey } from "@/lib/storage/keys";
 import { enabledStyleIds, orderFabrics, ownedBy, stylesByProduct } from "@/lib/admin/queries";
+import { priceWaitingOrders } from "@/lib/requests/estimate";
 import { safe } from "@/lib/safe-action";
 import type { ProviderName, UploadTarget } from "@/lib/storage/provider";
 
@@ -285,7 +287,7 @@ export const deleteCategory = act(async function deleteCategory(id: string): Pro
   if (await db().query.style.findFirst({ where: eq(style.articleId, id) })) {
     return { ok: false, error: `${row.name} has styles. Delete its styles first (Administration → Styles).` };
   }
-  if (await db().query.priceRow.findFirst({ where: eq(priceRow.categoryId, id) })) {
+  if (await db().query.priceRow.findFirst({ where: or(eq(priceRow.product1Id, id), eq(priceRow.product2Id, id)) })) {
     return { ok: false, error: `${row.name} is in a customer's price list. Remove it there first.` };
   }
   const docs = await db().select().from(customerDoc).where(eq(customerDoc.categoryId, id));
@@ -326,12 +328,12 @@ export const deleteFabric = act(async function deleteFabric(id: string): Promise
   const f = await db().query.fabric.findFirst({ where: eq(fabric.id, id) });
   if (!f) return { ok: false, error: "Not found." };
   const names = [...new Set([fabricLabel(f), f.name])].map((n) => n.toLowerCase());
-  const has = (col: typeof schema.requestItem.fabric | typeof schema.orderArtwork.fabric | typeof priceRow.fabricName) =>
+  const has = (col: typeof schema.requestItem.fabric | typeof schema.orderArtwork.fabric | typeof priceRow.fabric1 | typeof priceRow.fabric2) =>
     inArray(sql`lower(trim(${col}))`, names);
   const [item, sheet, price] = await Promise.all([
     db().select({ id: schema.requestItem.id }).from(schema.requestItem).where(has(schema.requestItem.fabric)).limit(1),
     db().select({ id: schema.orderArtwork.requestId }).from(schema.orderArtwork).where(has(schema.orderArtwork.fabric)).limit(1),
-    db().select({ id: priceRow.id }).from(priceRow).where(has(priceRow.fabricName)).limit(1),
+    db().select({ id: priceRow.id }).from(priceRow).where(or(has(priceRow.fabric1), has(priceRow.fabric2))).limit(1),
   ]);
   const label = fabricLabel(f);
   if (item.length || sheet.length) return { ok: false, error: `${label} is used on orders, so it can't be deleted. Hide it instead.` };
@@ -700,6 +702,9 @@ export const deleteStyle = act(async function deleteStyle(id: string): Promise<R
   const me = await admin();
   const row = await db().query.style.findFirst({ where: eq(style.id, id) });
   if (!row) return { ok: false, error: "Not found." };
+  if (await db().query.priceRow.findFirst({ where: or(eq(priceRow.style1Id, id), eq(priceRow.style2Id, id)) })) {
+    return { ok: false, error: `${row.name} is in a customer's price list. Remove it there first, or untick Active to hide it.` };
+  }
   const docs = await db().select().from(customerDoc).where(or(
     eq(customerDoc.styleId, id),
     and(eq(customerDoc.categoryId, row.articleId), isNotNull(customerDoc.customerId), sql`lower(${customerDoc.neckStyle}) = lower(${row.name})`),
@@ -771,27 +776,55 @@ export const savePriceRow = act(async function savePriceRow(input: unknown): Pro
   const me = await admin();
   const p = parse(S.PriceRow, input);
   if ("error" in p) return { ok: false, error: p.error };
-  const { id, ...data } = p.data;
-  if (!(await customerOf(data.customerId))) return { ok: false, error: "Customer not found." };
-  // Spec 017 (owner 2026-12-08): a price is for a global product with a style switched on for the customer, and a
-  // fabric switched on for them; an older row may keep its product and fabric.
-  const product = await db().query.category.findFirst({ where: eq(category.id, data.categoryId) });
-  const before = id ? await db().query.priceRow.findFirst({ where: and(eq(priceRow.id, id), eq(priceRow.customerId, data.customerId)) }) : undefined;
-  const onStyles = await enabledStyleIds(data.customerId);
-  const offered = product && product.customerId === null
-    && (await db().select({ id: style.id }).from(style).where(eq(style.articleId, product.id))).some((x) => onStyles.has(x.id));
-  if (!product || (!offered && before?.categoryId !== product.id)) {
-    return { ok: false, error: "Choose a product with a style switched on for this customer." };
+  const { id, customerId, kind, currency, pieces, price, sizePrices } = p.data;
+  const cust = await customerOf(customerId);
+  if (!cust) return { ok: false, error: "Customer not found." };
+  // Owner 2026-12-09: in the chosen currency, in cents; dollars may have cents, rupees are whole.
+  if (![price, ...sizePrices.map((x) => x.price)].every((c) => centsOk(c, currency))) {
+    return { ok: false, error: currency === "PKR" ? "Rupee prices are whole numbers." : "Prices are dollars with at most 2 decimals." };
   }
-  // It keeps the label, "Polyzone 160 GSM" (owner 2026-11-25: one name may have several GSMs).
-  const onFabric = (await orderFabrics(data.customerId)).some((f) => fabricLabel(f) === data.fabricName);
-  if (!onFabric && before?.fabricName !== data.fabricName) return { ok: false, error: "Choose a fabric switched on for this customer." };
-  const mine = and(eq(priceRow.id, id ?? ""), eq(priceRow.customerId, data.customerId));
+  const sizes = checkSizePrices(sizePrices);
+  if (!sizes.ok) return { ok: false, error: sizes.error };
+  const before = id ? await db().query.priceRow.findFirst({ where: and(eq(priceRow.id, id), eq(priceRow.customerId, customerId)) }) : undefined;
+  if (id && !before) return { ok: false, error: "Not found." };
+  const kept = before ? [
+    { productId: before.product1Id, styleId: before.style1Id, fabric: before.fabric1 },
+    { productId: before.product2Id, styleId: before.style2Id, fabric: before.fabric2 },
+  ] : [];
+  // Spec 017 (owner 2026-12-08): each piece is a global style switched on for this customer, of that product, and a
+  // fabric switched on for them; what an older row already has may stay. A kit's two pieces share one Category.
+  const [onStyles, fabrics] = await Promise.all([enabledStyleIds(customerId), orderFabrics(customerId)]);
+  const groups: (string | null)[] = [];
+  for (const [i, x] of pieces.entries()) {
+    const which = kind === "kit" ? `Piece ${i + 1}: ` : "";
+    const [st] = await db().select({ productId: style.articleId, groupId: category.groupId, owner: category.customerId })
+      .from(style).innerJoin(category, eq(category.id, style.articleId)).where(eq(style.id, x.styleId));
+    const same = kept[i]?.styleId === x.styleId && kept[i]?.productId === x.productId;
+    if (!st || st.productId !== x.productId || (!same && (st.owner !== null || !onStyles.has(x.styleId)))) {
+      return { ok: false, error: `${which}choose a product and a style switched on for this customer.` };
+    }
+    if (!fabrics.some((f) => fabricLabel(f) === x.fabric) && kept[i]?.fabric !== x.fabric) {
+      return { ok: false, error: `${which}choose a fabric switched on for this customer.` };
+    }
+    groups.push(st.groupId);
+  }
+  if (kind === "kit" && groups[0] !== groups[1]) return { ok: false, error: "Both pieces of a kit must be in the same Category." };
+  const [a, b] = pieces;
+  const data = {
+    customerId, kind, currency, price, sizePrices: sizes.list,
+    product1Id: a.productId, style1Id: a.styleId, fabric1: a.fabric,
+    product2Id: b?.productId ?? null, style2Id: b?.styleId ?? null, fabric2: b?.fabric ?? null,
+  };
+  const mine = and(eq(priceRow.id, id ?? ""), eq(priceRow.customerId, customerId));
   const [row] = id
     ? await db().update(priceRow).set(data).where(mine).returning({ id: priceRow.id })
     : await db().insert(priceRow).values(data).returning({ id: priceRow.id });
   if (!row) return { ok: false, error: "Not found." };
+  // Remembered for this customer: the next new price starts in this currency (owner 2026-12-09).
+  if (cust.currency !== currency) await db().update(customer).set({ currency }).where(eq(customer.id, customerId));
   await logAdmin(me.id, "price_row", row.id, id ? "Updated" : "Created", data);
+  // Orders waiting on a price ("Price on request") get it now, so they can be invoiced (owner 2026-12-10).
+  await priceWaitingOrders(customerId);
   return done();
 });
 
@@ -799,6 +832,22 @@ export const deletePriceRow = act(async function deletePriceRow(customerId: stri
   const me = await admin();
   await db().delete(priceRow).where(and(eq(priceRow.id, id), eq(priceRow.customerId, customerId)));
   await logAdmin(me.id, "price_row", id, "Deleted", { customerId });
+  return done();
+});
+
+/** A customer's rush charge, per piece (owner 2026-12-09): flat (cents in $ or Rs) or a percent of the item's price; null = none. */
+export const saveRushCharge = act(async function saveRushCharge(input: unknown): Promise<Result> {
+  const me = await admin();
+  const p = parse(S.RushCharge, input);
+  if ("error" in p) return { ok: false, error: p.error };
+  const { customerId, kind, value, currency } = p.data;
+  if (!(await customerOf(customerId))) return { ok: false, error: "Customer not found." };
+  if (kind === "flat" && value !== null && !centsOk(value, currency)) {
+    return { ok: false, error: currency === "PKR" ? "Rupee amounts are whole numbers." : "Dollar amounts have at most 2 decimals." };
+  }
+  const data = { rushKind: kind, rushValue: value, rushCurrency: currency };
+  await db().update(customer).set(data).where(eq(customer.id, customerId));
+  await logAdmin(me.id, "customer", customerId, kind ? "Rush charge saved" : "Rush charge removed", data);
   return done();
 });
 

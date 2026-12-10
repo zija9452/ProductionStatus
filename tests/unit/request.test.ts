@@ -53,8 +53,10 @@ describe("product cards", () => {
 });
 
 it("formats codes", () => {
-  expect(formatCode("mockup", 1001)).toBe("MR-1001");
-  expect(formatCode("order", 2001)).toBe("OR-2001");
+  expect(formatCode("mockup", 1)).toBe("MR-00001");
+  expect(formatCode("order", 2001)).toBe("OR-02001");
+  expect(formatCode("mockup", 99999)).toBe("MR-99999");
+  expect(formatCode("mockup", 100000)).toBe("MR-100000");
 });
 
 describe("customer status", () => {

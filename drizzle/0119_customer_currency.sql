@@ -1,0 +1,2 @@
+ALTER TABLE "customer" ADD COLUMN "currency" text DEFAULT 'USD' NOT NULL;--> statement-breakpoint
+ALTER TABLE "customer" ADD CONSTRAINT "customer_currency" CHECK ("customer"."currency" in ('USD', 'PKR'));

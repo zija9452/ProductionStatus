@@ -4,7 +4,7 @@ import { PendingLink } from "@/components/ui/PendingLink";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { Fragment, useEffect, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { LogoutButton } from "@/components/auth/LogoutButton";
 
 /** One menu entry. `icon` is an SVG path (24px box, stroke). */
@@ -298,7 +298,7 @@ function SideContent({ brand, user, action, items, logoutTo, mode, onToggle, onP
  * slides the full menu in. `top` (the bell) sits top right: over the page heading row (`topOverlay`, staff pages
  * start with a heading) or on its own row (customer pages have buttons on the right).
  */
-export function AppShell({ brand, user, action, items, logoutTo, top, topOverlay = false, topInSidebar = false, topFixed = false, topBar = false, topSearch = false, surface = false, children }: {
+export function AppShell({ brand, user, action, items, logoutTo, top, topOverlay = false, topInSidebar = false, topFixed = false, topBar = false, topSearch = false, surface = false, sidePad = "22px", children }: {
   brand: { title: string; subtitle: string };
   user: { name: string; line: string; extra?: ReactNode };
   action?: { href: string; label: string };
@@ -308,6 +308,8 @@ export function AppShell({ brand, user, action, items, logoutTo, top, topOverlay
   topOverlay?: boolean;
   /** Computers: `top` goes in the sidebar's top row, leaving the page's top free (customer pages, owner 2026-10-27). */
   topInSidebar?: boolean;
+  /** Room left and right of the page on bigger screens (owner 2026-12-09: staff less than customers); phones keep 8px. */
+  sidePad?: string;
   /** Computers: `top` stays fixed at the top right while the page scrolls; the page starts under it (customer pages). */
   topFixed?: boolean;
   /**
@@ -397,14 +399,16 @@ export function AppShell({ brand, user, action, items, logoutTo, top, topOverlay
       )}
 
       {/* With the bell over the heading row, the page's first row keeps room on its right for it. */}
-      <main className={`relative flex min-w-0 flex-col gap-4 p-[22px] max-sm:p-2 ${surface ? "bg-surface" : "bg-bg"} ${
+      {/* Side room in one value, --page-x (owner 2026-12-09): the staff layout sets it (sidePad), customer pages
+          22px; the top bar, side panels and sticky bars line up with it. */}
+      <main style={{ "--page-x": sidePad } as CSSProperties} className={`relative flex min-w-0 flex-col gap-4 px-[var(--page-x)] py-[22px] max-sm:p-2 ${surface ? "bg-surface" : "bg-bg"} ${
         top && topOverlay && !topFixed && !topBar ? "min-[821px]:[&>:nth-child(2)]:pr-14" : ""}`}>
         {topBar && (
           // Like a navigation bar: fixed at the top, a soft shadow under it, the bell up in it (owner 2026-10-29).
           // Phones: pulled out by exactly main's padding (8px); 14px made the page 12px wider than the screen, so it
           // panned sideways/up a little and the phone top bar seemed to move (owner 2026-11-23).
           // Phones: under the sticky phone header (both z-30, this one came later so it scrolled over it; owner 2026-11-23).
-          <div className="relative z-30 phone:z-20 -mx-[22px] -mt-[22px] flex h-12 print:hidden items-center justify-between gap-3 bg-surface px-[22px] shadow-[0_2px_10px_rgba(0,0,0,0.08)] max-sm:-mx-2 max-sm:-mt-2 max-sm:px-3.5 min-[821px]:sticky min-[821px]:top-0">
+          <div className="relative z-30 phone:z-20 -mx-[var(--page-x)] -mt-[22px] flex h-12 print:hidden items-center justify-between gap-3 bg-surface px-[22px] shadow-[0_2px_10px_rgba(0,0,0,0.08)] max-sm:-mx-2 max-sm:-mt-2 max-sm:px-3.5 min-[821px]:sticky min-[821px]:top-0">
             <h1 className="m-0 min-w-0 truncate font-display text-[22px] font-bold uppercase leading-none tracking-[.02em]">{pageName}</h1>
             {/* A page's search goes here (TopSearch, owner 2026-11-19); empty on pages without one. */}
             {topSearch && <div id="topbar-center" className="absolute top-1/2 left-1/2 w-[min(420px,40%)] -translate-x-1/2 -translate-y-1/2 phone:hidden" />}

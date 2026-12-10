@@ -23,7 +23,8 @@ export function TopSearch(props: { value: string; onChange: (v: string) => void;
   return (
     <>
       {slot && createPortal(<SearchBox {...props} />, slot)}
-      <div className={slot ? "hidden w-full phone:block" : "w-full max-w-[420px]"}><SearchBox {...props} /></div>
+      {/* data-moved: the search is up in the top bar on wide screens, so a row holding only it can hide (AdminList). */}
+      <div data-moved={slot ? "" : undefined} className={slot ? "hidden w-full phone:block" : "w-full max-w-[420px]"}><SearchBox {...props} /></div>
     </>
   );
 }
@@ -91,8 +92,8 @@ export function SearchBox({ value, onChange, placeholder = "Search order #, cust
 }
 
 /** Prototype `.toolbar`. */
-export const Toolbar = ({ children }: { children: React.ReactNode }) => (
-  <div className="flex flex-wrap items-center justify-between gap-2.5">{children}</div>
+export const Toolbar = ({ children, className = "" }: { children: React.ReactNode; className?: string }) => (
+  <div className={`flex flex-wrap items-center justify-between gap-2.5 ${className}`}>{children}</div>
 );
 
 /**

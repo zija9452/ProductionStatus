@@ -252,6 +252,15 @@ Date: 2026-12-02. Inputs: spec.md, constitution 1.0.0, OFFLINE_SYNC_PLAN.md §2b
 - **Rationale**: Pictures are the only heavy data (≈ MBs each); keeping links keeps the device copy small and avoids
   storing customer artwork on shared tablets.
 
+## R11b. Pictures of the work pages are kept (owner 2026-12-09, replaces R11a for these)
+
+- **Decision**: The Cloudinary pictures (png/jpg/webp/gif/svg) of every order on the account's work page (Inbox, My
+  tasks, queue, To check) and of its open shortfalls / confirmations are kept in a service-worker cache `pictures`
+  (CORS fetch, 200 only, ≤ 15 MB each, ≤ 400), shown cache-first (links never change). The set is replaced after every
+  full save (moved-on work dropped) and wiped when another account claims the device. PDFs and other files stay links.
+- **Rationale**: Owner: "ta ke un ka kaam chalta rahe" without internet. Same idea as AppSheet's "Store content for
+  offline use", limited to the work in hand to keep tablets light.
+
 ## R12. Pre-existing code reused
 
 `completeOrderStage` (`work-actions.ts`), `completeStage` (`workflow.ts:1076`), `planComplete`

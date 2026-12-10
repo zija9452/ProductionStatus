@@ -26,8 +26,6 @@ export function PdfViewer({ url, title, onClose }: { url: string; title: string;
           <h2 className="m-0 min-w-0 flex-1 truncate text-base font-bold">{title}</h2>
           <button type="button" onClick={print} disabled={!loaded} className={buttonClass("default", true)}>🖨 Print</button>
           <a href={`${url}&download=1`} className={buttonClass("primary", true, "no-underline")}>⬇ Download PDF</a>
-          {/* Phones often show no PDF inside a page: open it on its own. */}
-          <a href={url} target="_blank" rel="noopener" className={buttonClass("ghost", true, "sm:hidden")}>Open</a>
           <button type="button" aria-label="Close" onClick={onClose}
             className="keep-round grid size-8 flex-none cursor-pointer place-items-center rounded-full text-muted hover:bg-sunken hover:text-ink">✕</button>
         </div>

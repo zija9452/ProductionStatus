@@ -69,7 +69,8 @@ export async function cleanup() {
   await db.delete(schema.adminLog).where(or(inArray(schema.adminLog.actorId, e2eUsers), inArray(schema.adminLog.entityId, e2eUsers)));
 
   const e2eCats = db.select({ id: schema.category.id }).from(schema.category).where(like(schema.category.name, `${PREFIX}%`));
-  await db.delete(schema.priceRow).where(or(inArray(schema.priceRow.categoryId, e2eCats), like(schema.priceRow.fabricName, `${PREFIX}%`)));
+  await db.delete(schema.priceRow).where(or(inArray(schema.priceRow.product1Id, e2eCats), inArray(schema.priceRow.product2Id, e2eCats),
+    like(schema.priceRow.fabric1, `${PREFIX}%`), like(schema.priceRow.fabric2, `${PREFIX}%`)));
   await db.delete(schema.category).where(like(schema.category.name, `${PREFIX}%`));
   await db.delete(schema.fabric).where(like(schema.fabric.name, `${PREFIX}%`));
   const charts = await db.select().from(schema.customerDoc).where(like(schema.customerDoc.name, `${PREFIX}%`));

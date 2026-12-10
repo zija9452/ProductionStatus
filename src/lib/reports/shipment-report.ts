@@ -37,7 +37,7 @@ export async function reportCustomers(from: string, to: string) {
     .innerJoin(customer, eq(customer.id, shipment.customerId)).where(inRange(from, to)).orderBy(asc(customer.clubName));
 }
 
-/** Step 4: that customer's boxes in the range, oldest first ("SH-10001 · Box # 4", owner 2026-11-21). */
+/** Step 4: that customer's boxes in the range, oldest first ("SH-00001 · Box # 4", owner 2026-11-21). */
 export async function reportBoxList(from: string, to: string, customerId: string) {
   return db().select({ id: shipment.id, code: shipment.code, boxNo: shipment.boxNo, date: shipment.date, courier: shipment.courier })
     .from(shipment).where(and(inRange(from, to), eq(shipment.customerId, customerId)))

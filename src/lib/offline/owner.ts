@@ -1,6 +1,7 @@
 "use client";
 
 import { offlineDb } from "./db";
+import { PICTURES_CACHE } from "./picture-urls";
 
 /**
  * Spec 019 (FR-010, FR-021): the device copy belongs to one account. A different account signing in wipes every saved
@@ -18,7 +19,8 @@ async function wipeCopies() {
   await offlineDb.transaction("rw", [offlineDb.details, offlineDb.forms, offlineDb.orders], async () => {
     await Promise.all([offlineDb.details.clear(), offlineDb.forms.clear(), offlineDb.orders.clear()]);
   });
-  if ("caches" in window) await caches.delete(PAGE_CACHE);
+  // The kept pictures belong to the old account's work too (owner 2026-12-09).
+  if ("caches" in window) await Promise.all([caches.delete(PAGE_CACHE), caches.delete(PICTURES_CACHE)]);
 }
 
 /** Makes the device this account's; returns how many actions of another account are still waiting (locked). */

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { createStaff, resetStaffPassword, revealStaffPassword, setUserStatus, updateStaff } from "@/app/(staff)/app/administration/actions";
 import { Button } from "@/components/ui/Button";
+import { FormButtons } from "./CatalogForms";
 import type { Column } from "@/components/ui/DataTable";
 import { ErrorBox, Field, Input, Note, Select } from "@/components/ui/Field";
 import { Pill } from "@/components/ui/Pill";
@@ -103,7 +104,7 @@ function NewUser({ close }: { close: () => void }) {
       <Field label="Role"><RoleSelect value={f.role} onChange={set("role")} /></Field>
       <Field label="Password"><Input type="text" name="new-password" value={f.password} onChange={(e) => set("password")(e.target.value)} minLength={8} required autoComplete="off" /></Field>
       <Note>Give this username and password to the person. They log in at the staff login.</Note>
-      <Button type="submit" variant="primary" busy={pending}>Create user</Button>
+      <FormButtons label="Create user" pending={pending} />
     </form>
   );
 }
@@ -125,7 +126,7 @@ function EditUser({ row, meId }: { row: StaffRow; meId: string }) {
           <Field label="Username"><Input value={f.username} onChange={(e) => setF({ ...f, username: e.target.value })} required autoCapitalize="none" /></Field>
           <Field label="Email" optional><Input type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></Field>
           <Field label="Role"><RoleSelect value={f.role} onChange={(role) => setF({ ...f, role })} /></Field>
-          <Button type="submit" variant="primary" busy={pending}>Save</Button>
+          <FormButtons pending={pending} />
         </form>
       </Section>
       <Section title="Password">

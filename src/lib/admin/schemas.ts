@@ -2,7 +2,8 @@ import { z } from "zod";
 import { DESIGN_TEAMS } from "@/lib/domain/roles";
 import { PRINT_KINDS } from "@/lib/domain/printing";
 import { TRANSFER_KINDS } from "@/lib/domain/transfer";
-import { CHART_MAX_BYTES, docFileOk, normalizeUsername, priceOk, ROLE_OPTIONS, type DocKind } from "@/lib/domain/admin-rules";
+import { CHART_MAX_BYTES, docFileOk, normalizeUsername, ROLE_OPTIONS, type DocKind } from "@/lib/domain/admin-rules";
+import { CURRENCIES, MAX_PRICE_CENTS, MAX_RUSH_PERCENT, RUSH_KINDS } from "@/lib/domain/prices";
 import { USERNAME_RE } from "@/lib/domain/auth-rules";
 import { isEmptyChart, validateChart } from "@/lib/domain/products";
 
@@ -254,17 +255,33 @@ export const GarmentWeights = z.object({
   cells: z.array(z.object({ fabricId: z.string().uuid(), size: z.string().min(1).max(20), kg })).max(2000),
 });
 
-const price = z.number().refine(priceOk, "Prices are whole rupees, 0 or more.");
+/** A price in cents of the row's currency (owner 2026-12-09: $12.50 = 1250); dollars or whole rupees is checked on save. */
+const price = z.number().int("Prices have at most 2 decimals.").min(0, "Prices are 0 or more.").max(MAX_PRICE_CENTS, "That price is too high.");
+/** One piece of a price row: Product + Style + Fabric (owner 2026-12-09). */
+const PricePiece = z.object({
+  productId: z.string().uuid("Choose a product."),
+  styleId: z.string().uuid("Choose a style."),
+  fabric: name(80, "fabric"), // "Polyzone 160 GSM" (the fabric name is up to 60)
+});
+/** A price row: a single piece, or a kit (a pair: two pieces of one Category); normal price + Oversize prices. */
 export const PriceRow = z.object({
   id: z.string().uuid().optional(),
   customerId,
-  categoryId: z.string().uuid("Choose a category."),
-  fabricName: name(80, "fabric"), // "Polyzone 160 GSM" (the fabric name is up to 60)
-  price1: price,
-  price2: price,
-  price3: price,
-  sortOrder: z.number().int().min(0).max(9999),
-});
+  kind: z.enum(["single", "kit"]),
+  currency: z.enum(CURRENCIES),
+  pieces: z.array(PricePiece).min(1).max(2),
+  price,
+  sizePrices: z.array(z.object({ size: z.string().max(10, "A size name is at most 10 letters."), price })).max(20),
+}).refine((x) => x.pieces.length === (x.kind === "kit" ? 2 : 1), "A kit has two pieces; a single piece has one.");
+
+/** A customer's rush charge (owner 2026-12-09): flat cents in a currency, or a percent in hundredths; null kind = none. */
+export const RushCharge = z.object({
+  customerId,
+  kind: z.enum(RUSH_KINDS).nullable(),
+  value: z.number().int().positive().max(MAX_PRICE_CENTS).nullable(),
+  currency: z.enum(CURRENCIES),
+}).refine((x) => (x.kind === null) === (x.value === null), "Choose Flat or Percent and its amount.")
+  .refine((x) => x.kind !== "percent" || (x.value ?? 0) <= MAX_RUSH_PERCENT, "The percent is at most 100.");
 
 /** Terms to publish: a customer's own, or the company's (customerId null). */
 export const Terms = z.object({ customerId: docOwner, body: z.string().trim().min(1, "Terms cannot be empty.").max(20_000) });

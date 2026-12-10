@@ -106,7 +106,9 @@ export function itemTitle(items: { id: string; categoryId: string | null; catego
   return same.length > 1 ? `${base} #${same.indexOf(it) + 1}` : base;
 }
 
-export const formatCode = (type: RequestType, n: number) => `${type === "mockup" ? "MR" : "OR"}-${n}`;
+/** At least 5 digits (owner 2026-12-09): MR-00001 … MR-99999, then MR-100000; orders the same (OR-00001). */
+export const padCodeNumber = (n: number | string) => String(n).padStart(5, "0");
+export const formatCode = (type: RequestType, n: number) => `${type === "mockup" ? "MR" : "OR"}-${padCodeNumber(n)}`;
 
 export const MOCKUP_STAGES = ["Submitted", "Mockup design", "Awaiting your approval", "Approved"] as const;
 /**

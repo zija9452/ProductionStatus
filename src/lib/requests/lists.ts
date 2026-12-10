@@ -68,6 +68,8 @@ export function listFilter(role: Role, department: Department | null, userId: st
 /** Pages whose sidebar item shows a count (work waiting), per prototype `navFor`. */
 export const COUNTED_PAGES = new Set([
   "inbox", "with-customers", "after-approval", "confirmations", "production", ...STAGES.map((s) => `production/${s}`), "production/shipment-pictures", "queue", "designers", "tasks", "to-check",
+  // Billing (owner 2026-12-10): customers' payment proofs waiting to be checked.
+  "billing",
 ]);
 
 /** Which shortfalls each staff page lists (spec 008 US3); null for pages without a shortfall list. */

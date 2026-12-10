@@ -8,7 +8,7 @@ import { requireCustomer } from "@/lib/auth/guards";
 import { db, schema, withTx } from "@/lib/db/client";
 import { createOrder } from "@/lib/requests/create-order";
 import { listRequestPage, type RequestPage } from "@/lib/requests/queries";
-import { latestTerms } from "@/lib/admin/queries";
+import { awaitingPage, DATE_RANGES, latestTerms } from "@/lib/admin/queries";
 import { signal } from "@/lib/realtime/signal";
 import { formatCode, MAX_FILE_BYTES, MSG, validateMockupStep } from "@/lib/domain/request";
 import { designKeys } from "@/lib/domain/products";
@@ -22,6 +22,8 @@ import type { UploadTarget } from "@/lib/storage/provider";
 import { withKinds } from "@/lib/domain/history-kind";
 import { safe } from "@/lib/safe-action";
 import { ringStaff } from "@/lib/realtime/staff-ring";
+import { todayPk } from "@/lib/domain/report-range";
+import { PROOF_MAX, proofKeyPrefix, proofMime, SlipFile } from "@/lib/billing/slip";
 
 export type Result<T = undefined> = { ok: true; data?: T } | { ok: false; error: string };
 
@@ -260,6 +262,24 @@ export const submitOrderRequest = safe(async function submitOrderRequest(input: 
 });
 
 /** The next page of the customer's own requests (all, or only mockups / orders) as they scroll. */
+/** "Not invoiced yet" (owner 2026-12-09): a page of the customer's own orders, searched on the server. */
+export async function awaitingRows(input: unknown) {
+  const { customer } = await requireCustomer();
+  const p = z.object({ q: z.string().max(40).optional(), offset: z.number().int().min(0).max(1_000_000).optional(), range: z.enum(DATE_RANGES).optional() }).safeParse(input);
+  if (!p.success) return null;
+  return awaitingPage(customer.id, p.data);
+}
+
+/** The customer's own invoices, a page at a time (owner 2026-12-10). */
+export async function myInvoices(input: unknown) {
+  const { customer } = await requireCustomer();
+  // Owner 2026-12-10: searchable and by date, like "Not Invoiced Yet".
+  const p = z.object({ q: z.string().max(40).optional(), range: z.enum(DATE_RANGES).optional(), offset: z.number().int().min(0).max(1_000_000).optional() }).safeParse(input);
+  if (!p.success) return null;
+  const { invoicePage } = await import("@/lib/billing/queries");
+  return invoicePage({ customerId: customer.id, q: p.data.q, range: p.data.range, offset: p.data.offset });
+}
+
 export async function moreMyRequests(input: unknown): Promise<RequestPage | null> {
   const { customer } = await requireCustomer();
   const p = ListPageInput.safeParse(input);
@@ -322,3 +342,61 @@ export const answerTestPrint = safe(async function answerTestPrint(input: unknow
   if (res.ok) refresh();
   return res;
 });
+
+// ---------- Payment proofs (owner 2026-12-10) ----------
+
+/** Signed upload target for the customer's payment proof (a bank slip, SWIFT copy or screenshot). */
+export const createProofUpload = safe(async function createProofUpload(input: unknown): Promise<Result<UploadTarget>> {
+  const { customer } = await requireCustomer();
+  const p = z.object({ fileName: z.string().min(1).max(200), mime: z.string().max(120), size: z.number().int().positive().max(PROOF_MAX, "The file must be 20 MB or smaller.") }).safeParse(input);
+  if (!p.success) return { ok: false, error: p.error.issues[0].message };
+  if (!proofMime(p.data.mime, p.data.fileName)) return { ok: false, error: "Send a photo (JPG, PNG, WEBP, HEIC) or a PDF." };
+  const key = `${proofKeyPrefix(customer.folderSlug)}${Date.now()}-${safeSegment(p.data.fileName)}`;
+  return { ok: true, data: await cloudStorage().createUpload(key, p.data.mime, p.data.size) };
+});
+
+const ProofIn = z.object({
+  currency: z.enum(["USD", "PKR"]),
+  amount: z.number().int().min(1, "Write the amount you sent.").max(1_000_000_000),
+  paidOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Choose the date you paid."),
+  reference: z.string().trim().max(80).optional(),
+  invoices: z.array(z.string().regex(/^INV-\d+$/)).max(50).default([]),
+  file: SlipFile,
+});
+
+/**
+ * The customer tells J&S they paid (owner 2026-12-10): amount, date, the proof; nothing is paid until Admin checks the
+ * bank and confirms. Rings Admin's screens (Billing's count).
+ */
+export const sendPaymentProof = safe(async function sendPaymentProof(input: unknown): Promise<Result> {
+  const { user, customer } = await requireCustomer();
+  const p = ProofIn.safeParse(input);
+  if (!p.success) return { ok: false, error: p.error.issues[0].message };
+  const d = p.data;
+  if (d.currency === "PKR" && d.amount % 100) return { ok: false, error: "Rupees are whole numbers." };
+  if (!d.file.key.startsWith(proofKeyPrefix(customer.folderSlug)) || !proofMime(d.file.mime, d.file.key)) return { ok: false, error: "Upload the payment slip again." };
+  if (d.paidOn > todayPk()) return { ok: false, error: "The date can't be in the future." };
+  if (d.invoices.length) {
+    const mine = await db().select({ code: schema.invoice.code }).from(schema.invoice)
+      .where(and(eq(schema.invoice.customerId, customer.id), eq(schema.invoice.currency, d.currency)));
+    if (d.invoices.some((c) => !mine.some((m) => m.code === c))) return { ok: false, error: "An invoice was not found. Open the page again." };
+  }
+  // staff-ring: none. Proofs show only on Billing (Admin, online only); its count rings with signal("admin").
+  await db().insert(schema.paymentProof).values({
+    customerId: customer.id, currency: d.currency, amount: d.amount, paidOn: d.paidOn, reference: d.reference || null,
+    invoices: d.invoices, fileProvider: d.file.provider, fileKey: d.file.key, fileName: d.file.name, fileMime: d.file.mime,
+    fileSize: d.file.size, sentBy: user.id,
+  });
+  after(() => signal("admin"));
+  refresh();
+  return { ok: true };
+});
+
+/** The customer's sent payment slips, newest first (the Balance due card shows the latest one's state). */
+export async function myProofs(input: unknown) {
+  const { customer } = await requireCustomer();
+  const p = z.object({ offset: z.number().int().min(0).max(1_000_000).optional() }).safeParse(input);
+  if (!p.success) return null;
+  const { proofPage } = await import("@/lib/billing/queries");
+  return proofPage({ customerId: customer.id, offset: p.data.offset });
+}

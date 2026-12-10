@@ -17,18 +17,24 @@ import { friendlyError } from "@/lib/domain/errors";
 export const serialColumn = <R,>(rows: R[]): Column<R> => ({ key: "sno", header: "S.No", cell: (r) => rows.indexOf(r) + 1, className: "w-14" });
 
 /** Inside an AdminList: tells it a save went through, so it shows a loader until the refreshed rows arrive. */
-const ListCtx = createContext<{ rows: unknown[]; reloading: (before: unknown[]) => void } | null>(null);
+const ListCtx = createContext<{ rows: unknown[]; reloading: (before: unknown[]) => void; close: () => void } | null>(null);
 
 /** For a save done outside `useRun` (the delete pop-up): call with the rows from before it, to show the list loader. */
 export function useListReload() {
   const list = useContext(ListCtx);
-  return { rows: list?.rows, reloading: (before?: unknown[]) => { if (before) list?.reloading(before); } };
+  return { rows: list?.rows, reloading: (before?: unknown[]) => { if (before) list?.reloading(before); }, close: list?.close };
 }
 
 /**
  * Runs a server action: shows its error, or a toast (the action itself refreshes the page data). The form is done as
  * soon as it saved; inside an AdminList the list then shows a loader until the new rows arrive (owner 2026-10-29).
  */
+/**
+ * A document (owner 2026-12-09, Price list): full width, its title over the table, no border round the whole list (owner 2026-12-09: removed again, the title bar has its own)
+ * (owner: border back, same padding as before, dark grey like the table).
+ */
+const PAPER = "flex flex-col";
+
 export function useRun() {
   const toast = useToast();
   const list = useContext(ListCtx);
@@ -56,8 +62,21 @@ type Filter<R> = { key: string; label: string; test: (row: R) => boolean };
  * detail panel with ‹ › ⤢ ✕. `panel(row)` renders the edit form; `panel(null)` the create form.
  */
 export function AdminList<R>({
-  rows, columns, rowKey, title, searchText, filters, filterLabel, nameLabel = "Name", newLabel, searchLabel, chipsAbove = true, panel, empty, onOpen, wide = false, headSlot = false,
+  rows, columns, rowKey, title, searchText, filters, filterLabel, nameLabel = "Name", newLabel, searchLabel, chipsAbove = true, panel, empty, onOpen, wide = false, headSlot = false, endActions, groupOf, sheet = false, sheetHead, sheetFoot,
 }: {
+  /** With `sheet`: the paper's own heading (title, customer, date) above the table. */
+  sheetHead?: ReactNode;
+  /** Under the table in a sheet (the Price list's rush charge). */
+  sheetFoot?: ReactNode;
+  /**
+   * A document (owner 2026-12-09, Price list): `sheetHead` over the table, Excel-style lines, no side scroll. A plain
+   * list while a row is open, so the side panel fits.
+   */
+  sheet?: boolean;
+  /** Heading rows in the table where this changes (DataTable `groupOf`). */
+  groupOf?: (r: R) => string;
+  /** At the right end of the button row, over the list's top right (owner 2026-12-09: Price list "View PDF"). */
+  endActions?: ReactNode;
   /** A place in the panel's head bar (before ‹ ›) the form fills with its Cancel / Save (PanelSlot), owner 2026-11-24. */
   headSlot?: boolean;
   /** A wider side panel; a function of the open row (null = new) when only some are (owner 2026-11-17: the Shipment form). */
@@ -134,9 +153,12 @@ export function AdminList<R>({
   ) : null;
 
   return (
-    <ListCtx.Provider value={{ rows: rows as unknown[], reloading: setWaitFrom }}>
-      {chipsAbove && chips && <div className="mb-3">{chips}</div>}
-      <Toolbar>
+    <ListCtx.Provider value={{ rows: rows as unknown[], reloading: setWaitFrom, close }}>
+      {/* Owner 2026-12-09: less space above and below the chips (~10px each side; the page puts 16px between blocks). */}
+      {chipsAbove && chips && <div className="-my-1.5">{chips}</div>}
+      {/* Only the search in this row, and on wide screens it is up in the top bar: the empty row is hidden, so the
+          table sits right under the chips (owner 2026-12-09: customer Fabrics had a big gap). Phones keep it. */}
+      <Toolbar className={!newText && !endActions && !(filters && filterLabel) && (chipsAbove || !chips) ? "min-[821px]:has-[[data-moved]]:hidden" : ""}>
         {/* Under the chips (owner 2026-11-17); without chips on top, before them (the old layout). */}
         {newText && <Button variant="primary" className="shrink-0 whitespace-nowrap" onClick={() => setSel("new")}>+ {newText}</Button>}
         {/* Lists that grow (articles, styles): a Search button on the left opening a row below (owner 2026-10-29). */}
@@ -147,14 +169,16 @@ export function AdminList<R>({
         )}
         {filters && filterLabel && <span aria-hidden className="flex-1" />}
         {!chipsAbove && chips}
+        {/* Chips on the button row (Price list): on phones the search takes its own line, else it is cut off (2026-12-09). */}
         {!(filters && filterLabel) && (
-          <div className="flex min-w-0 flex-1 items-center gap-2.5">
+          <div className={`flex min-w-0 flex-1 items-center gap-2.5 ${chipsAbove ? "" : "phone:order-last phone:basis-full"}`}>
             {/* Up in the top bar's centre (owner 2026-11-19); "Search courier", "Search style" … from the add button. */}
             <div className="ml-auto flex min-w-0 flex-[0_1_340px] justify-end">
               <TopSearch value={q} onChange={setQ} placeholder={searchLabel ?? (newText ? `Search ${newText.toLowerCase().replace(/^new /, "")}` : "Search")} />
             </div>
           </div>
         )}
+        {endActions && <div className="ml-auto shrink-0">{endActions}</div>}
       </Toolbar>
       {filters && filterLabel && searching && (
         <SearchRow pickLabel={filterLabel} nameLabel={nameLabel} pick={flt} name={q} onPick={setFlt} onName={setQ}
@@ -167,11 +191,17 @@ export function AdminList<R>({
         ]} />
       )}
       {/* A save shows only on its button; the list updates in place when the refreshed rows arrive (owner 2026-11-13). */}
-      <div className="relative" aria-busy={loading}>
+      {/* A sheet: the table on a white A4-like page (owner 2026-12-09) on a computer; it fits, no side scrolling. */}
+      <div className={sheet && sel === null ? PAPER : ""}>
+      {sheet && sheetHead}
+      {/* A sheet on a phone: if still wider than the screen, it scrolls in its own box, not the page. */}
+      <div className={`relative ${sheet ? "overflow-x-auto" : ""}`} aria-busy={loading}>
         {full && detail ? detail : (
-          <DataTable rows={shown} columns={cols.map((c) => (c.key === "sno" ? { ...c, cell: (r: R) => shown.indexOf(r) + 1 } : c))} rowKey={rowKey} selected={sel} onSelect={select} panel={detail} wide={isWide} minWidth={Math.max(480, cols.length * 130)}
+          <DataTable rows={shown} columns={cols.map((c) => (c.key === "sno" ? { ...c, cell: (r: R) => shown.indexOf(r) + 1 } : c))} rowKey={rowKey} groupOf={groupOf} selected={sel} onSelect={select} panel={detail} wide={isWide} minWidth={sheet ? 0 : Math.max(480, cols.length * 130)} fit={sheet} grid={sheet}
             empty={rows.length && (q.trim() || (f && f.key !== filters?.[0]?.key)) ? "No match. Change the search." : empty} />
         )}
+      </div>
+      {sheet && sel === null && sheetFoot}
       </div>
     </ListCtx.Provider>
   );

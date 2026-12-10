@@ -1,0 +1,1 @@
+ALTER TABLE "request" DROP COLUMN "kit_decided";

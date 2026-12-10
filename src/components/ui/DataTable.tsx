@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, type ReactNode } from "react";
 import { useOffline } from "@/lib/offline/connectivity";
 import { MoreNote, useEndReached, useScrollMore } from "./ScrollMore";
 import { PanelResizer } from "./PanelResizer";
@@ -19,8 +19,15 @@ export type Column<R> = {
  */
 
 export function DataTable<R>({
-  rows, columns, rowKey, selected, onSelect, panel, minWidth = 1080, more, empty, large = false, fit = false, redRow, wide = false, even = false,
+  rows, columns, rowKey, selected, onSelect, panel, minWidth = 1080, more, empty, large = false, fit = false, redRow, wide = false, even = false, groupOf, grid = false,
 }: {
+  /** Lines round every cell, like Excel (owner 2026-12-09: the Price list sheet). */
+  grid?: boolean;
+  /**
+   * A heading row across the table where this changes from the row before (owner 2026-12-09: Price list "Single Piece" /
+   * "Kit"); centred, white on mid grey under a light grey column header (owner 2026-12-09: grey; black was too dark), so it never looks like a hovered row, so it never looks like a hovered row (grey).
+   */
+  groupOf?: (row: R) => string;
   /**
    * Every row the same height: a one-line row's (owner 2026-11-21), with less padding so a two-line cell ("1 of 3",
    * a status and who) still fits; those cells use tight lines.
@@ -73,7 +80,7 @@ export function DataTable<R>({
     // (owner 2026-10-29). Its height comes from CSS (globals.css `data-fill`, owner 2026-11-18), right from the first
     // paint: nothing is measured, so the side scroll bar sits at the bottom of the screen and never jumps.
     <div data-fill-grid={fit ? undefined : ""} className={`grid ${has
-      ? `grid-cols-1 min-[1001px]:-mr-[22px] ${wide ? "min-[1001px]:grid-cols-[minmax(0,1fr)_var(--panel-wide-w,max(560px,56vw))]" : "min-[1001px]:grid-cols-[minmax(0,1fr)_var(--panel-w,max(360px,40vw))]"}`
+      ? `grid-cols-1 min-[1001px]:-mr-[var(--page-x)] ${wide ? "min-[1001px]:grid-cols-[minmax(0,1fr)_var(--panel-wide-w,max(560px,56vw))]" : "min-[1001px]:grid-cols-[minmax(0,1fr)_var(--panel-w,max(360px,40vw))]"}`
       : "grid-cols-1"}`}>
       {/* Fitted, it does not scroll on its own: the page around it has the one side scroll bar (owner 2026-11-13). */}
       <div ref={box} data-fill={fit ? undefined : ""} className={fit ? "" : "overflow-auto"}>
@@ -81,7 +88,7 @@ export function DataTable<R>({
           <thead>
             <tr>
               {columns.map((c) => (
-                <th key={c.key} className={`sticky top-0 ${c.sticky ? "left-0 z-[2] shadow-[1px_0_0_var(--line)]" : "z-[1]"} border-b border-line bg-bg px-4 py-[11px] text-left text-xs font-bold whitespace-nowrap uppercase tracking-[.06em] text-ink`}>
+                <th key={c.key} className={`sticky top-0 ${c.sticky ? "left-0 z-[2] shadow-[1px_0_0_var(--line)]" : "z-[1]"} ${grid ? "border !border-[#8a8f94] !bg-[#e8e8e8] !px-3 !text-[14px] !text-black phone:!px-1.5 phone:!py-2 phone:!text-[9.5px] phone:!tracking-[.02em]" : "border-b"} border-line bg-bg px-4 py-[11px] text-left text-xs font-bold whitespace-nowrap uppercase tracking-[.06em] text-ink`}>
                   {c.header}
                 </th>
               ))}
@@ -91,18 +98,25 @@ export function DataTable<R>({
             {rows.length === 0 && empty && (
               <tr><td colSpan={columns.length} className={`${fit ? "h-[88px]" : "h-[max(300px,calc(100dvh-310px))]"} px-3 text-center align-middle text-sm text-muted`}>{empty}</td></tr>
             )}
-            {rows.slice(0, count).map((r) => {
+            {rows.slice(0, count).map((r, i, shown) => {
               const k = rowKey(r);
               const on = k === selected;
+              const g = groupOf?.(r);
+              const heading = g !== undefined && (i === 0 || groupOf!(shown[i - 1]) !== g);
               return (
-                <tr key={k} tabIndex={0} onClick={() => onSelect(k)} onKeyDown={(e) => e.key === "Enter" && onSelect(k)}
+                <Fragment key={k}>
+                {heading && (
+                  <tr><td colSpan={columns.length} className={`${grid ? "border" : "border-b"} border-[#5f6368] bg-[#5f6368] text-center text-white px-4 py-2 font-display text-sm font-bold uppercase tracking-[.08em] phone:py-1.5 phone:text-[11.5px]`}>{g}</td></tr>
+                )}
+                <tr tabIndex={0} onClick={() => onSelect(k)} onKeyDown={(e) => e.key === "Enter" && onSelect(k)}
                   className={`group cursor-pointer ${on ? "[&>td]:bg-accent-soft" : "hover:[&>td]:bg-sunken"}`}>
                   {columns.map((c) => (
-                    <td key={c.key} className={`border-b border-line px-4 ${large ? "py-5" : even ? "h-[42px] py-1" : "py-2.5"} whitespace-nowrap align-middle ${c.code ? `font-mono ${large ? "text-[14.5px]" : "text-[13px]"} font-semibold text-ok` : ""} ${c.className ?? ""} ${c.red && redRow?.(r) ? "!text-bad" : ""} ${c.sticky ? "sticky left-0 z-[1] bg-bg shadow-[1px_0_0_var(--line)]" : ""}`}>
+                    <td key={c.key} className={`${grid ? "border !border-[#8a8f94] !px-3 phone:!px-1.5" : "border-b"} border-line px-4 ${large ? "py-5" : even ? "h-[42px] py-1" : "py-2.5"} whitespace-nowrap align-middle ${c.code ? `font-mono ${large ? "text-[14.5px]" : "text-[13px]"} font-semibold text-ok` : ""} ${c.className ?? ""} ${c.red && redRow?.(r) ? "!text-bad" : ""} ${c.sticky ? "sticky left-0 z-[1] bg-bg shadow-[1px_0_0_var(--line)]" : ""}`}>
                       {c.cell(r)}
                     </td>
                   ))}
                 </tr>
+                </Fragment>
               );
             })}
           </tbody>

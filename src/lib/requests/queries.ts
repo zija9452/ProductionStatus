@@ -5,6 +5,10 @@ import { articlePictures, articleVersion, customerVersion } from "@/lib/domain/a
 import { stampLabel } from "@/lib/domain/rev-stamp";
 import { stampedUrl } from "@/lib/storage/stamp";
 import { itemTitle, type Holder, type RequestType } from "@/lib/domain/request";
+import { partTotals, totalsText } from "@/lib/domain/estimate";
+import { isKitCategory } from "@/lib/domain/kit";
+import { partPieces } from "@/lib/requests/estimate";
+import type { RowKit } from "@/components/work/KitPairing";
 import { holdWith } from "@/lib/domain/sub-orders";
 import { storageFor } from "@/lib/storage";
 import type { ProviderName } from "@/lib/storage/provider";
@@ -194,8 +198,12 @@ function pageWhere(filter: ListFilter, page: ListPage = {}) {
  * One page of a list (LIST_PAGE rows from `offset`) with how many match in all and per type, for the chips and the
  * "Showing 100 of 230" note.
  */
-export async function listRequestPage(filter: ListFilter, page: ListPage = {}) {
-  const [rows, byType] = await Promise.all([
+/**
+ * `amounts` (Admin only, owner 2026-12-09): each order part's own amount from its estimate ("$255.00"), else "–".
+ * Other roles never get it, not even hidden.
+ */
+export async function listRequestPage(filter: ListFilter, page: ListPage = {}, { amounts = false }: { amounts?: boolean } = {}) {
+  const [plain, byType] = await Promise.all([
     listRequests(filter, page, LIST_PAGE),
     db().select({ type: request.type, n: sql<number>`count(*)::int`, hold: sql<number>`count(*) filter (where ${request.at} = 'hold')::int`,
       tp: sql<number>`count(*) filter (where ${request.testPrint} not in ('none', 'approved'))::int`, rush: sql<number>`count(*) filter (where ${request.rush})::int`,
@@ -216,9 +224,34 @@ export async function listRequestPage(filter: ListFilter, page: ListPage = {}) {
   };
   const total = page.conf ? counts.conf : page.hold ? counts.hold : page.tp ? counts.tp : page.tp === false ? counts.plain : page.rush === true ? counts.rush : page.rush === false ? counts.order - counts.rush
     : page.type ? counts[page.type] : counts.mockup + counts.order;
+  const rows: (typeof plain[number] & { amount?: string; kit?: RowKit })[] = amounts ? await withAmounts(plain) : plain;
   return { rows, counts, total };
 }
 export type RequestPage = Awaited<ReturnType<typeof listRequestPage>>;
+
+/**
+ * Admin's extras per order part: its own amount (its lines and its share of the rush, from its order's estimate) and
+ * its kit state (owner 2026-12-09: Basketball / American Football / Soccer articles; null for others).
+ */
+async function withAmounts<T extends { id: string; type: RequestType; code: string; groupCode: string | null }>(rows: T[]): Promise<(T & { amount: string; kit: RowKit })[]> {
+  const orders = rows.filter((r) => r.type === "order");
+  const codes = [...new Set(orders.map((r) => r.groupCode ?? r.code))];
+  const [ests, pieces] = await Promise.all([
+    codes.length ? db().select().from(schema.orderEstimate).where(inArray(schema.orderEstimate.orderCode, codes)) : Promise.resolve([]),
+    orders.length ? partPieces({ ids: orders.map((r) => r.id) }) : Promise.resolve([]),
+  ]);
+  const byCode = new Map(ests.map((e) => [e.orderCode, e]));
+  const P = new Map(pieces.map((p) => [p.id, p]));
+  const partnerIds = pieces.map((p) => p.kitWith).filter((x): x is string => !!x);
+  const partners = partnerIds.length ? await db().select({ id: request.id, code: request.code }).from(request).where(inArray(request.id, partnerIds)) : [];
+  const codeOf = new Map(partners.map((x) => [x.id, x.code]));
+  return rows.map((r) => {
+    const e = r.type === "order" ? byCode.get(r.groupCode ?? r.code) : undefined;
+    const p = P.get(r.id);
+    const kit: RowKit = p && isKitCategory(p.group) ? { pairedWith: p.kitWith ? codeOf.get(p.kitWith) ?? "?" : null } : null;
+    return { ...r, amount: e ? totalsText(r.groupCode ? partTotals(e, r.code) : e.totals) : "–", kit };
+  });
+}
 
 /** Rows of a list, newest first: all of them, or `limit` from `page.offset` with the page's search and type. */
 export async function listRequests(filter: ListFilter, page: ListPage = {}, limit?: number) {
@@ -460,7 +493,10 @@ export async function approvedMockups(customerId: string) {
     db().select({
       id: requestItem.id, requestId: requestItem.requestId, categoryId: requestItem.categoryId, categoryName: requestItem.categoryName,
       itemName: requestItem.itemName, approvedRev: requestItem.approvedRev, stage: requestItem.stage,
-    }).from(requestItem).where(inArray(requestItem.requestId, ids)).orderBy(asc(requestItem.position)),
+      // The product's category (owner 2026-12-09: "Baseball · Jersey", two products may share a name).
+      group: articleGroup.name,
+    }).from(requestItem).leftJoin(category, eq(category.id, requestItem.categoryId)).leftJoin(articleGroup, eq(articleGroup.id, category.groupId))
+      .where(inArray(requestItem.requestId, ids)).orderBy(asc(requestItem.position)),
     db().select().from(requestFile).where(and(inArray(requestFile.requestId, ids), inArray(requestFile.scope, ["mockup_rev", "item"]))),
     db().select({ code: request.code, parents: request.parentCodes }).from(request)
       .where(and(eq(request.customerId, customerId), eq(request.type, "order"), eq(request.at, "done"))),
@@ -497,7 +533,7 @@ export async function approvedMockups(customerId: string) {
         // No mockup sent yet (a pending article): the customer's reference picture, else its mockup pattern.
         const spare = !f && !approved(i) ? fallback[i.id] : undefined;
         return {
-          itemId: i.id, categoryName: i.categoryName, itemName: i.itemName, label: itemTitle(all, i.id), n: all.indexOf(i) + 1,
+          itemId: i.id, categoryName: i.categoryName, itemName: i.itemName, label: itemTitle(all, i.id), n: all.indexOf(i) + 1, group: i.group,
           status: approved(i) ? "approved" as const : "pending" as const,
           // The revision band (owner 2026-11-10), as on the mockup page.
           image: f ? { name: f.name, mime: f.mime, url: bandUrl((await withUrl(f)).url, f, m.code, all.indexOf(i) + 1, i.id, mine, asked, true) } : spare ?? null,

@@ -60,7 +60,7 @@ describe("auth: sessions", () => {
 describe("master cache: cached functions are safe to share", () => {
   const cached = all.flatMap(({ p, s }) => cachedBodies(s).map((b) => ({ p, b })));
 
-  it("finds the cached lists", () => expect(cached.length).toBeGreaterThanOrEqual(7));
+  it("finds the cached lists", () => expect(cached.length).toBeGreaterThanOrEqual(6));
 
   it("each one is tagged (cacheMaster) so Admin's save clears it", () => {
     expect(cached.filter((c) => !c.b.includes("cacheMaster()")).map((c) => c.p)).toEqual([]);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Category, CustomerDoc, Fabric, GarmentWeights, Named, PanelSizes, PriceRow, StaffCreate, StaffUpdate, Terms, UploadRequest, Style, CustomerStyle } from "@/lib/admin/schemas";
+import { Category, CustomerDoc, Fabric, GarmentWeights, Named, PanelSizes, PriceRow, RushCharge, StaffCreate, StaffUpdate, Terms, UploadRequest, Style, CustomerStyle } from "@/lib/admin/schemas";
 
 describe("StaffCreate", () => {
   const ok = { name: "Bilal", username: " Bilal ", email: "", role: "filing-designer", password: "12345678" };
@@ -96,10 +96,18 @@ describe("CustomerDoc", () => {
   });
 });
 
-it("PriceRow prices are whole non-negative rupees", () => {
-  const row = { customerId: CUST, categoryId: "8d5c8d4e-8a7b-4c1e-9d2f-0a1b2c3d4e5f", fabricName: "Dri-fit", price1: 1450, price2: 1250, price3: 1100, sortOrder: 0 };
+it("PriceRow: single piece or kit (a pair), whole non-negative cents (owner 2026-12-09)", () => {
+  const piece = { productId: "8d5c8d4e-8a7b-4c1e-9d2f-0a1b2c3d4e5f", styleId: "9d5c8d4e-8a7b-4c1e-9d2f-0a1b2c3d4e5f", fabric: "Polyzone 160 GSM" };
+  const row = { customerId: CUST, kind: "single", currency: "USD", pieces: [piece], price: 1450, sizePrices: [{ size: "2XL", price: 1550 }] };
   expect(PriceRow.safeParse(row).success).toBe(true);
-  expect(PriceRow.safeParse({ ...row, price2: -5 }).success).toBe(false);
+  expect(PriceRow.safeParse({ ...row, price: -5 }).success).toBe(false);
+  expect(PriceRow.safeParse({ ...row, sizePrices: [{ size: "2XL", price: 1.5 }] }).success).toBe(false);
+  // Cents (owner 2026-12-09: $12.50 = 1250); whole rupees are checked on save with the customer's currency.
+  expect(PriceRow.safeParse({ ...row, price: 1250 }).success).toBe(true);
+  expect(PriceRow.safeParse({ ...row, currency: "EUR" }).success).toBe(false);
+  expect(PriceRow.safeParse({ ...row, kind: "kit" }).success).toBe(false);
+  expect(PriceRow.safeParse({ ...row, kind: "kit", pieces: [piece, piece] }).success).toBe(true);
+  expect(PriceRow.safeParse({ ...row, pieces: [piece, piece] }).success).toBe(false);
 });
 
 it("Terms cannot be empty", () => expect(Terms.safeParse({ customerId: CUST, body: "   " }).success).toBe(false));
@@ -144,5 +152,19 @@ describe("GarmentWeights (owner 2026-11-25: kg of a ready piece per size; 2026-1
   });
   it("needs the fabric of each weight", () => {
     expect(GarmentWeights.safeParse({ styleId, cells: [{ size: "S", kg: "0.195" }] }).success).toBe(false);
+  });
+});
+
+describe("RushCharge", () => {
+  const id = "11111111-1111-4111-8111-111111111111";
+  it("takes flat or percent with an amount, or none", () => {
+    expect(RushCharge.safeParse({ customerId: id, kind: "flat", value: 150, currency: "USD" }).success).toBe(true);
+    expect(RushCharge.safeParse({ customerId: id, kind: "percent", value: 1000, currency: "USD" }).success).toBe(true);
+    expect(RushCharge.safeParse({ customerId: id, kind: null, value: null, currency: "USD" }).success).toBe(true);
+  });
+  it("refuses an amount without a type, a type without an amount, and over 100%", () => {
+    expect(RushCharge.safeParse({ customerId: id, kind: null, value: 150, currency: "USD" }).success).toBe(false);
+    expect(RushCharge.safeParse({ customerId: id, kind: "flat", value: null, currency: "USD" }).success).toBe(false);
+    expect(RushCharge.safeParse({ customerId: id, kind: "percent", value: 10001, currency: "USD" }).success).toBe(false);
   });
 });

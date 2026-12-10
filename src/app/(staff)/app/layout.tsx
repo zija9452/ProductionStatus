@@ -65,6 +65,8 @@ async function StaffFrame({ children }: { children: ReactNode }) {
       topSearch
       // White pages like the EuropeanSports app; lists sit on the page without a box (owner 2026-10-29).
       surface
+      // Owner 2026-12-09: 12px left and right of the white page (customer pages keep 22px).
+      sidePad="12px"
     >
       {children}
     </AppShell>

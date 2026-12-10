@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { savePanelSizes } from "@/app/(staff)/app/administration/actions";
-import { Button } from "@/components/ui/Button";
+import { FormButtons } from "./CatalogForms";
 import { ErrorBox, Note } from "@/components/ui/Field";
 import { Pill } from "@/components/ui/Pill";
 import type { PanelSizeStyle } from "@/lib/admin/queries";
@@ -85,10 +85,9 @@ function StyleGrid({ s }: { s: PanelSizeStyle }) {
         </table>
       </div>
       {error && <ErrorBox>{error}</ErrorBox>}
-      <div className="flex items-center gap-3">
-        <Button type="submit" variant="primary" busy={pending} disabled={!changed}>{pending ? "Saving…" : "Save"}</Button>
-        <span className="text-xs text-muted">{filled} of {all.length} filled · inches</span>
-      </div>
+      <FormButtons pending={pending} disabled={!changed}>
+        <span className="ml-1 text-xs text-muted">{filled} of {all.length} filled · inches</span>
+      </FormButtons>
     </form>
   );
 }

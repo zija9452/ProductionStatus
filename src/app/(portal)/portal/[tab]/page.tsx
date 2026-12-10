@@ -1,43 +1,68 @@
-import { Suspense } from "react";
+import { Fragment, Suspense } from "react";
 import { PendingLink } from "@/components/ui/PendingLink";
 import { redirect } from "next/navigation";
 import { RequestTable } from "@/components/requests/RequestTable";
 import { buttonClass } from "@/components/ui/button-class";
 import { listRequestPage } from "@/lib/requests/queries";
 import { Callout } from "@/components/ui/Field";
-import { latestTerms, listPriceRows, ownFabricGsm } from "@/lib/admin/queries";
+import { awaitingPage, awaitingTotal, latestTerms, listPriceRows, rushCharge } from "@/lib/admin/queries";
+import { InvoicesView } from "@/components/portal/InvoicesView";
+import { billingCards, dueByCurrency, invoicePage, proofPage } from "@/lib/billing/queries";
+import { fabricLines, pieceLabel } from "@/lib/domain/prices";
+import { Lines, PriceLines } from "@/components/ui/PriceLines";
+import { PriceSheetButton } from "@/components/ui/PriceSheetButton";
+import { PriceSheetHead, RushLine } from "@/components/ui/PriceSheetHead";
 import { SizeCharts } from "@/components/ui/SizeCharts";
 import { customerCatalog } from "@/lib/requests/products";
-import { fabricLabel } from "@/lib/domain/products";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { requireCustomer } from "@/lib/auth/guards";
 import { PORTAL_TABS } from "@/lib/domain/nav";
 import { ProfileForm } from "@/components/portal/ProfileForm";
 
-const rs = (n: number) => `Rs ${n.toLocaleString("en-PK")}`;
 const empty = (text = "Nothing here yet") => <EmptyState title={text} />;
-const th = "border-b border-line px-2.5 py-2 text-left text-[11px] font-semibold uppercase tracking-[.06em] text-muted";
-const td = "border-b border-line p-2.5 align-middle";
+// The same cells as Admin's sheet (DataTable `grid`), so staff and customers see one look (owner 2026-12-09).
+const th = "border border-[#8a8f94] bg-[#e8e8e8] px-3 py-[11px] text-left text-[14px] font-bold uppercase tracking-[.06em] text-black phone:px-1.5 phone:py-2 phone:text-[9.5px] phone:tracking-[.02em]";
+const td = "border border-[#8a8f94] px-3 py-2.5 align-top text-[15px] text-black phone:px-1.5 phone:text-[11px]";
+const groupRow = "border border-[#5f6368] bg-[#5f6368] px-4 py-2 text-center font-display text-sm font-bold uppercase tracking-[.08em] text-white phone:py-1.5 phone:text-[11.5px]";
 
-/** Prototype price table: Category, Fabric, 1–49 pcs, 50–199, 200+. */
-async function PriceList({ customerId }: { customerId: string }) {
-  const [rows, gsm] = await Promise.all([listPriceRows(customerId), ownFabricGsm(customerId)]);
+/**
+ * The customer's price list (owner 2026-12-09), the same as Admin's: every single piece first, then the kits under
+ * their own heading; each item's normal price with its Oversize prices underneath. "View PDF" shows it as a sheet.
+ */
+async function PriceList({ customerId, customerName }: { customerId: string; customerName: string }) {
+  const [rows, rush] = await Promise.all([listPriceRows(customerId), rushCharge(customerId)]);
   if (rows.length === 0) return <EmptyState icon="list" title="Prices on request" text="Message the admin for your prices." />;
+  const parts = [["Single Piece", rows.filter((r) => r.kind === "single")], ["Kit", rows.filter((r) => r.kind === "kit")]] as const;
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full border-collapse text-sm">
-        <thead><tr><th className={th}>Category</th><th className={th}>Fabric</th><th className={`${th} text-right`}>1–49 pcs</th><th className={`${th} text-right`}>50–199</th><th className={`${th} text-right`}>200+</th></tr></thead>
-        <tbody>
-          {rows.map((r) => (
-            <tr key={r.id}>
-              <td className={td}>{r.category}</td><td className={td}>{fabricLabel({ name: r.fabricName, gsm: gsm[r.fabricName] ?? null })}</td>
-              <td className={`${td} text-right tabular-nums`}>{rs(r.price1)}</td>
-              <td className={`${td} text-right tabular-nums`}>{rs(r.price2)}</td>
-              <td className={`${td} text-right tabular-nums`}>{rs(r.price3)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+    // Owner 2026-12-09: a sheet, like Admin's: title over the table, full width, no border round the whole list.
+    // "Download PDF" outside the sheet, over its top right: customers save it straight away (owner 2026-12-09).
+    <div className="flex flex-col gap-3">
+      <div className="flex justify-end"><PriceSheetButton url="/api/price-list?v=1" download /></div>
+      <div className="flex flex-col">
+        <PriceSheetHead customer={customerName} />
+        {/* One table, the column headings once, a "Single Piece" / "Kit" row before each part: as Admin's. */}
+        <div className="overflow-x-auto">
+          <table className="w-full border-collapse">
+            <thead><tr><th className={th}>Category</th><th className={th}>Item</th><th className={th}>Fabric</th><th className={th}>Price</th></tr></thead>
+            <tbody>
+              {parts.filter(([, list]) => list.length).map(([title, list]) => (
+                <Fragment key={title}>
+                  <tr><td colSpan={4} className={groupRow}>{title}</td></tr>
+                  {list.map((r) => (
+                    <tr key={r.id}>
+                      <td className={td}>{r.group}</td>
+                      <td className={td}><Lines lines={r.pieces.map(pieceLabel)} /></td>
+                      <td className={td}><Lines lines={fabricLines(r.pieces)} /></td>
+                      <td className={`${td} whitespace-nowrap`}><PriceLines r={r} /></td>
+                    </tr>
+                  ))}
+                </Fragment>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <RushLine rush={rush} />
+      </div>
     </div>
   );
 }
@@ -124,8 +149,9 @@ async function TabBody({ tab }: { tab: string }) {
           />
         );
       })()
-        : tab === "price" ? <PriceList customerId={customer.id} />
+        : tab === "price" ? <PriceList customerId={customer.id} customerName={customer.clubName} />
         : tab === "sizing" ? <SizingSpecs customerId={customer.id} />
+        : tab === "invoices" ? <Invoices customerId={customer.id} />
         : tab === "terms" ? <Terms customerId={customer.id} />
         : tab === "settings" ? <ProfileForm clubName={customer.clubName} contactName={customer.contactName} phone={customer.phone} email={user.email} /> : empty()}
     </>
@@ -145,4 +171,16 @@ export default function PortalTab({ params }: PageProps<"/portal/[tab]">) {
       <PortalTabBody params={params} />
     </Suspense>
   );
+}
+
+
+/**
+ * Invoices (owner 2026-12-09), like a real billing page: tabs "Invoices" (the bills we issue, owner 2026-12-10) and "Not invoiced yet"
+ * (each order's price summary until it is invoiced), each with its total and its documents to view or download.
+ */
+async function Invoices({ customerId }: { customerId: string }) {
+  // Invoices open on "This month" too (owner 2026-12-10); `allInvoices` is how many there are in all (the tab's count).
+  const [first, all, invoices, allInvoices, cards, proofs, due] = await Promise.all([awaitingPage(customerId, { range: "month" }), awaitingTotal(customerId),
+    invoicePage({ customerId, range: "month" }), invoicePage({ customerId }).then((x) => x.total), billingCards(customerId), proofPage({ customerId }), dueByCurrency(customerId)]);
+  return <InvoicesView first={first} count={all.count} pieces={all.pieces} awaitingTotal={all.text} invoices={invoices} invoiceCount={allInvoices} owed={cards.unpaid} proofs={proofs} due={due} />;
 }

@@ -1,8 +1,17 @@
 import pdfmake from "pdfmake";
 import type { Content, TableCell, TableLayout, TDocumentDefinitions } from "pdfmake/interfaces";
 
-// PDF's own fonts (no font files to ship); nothing is fetched from a URL or the disk while building.
-pdfmake.setFonts({ Helvetica: { normal: "Helvetica", bold: "Helvetica-Bold", italics: "Helvetica-Oblique", bolditalics: "Helvetica-BoldOblique" } });
+import vfs from "pdfmake/build/vfs_fonts";
+
+// PDF's own fonts, plus Roboto (the app's font, owner 2026-12-09: the Price list PDF looks like the screen) from the
+// copy built into pdfmake's code; nothing is fetched from a URL or the disk while building.
+const shared = (pdfmake as unknown as { sharedVirtualfs: { writeFileSync: (n: string, c: string, e: string) => void } }).sharedVirtualfs;
+const ROBOTO = vfs as unknown as Record<string, string>;
+for (const f of ["Roboto-Regular.ttf", "Roboto-Medium.ttf", "Roboto-Italic.ttf", "Roboto-MediumItalic.ttf"]) shared.writeFileSync(f, ROBOTO[f], "base64");
+pdfmake.setFonts({
+  Helvetica: { normal: "Helvetica", bold: "Helvetica-Bold", italics: "Helvetica-Oblique", bolditalics: "Helvetica-BoldOblique" },
+  Roboto: { normal: "Roboto-Regular.ttf", bold: "Roboto-Medium.ttf", italics: "Roboto-Italic.ttf", bolditalics: "Roboto-MediumItalic.ttf" },
+});
 pdfmake.setUrlAccessPolicy(() => false);
 const STD = new Set(["Helvetica", "Helvetica-Bold", "Helvetica-Oblique", "Helvetica-BoldOblique"]);
 pdfmake.setLocalAccessPolicy((p) => STD.has(p));
@@ -35,13 +44,14 @@ export const gridLayout = (bodyFrom: number): TableLayout => ({
   paddingTop: (row) => (row >= bodyFrom ? 4 : 2.5), paddingBottom: (row) => (row >= bodyFrom ? 4 : 2.5), paddingLeft: () => 3, paddingRight: () => 3,
 });
 
-/** A4 landscape with the grey page number; returns the PDF. */
-export function renderPdf(title: string, content: Content[]): Promise<Buffer> {
+/** A4 with the grey page number; returns the PDF. Price list: portrait, in Roboto like the screen. */
+/** `margin`: the page's side margin (the invoice uses a wider one, like a letter). */
+export function renderPdf(title: string, content: Content[], { portrait = false, font = "Helvetica", margin = 24 }: { portrait?: boolean; font?: "Helvetica" | "Roboto"; margin?: number } = {}): Promise<Buffer> {
   const doc: TDocumentDefinitions = {
-    pageSize: "A4", pageOrientation: "landscape", pageMargins: [24, 24, 24, 30],
-    defaultStyle: { font: "Helvetica", fontSize: 7, color: INK },
+    pageSize: "A4", pageOrientation: portrait ? "portrait" : "landscape", pageMargins: [margin, margin, margin, margin + 6],
+    defaultStyle: { font, fontSize: 7, color: INK },
     info: { title, author: "J&S Sportswear" },
-    footer: (page, pages) => ({ text: `Page ${page} of ${pages}`, alignment: "right", color: MUTED, fontSize: 7, margin: [24, 10, 24, 0] }),
+    footer: (page, pages) => ({ text: `Page ${page} of ${pages}`, alignment: "right", color: MUTED, fontSize: 7, margin: [margin, 10, margin, 0] }),
     content,
   };
   return pdfmake.createPdf(doc).getBuffer();

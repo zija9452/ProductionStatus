@@ -12,6 +12,7 @@ import { requestKeyPrefix } from "@/lib/storage/keys";
 import type { OrderSubmit } from "@/lib/requests/schemas";
 import { withKinds } from "@/lib/domain/history-kind";
 import { ringStaff } from "@/lib/realtime/staff-ring";
+import { estimateOrder } from "@/lib/requests/estimate";
 
 const { request, requestDesign, requestItem, requestFile, requestHistory, orderSheet, orderSheetRow } = schema;
 
@@ -98,6 +99,8 @@ export async function createOrder(d: OrderSubmit, by: {
     pending: pk.code !== OLD_DESIGN && byCode.get(pk.code)!.categories.find((x) => x.itemId === c.itemId)?.status === "pending",
   })));
   const parts = splitOrder(lines, d.kind);
+  // Owner 2026-12-09: the order's estimate from the price list as it is now (per piece, + rush), kept with the order.
+  const estimate = await estimateOrder(by.customer.id, parts.map((x) => ({ part: partCode(code, x.partNo), pk: x.pk, c: x.c })), d.rush);
   // The old-design mockups made below: rung too, so Mockup Incharge's offline copy has them (live test 2026-12-05).
   const madeMockups: string[] = [];
   await withTx(async (tx) => {
@@ -183,6 +186,7 @@ export async function createOrder(d: OrderSubmit, by: {
         await tx.insert(requestHistory).values(withKinds({ requestId: partId, fromLabel: by.by, toLabel: ON_HOLD_LABEL, kind: "on_hold", action: ON_HOLD_ACTION, note: `${pk.code} · A${byCode.get(pk.code)!.categories.find((x) => x.itemId === c.itemId)?.n ?? ""}`, actorId: by.user.id }));
       }
     }
+    await tx.insert(schema.orderEstimate).values({ customerId: by.customer.id, orderCode: code, ...estimate });
   });
   ringStaff(code, madeMockups); // Offline copies of the accounts this order shows to are saved again (after the response).
   return { ok: true, code };

@@ -7,7 +7,7 @@ describe("navFor", () => {
   it("admin sidebar: prototype items with Administration under Overview", () => {
     expect(labels("admin", null)).toEqual([
       "Overview", "Administration", "Inbox", "Mockups", "All Orders", "Shortfalls", "Confirmations", "With customers", "After approval", "Production",
-      "Printing", "Transfer", "Cutting", "Receiving", "Stitching", "Finishing", "Packed", "Shipment", "Shipment Pictures", "Reports",
+      "Printing", "Transfer", "Cutting", "Receiving", "Stitching", "Finishing", "Packed", "Shipment", "Shipment Pictures", "Billing", "Reports",
     ]);
     expect(navFor("admin", null).filter((n) => n.sub)).toHaveLength(9);
   });

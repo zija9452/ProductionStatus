@@ -6,6 +6,7 @@ import type { RequestPage } from "@/lib/requests/queries";
 import type { SfPage } from "@/lib/requests/shortfalls";
 import type { CfRow } from "@/lib/requests/confirmations";
 import { isOffline } from "./connectivity";
+import { keepPictures } from "./pictures";
 import { cfKey, sfKey, warmDetails, type WarmItem } from "./details";
 import { readList, StopSaving, type ReadKind } from "./read";
 import { waitForWho } from "./runner";
@@ -69,5 +70,10 @@ export async function warmAllLists(pages: string[], alive: () => boolean): Promi
   if (!going()) return false;
 
   await warmDetails(items, alive);
+  if (!going()) return false;
+  // Owner 2026-12-09: the pictures of the work page's orders (Inbox / My tasks / queue / To check) and of the open
+  // shortfalls and confirmations, kept on the device so work goes on with no internet. Only after every list was read,
+  // because pictures not in this set are dropped.
+  await keepPictures(items.filter((x) => x.what !== "detail" || (x.page && WORK_PAGES.has(x.page))).map((x) => x.key));
   return going();
 }

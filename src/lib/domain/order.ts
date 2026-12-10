@@ -43,7 +43,7 @@ export const pickName = (code: string | null) => (code === OLD_DESIGN ? "Old des
 export const ORDER_MSG = {
   kind: "Choose New order or Add-on.",
   pick: "Select at least one article.",
-  terms: "Accept the Terms & conditions to submit.",
+  terms: "Please agree to the Terms & Conditions to place your order.",
 } as const;
 
 

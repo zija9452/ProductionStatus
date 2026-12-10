@@ -44,6 +44,21 @@ export function DeleteButton({ what, pending, action, onDeleted }: {
   );
 }
 
+/**
+ * A form's buttons (owner 2026-12-09): Save and Cancel side by side; Cancel closes the panel without saving. Delete is
+ * never here: it sits apart, bottom right ({@link DeleteButton}). Outside a list panel there is nothing to close, so no Cancel.
+ */
+export function FormButtons({ label = "Save", pending, disabled, children }: { label?: string; pending: boolean; disabled?: boolean; children?: ReactNode }) {
+  const { close } = useListReload();
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <Button type="submit" variant="primary" busy={pending} disabled={disabled}>{pending ? "Saving…" : label}</Button>
+      {close && <Button onClick={close} disabled={pending}>Cancel</Button>}
+      {children}
+    </div>
+  );
+}
+
 /** Order of a new row: one after the highest so far (owner 2026-10-29: no typing it every time). */
 export const nextOrder = (rows: { sortOrder: number }[]) => rows.reduce((m, r) => Math.max(m, r.sortOrder), 0) + 1;
 
@@ -80,7 +95,7 @@ export function NameOrderForm({
       {!noOrder && <Field label="Order"><Input type="number" min={0} value={v.sortOrder} onChange={(e) => setV({ ...v, sortOrder: Number(e.target.value) })} /></Field>}
       {extra}
       <ActiveBox checked={v.active} onChange={(active) => setV({ ...v, active })} label={activeLabel} />
-      <Button type="submit" variant="primary" busy={pending} disabled={(edit && !changed)}>{submitLabel}</Button>
+      <FormButtons label={submitLabel} pending={pending} disabled={edit && !changed} />
     </form>
   );
 }

@@ -16,8 +16,8 @@ export const courier = pgTable("courier", {
 
 export type ShipmentFile = { provider: string; key: string; name: string; mime: string; size: number };
 
-/** Shipment IDs have 5 digits (owner 2026-11-17): SH-10001 on. */
-export const shipmentCodeSeq = pgSequence("shipment_code_seq", { startWith: 10001, minValue: 10001 });
+/** Shipment IDs count from 1 with at least 5 digits, like MR/OR (owner 2026-12-09): SH-00001 … SH-99999, then SH-100000. */
+export const shipmentCodeSeq = pgSequence("shipment_code_seq", { startWith: 1, minValue: 1 });
 
 /**
  * One box sent to one customer (owner 2026-11-17): its own tracking number. Saved = dispatched (the courier is booked
