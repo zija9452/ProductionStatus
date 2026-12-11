@@ -161,7 +161,9 @@ function StyleForm({ row, rows, groups, products, close, customerId }: {
 export function StylesAdmin({ rows, groups, products, customerId = null }: {
   rows: StyleRow[]; groups: NamedRow[]; products: ProductRow[]; customerId?: string | null;
 }) {
-  const used = products.filter((p) => rows.some((r) => r.categoryId === p.id));
+  // Search (owner 2026-12-11): Category, then Product by its own name only (Jersey is in many categories).
+  const cats = [...new Map(rows.filter((r) => r.groupId).map((r) => [r.groupId as string, r.groupName ?? ""])).entries()];
+  const productsIn = (g: string) => [...new Set(rows.filter((r) => g === "all" || r.groupId === g).map((r) => r.productName))];
   return (
     <AdminList
       rows={rows}
@@ -169,9 +171,13 @@ export function StylesAdmin({ rows, groups, products, customerId = null }: {
       rowKey={(r) => r.key}
       title={(r) => (r ? `${r.productLabel} · ${r.name}` : "New style")}
       searchText={(r) => r.name}
-      filters={[
+      outerFilter={{ label: "Category", filters: [
+        { key: "all", label: "All categories", test: () => true },
+        ...cats.map(([id, name]) => ({ key: id, label: name, test: (r: StyleRow) => r.groupId === id })),
+      ] }}
+      filters={(g) => [
         { key: "all", label: "All products", test: () => true },
-        ...used.map((p) => ({ key: p.id, label: p.label, test: (r: StyleRow) => r.categoryId === p.id })),
+        ...productsIn(g).map((name) => ({ key: `p:${name}`, label: name, test: (r: StyleRow) => r.productName === name })),
       ]}
       filterLabel="Product"
       nameLabel="Style name"

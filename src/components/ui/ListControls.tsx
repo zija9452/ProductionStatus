@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { buttonClass } from "./Button";
 
@@ -117,20 +117,17 @@ export function SearchToggle({ open, applied, onToggle }: { open: boolean; appli
  * The search row under the toolbar: a dropdown (category, article…) and a name field side by side; the list filters as
  * you choose and type (owner 2026-10-29).
  */
-export function SearchRow({ pickLabel, nameLabel, options, pick, name, onPick, onName }: {
-  pickLabel: string; nameLabel: string; options: { key: string; label: string }[];
-  pick: string; name: string; onPick: (key: string) => void; onName: (v: string) => void;
+/**
+ * The search fields of a growing list: its pickers (searchable dropdowns, owner 2026-12-11) and a name box.
+ * `count`: how many pickers, for the columns.
+ */
+export function SearchRow({ picks, count, nameLabel, name, onName }: {
+  picks: ReactNode; count: number; nameLabel: string; name: string; onName: (v: string) => void;
 }) {
   return (
-    // Just the two fields, no box around them (owner 2026-10-29).
-    <div className="grid grid-cols-1 gap-3 min-[640px]:grid-cols-2">
-      <label className="flex min-w-0 flex-col gap-1.5">
-        <span className="text-xs font-bold uppercase tracking-[.06em] text-muted">{pickLabel}</span>
-        <select value={pick} onChange={(e) => onPick(e.target.value)}
-          className="w-full rounded-[2px] border border-line bg-surface px-2.5 py-2 text-sm text-ink">
-          {options.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
-        </select>
-      </label>
+    // Just the fields, no box around them (owner 2026-10-29).
+    <div className={`grid grid-cols-1 gap-3 ${count > 1 ? "min-[640px]:grid-cols-3" : "min-[640px]:grid-cols-2"}`}>
+      {picks}
       <label className="flex min-w-0 flex-col gap-1.5">
         <span className="text-xs font-bold uppercase tracking-[.06em] text-muted">{nameLabel}</span>
         <input autoFocus type="search" value={name} onChange={(e) => onName(e.target.value)} placeholder={`Type ${nameLabel.toLowerCase()}…`}

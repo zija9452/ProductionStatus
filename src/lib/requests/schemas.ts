@@ -33,11 +33,15 @@ export const ShareFile = z.object({
   shareRoot: z.string().max(300).nullish(),
 });
 
+/** Spreadsheet files: an order sheet is read in the browser and never stored (owner 2026-12-11). */
+export const SHEET_FILE = /\.(xlsx|xlsm|xlsb|xls|xltx|csv|ods)$/i;
+
 export const RequestUpload = z.object({
   requestId: id,
-  // "sheets": the customer's original order Excel (owner 2026-11-06).
-  folder: z.enum(["designs", "items", "sheets"]),
-  fileName: z.string().min(1).max(200),
+  // No "sheets" since 2026-12-11 (owner): the customer's order Excel is read, never stored, so it can't be uploaded.
+  folder: z.enum(["designs", "items"]),
+  // Nor as a design or picture: a spreadsheet is refused here whatever the folder (owner 2026-12-11).
+  fileName: z.string().min(1).max(200).refine((n) => !SHEET_FILE.test(n.trim()), "Excel files are read, not uploaded. Use Upload Excel on the order."),
   mime: z.string().max(120),
   size: z.number().int().positive().max(MAX_FILE_BYTES, MSG.fileSize),
 });

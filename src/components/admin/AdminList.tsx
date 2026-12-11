@@ -10,6 +10,7 @@ import { useToast } from "@/components/ui/Toast";
 import { PanelSlot } from "@/components/ui/panel-slot";
 import { friendlyError } from "@/lib/domain/errors";
 import { matchesWords } from "@/lib/domain/search";
+import { SelectOrCreate } from "./CatalogForms";
 
 /**
  * "S.No" column: the row's place in the list as shown, sorted by Order (owner 2026-10-27); after a search it counts the
@@ -63,7 +64,7 @@ type Filter<R> = { key: string; label: string; test: (row: R) => boolean };
  * detail panel with ‹ › ⤢ ✕. `panel(row)` renders the edit form; `panel(null)` the create form.
  */
 export function AdminList<R>({
-  rows, columns, rowKey, title, searchText, filters, filterLabel, nameLabel = "Name", newLabel, searchLabel, chipsAbove = true, panel, empty, onOpen, wide = false, headSlot = false, endActions, groupOf, sheet = false, sheetHead, sheetFoot,
+  rows, columns, rowKey, title, searchText, filters: filtersOf, outerFilter, filterLabel, nameLabel = "Name", newLabel, searchLabel, chipsAbove = true, panel, empty, onOpen, wide = false, headSlot = false, endActions, groupOf, sheet = false, sheetHead, sheetFoot,
 }: {
   /** With `sheet`: the paper's own heading (title, customer, date) above the table. */
   sheetHead?: ReactNode;
@@ -94,7 +95,13 @@ export function AdminList<R>({
   /** The panel's title; `filter` is the chip open (a new row's title can name its list). */
   title: (r: R | null, filter: string) => string;
   searchText: (r: R) => string;
-  filters?: Filter<R>[];
+  /** A function of the `outerFilter` chosen when its options depend on it (a category's products). */
+  filters?: Filter<R>[] | ((outer: string) => Filter<R>[]);
+  /**
+   * With `filterLabel`: a second picker before it (owner 2026-12-11: the Catalog's Category, then Product). Its first
+   * entry is "all".
+   */
+  outerFilter?: { label: string; filters: Filter<R>[] };
   /**
    * For a list that grows (articles, styles): instead of chips and the search box, a "Search" button whose form has
    * this filter as a dropdown and a `nameLabel` field (owner 2026-10-29).
@@ -119,6 +126,10 @@ export function AdminList<R>({
     const t = setTimeout(() => setWaitFrom(null), 10000);
     return () => clearTimeout(t);
   }, [loading]);
+  const [outer, setOuter] = useState(outerFilter?.filters[0]?.key ?? "all");
+  const filters = typeof filtersOf === "function" ? filtersOf(outer) : filtersOf;
+  const of = outerFilter?.filters.find((x) => x.key === outer);
+  const outerOn = !!outerFilter && outer !== outerFilter.filters[0].key;
   const [flt, setFlt] = useState(filters?.[0]?.key ?? "all");
   const [q, setQ] = useState("");
   const [searching, setSearching] = useState(false);
@@ -132,7 +143,12 @@ export function AdminList<R>({
     <FilterChips value={flt} onChange={setFlt}
       options={filters.map((x) => ({ key: x.key, label: x.label }))} />
   );
-  const shown = rows.filter((r) => (!f || f.test(r)) && matchesWords(q, searchText(r)));
+  const pickOuter = (k: string) => {
+    setOuter(k);
+    const next = typeof filtersOf === "function" ? filtersOf(k) : filtersOf;
+    if (!next?.some((x) => x.key === flt)) setFlt(next?.[0]?.key ?? "all");
+  };
+  const shown = rows.filter((r) => (!of || of.test(r)) && (!f || f.test(r)) && matchesWords(q, searchText(r)));
   const i = shown.findIndex((r) => rowKey(r) === sel);
   const current = sel === "new" ? null : shown[i] ?? null;
   const close = () => { setSel(null); setFull(false); };
@@ -165,8 +181,8 @@ export function AdminList<R>({
         {/* Lists that grow (articles, styles): a Search button on the left opening a row below (owner 2026-10-29). */}
         {filters && filterLabel && (
           <SearchToggle open={searching}
-            onToggle={() => { if (searching) { setFlt(filters[0].key); setQ(""); } setSearching(!searching); }}
-            applied={(flt !== filters[0].key ? 1 : 0) + (q.trim() ? 1 : 0)} />
+            onToggle={() => { if (searching) { pickOuter(outerFilter?.filters[0]?.key ?? "all"); setFlt(filters[0].key); setQ(""); } setSearching(!searching); }}
+            applied={(outerOn ? 1 : 0) + (flt !== filters[0].key ? 1 : 0) + (q.trim() ? 1 : 0)} />
         )}
         {filters && filterLabel && <span aria-hidden className="flex-1" />}
         {!chipsAbove && chips}
@@ -182,11 +198,16 @@ export function AdminList<R>({
         {endActions && <div className="ml-auto shrink-0">{endActions}</div>}
       </Toolbar>
       {filters && filterLabel && searching && (
-        <SearchRow pickLabel={filterLabel} nameLabel={nameLabel} pick={flt} name={q} onPick={setFlt} onName={setQ}
-          options={filters.map((x) => ({ key: x.key, label: x.label }))} />
+        <SearchRow count={outerFilter ? 2 : 1} nameLabel={nameLabel} name={q} onName={setQ} picks={<>
+          {outerFilter && <SelectOrCreate label={outerFilter.label} value={outer} onChange={pickOuter} placeholder={outerFilter.filters[0].label}
+            options={outerFilter.filters.map((x) => ({ id: x.key, name: x.label }))} />}
+          <SelectOrCreate label={filterLabel} value={flt} onChange={setFlt} placeholder={filters[0].label}
+            options={filters.map((x) => ({ id: x.key, name: x.label }))} />
+        </>} />
       )}
       {filters && filterLabel && !searching && (
         <SearchChips items={[
+          ...(outerFilter && outerOn ? [{ label: `${outerFilter.label}: ${of?.label ?? ""}`, onClear: () => pickOuter(outerFilter.filters[0].key) }] : []),
           ...(flt !== filters[0].key ? [{ label: `${filterLabel}: ${f?.label ?? ""}`, onClear: () => setFlt(filters[0].key) }] : []),
           ...(q.trim() ? [{ label: `${nameLabel}: "${q.trim()}"`, onClear: () => setQ("") }] : []),
         ]} />
@@ -199,7 +220,7 @@ export function AdminList<R>({
       <div className={`relative ${sheet ? "overflow-x-auto" : ""}`} aria-busy={loading}>
         {full && detail ? detail : (
           <DataTable rows={shown} columns={cols.map((c) => (c.key === "sno" ? { ...c, cell: (r: R) => shown.indexOf(r) + 1 } : c))} rowKey={rowKey} groupOf={groupOf} selected={sel} onSelect={select} panel={detail} wide={isWide} minWidth={sheet ? 0 : Math.max(480, cols.length * 130)} fit={sheet} grid={sheet}
-            empty={rows.length && (q.trim() || (f && f.key !== filters?.[0]?.key)) ? "No match. Change the search." : empty} />
+            empty={rows.length && (q.trim() || outerOn || (f && f.key !== filters?.[0]?.key)) ? "No match. Change the search." : empty} />
         )}
       </div>
       {sheet && sel === null && sheetFoot}

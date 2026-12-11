@@ -10,7 +10,7 @@ import { Button, buttonClass } from "@/components/ui/Button";
 import { ErrorBox, Field, FieldGroup, Input, Note, Select } from "@/components/ui/Field";
 import { FilterChips, SearchBox } from "@/components/ui/ListControls";
 import { OldTag, Pill } from "@/components/ui/Pill";
-import { categorySizes, colorLabel, OLD_DESIGN, ORDER_MSG, ORDER_STEPS, pickName, sheetPerArticle, validateOrderStep, type OldDesignProduct, type OldFile, type OrderDraft, type OrderKind, type OriginalFile, type Pick } from "@/lib/domain/order";
+import { categorySizes, colorLabel, OLD_DESIGN, ORDER_MSG, ORDER_STEPS, pickName, sheetPerArticle, validateOrderStep, type OldDesignProduct, type OldFile, type OrderDraft, type OrderKind, type Pick } from "@/lib/domain/order";
 import { colorsTable, orderedSizes, sheetSizes, totalPieces, type Sheet as SheetData } from "@/lib/domain/sheet";
 import type { ApprovedMockup } from "@/lib/requests/queries";
 import { fabricLabel, type FabricChoice } from "@/lib/domain/products";
@@ -20,7 +20,6 @@ import { HoldMark } from "@/components/ui/HoldMark";
 import { ZoomButton } from "@/components/ui/ZoomButton";
 import { Stepper } from "./parts";
 import { readOrderSheet } from "./read-sheet";
-import { uploadToTarget } from "./uploads";
 import { SheetForm } from "./SheetForm";
 import { previewEstimate } from "@/app/estimate-actions";
 import { EstimateNote, EstimateTable } from "@/components/ui/EstimateTable";
@@ -306,18 +305,9 @@ export default function OrderWizard({ customerId, mockups, fabrics, hasTerms, pr
     setReading(`${code}-${no}`);
     const r = await readOrderSheet(file);
     if ("error" in r) { setReading(null); return setError(r.error); }
-    // The Excel itself is kept too, as the customer sent it (owner 2026-11-06): proof, and nothing lost in reading.
-    const mime = file.type || "application/octet-stream";
-    const t = await createUpload({ requestId: d.id, folder: "sheets", fileName: file.name, mime, size: file.size }).catch(() => null);
-    let original: OriginalFile | undefined;
-    if (t?.ok) {
-      try {
-        await uploadToTarget(t.data!, file, () => {});
-        original = { id: crypto.randomUUID(), provider: t.data!.provider as OriginalFile["provider"], key: t.data!.key, name: file.name, mime, size: file.size };
-      } catch { /* the rows are read; the copy of the file is a bonus */ }
-    }
+    // Only the rows read are kept, in the database; the Excel file itself is not stored anywhere (owner 2026-12-11).
     setReading(null);
-    setSheet(code, no, { no, mode: "sheet", sheet: r, fileName: file.name, original });
+    setSheet(code, no, { no, mode: "sheet", sheet: r, fileName: file.name });
   }
 
   function next() {

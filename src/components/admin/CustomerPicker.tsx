@@ -1,17 +1,18 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { Field, Select } from "@/components/ui/Field";
+import { SelectOrCreate } from "./CatalogForms";
 
-/** Customer Size Specs (owner 2026-12-11): the customer whose styles and size specs show below (`?customer=`). */
+/**
+ * Customer Size Specs (owner 2026-12-11): the customer whose styles and size specs show below (`?customer=`). Type to
+ * search, then pick (owner 2026-12-11).
+ */
 export function CustomerPicker({ customers, value }: { customers: { id: string; name: string }[]; value: string }) {
   const router = useRouter();
   return (
-    <Field label="Customer">
-      <Select value={value} className="max-w-[360px]" onChange={(e) => router.push(e.target.value ? `?customer=${e.target.value}` : "?")}>
-        <option value="">Choose a customer…</option>
-        {customers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-      </Select>
-    </Field>
+    <div className="max-w-[360px]">
+      <SelectOrCreate label="Customer" value={value} options={customers} placeholder="Choose a customer…"
+        onChange={(id) => router.push(id ? `?customer=${id}` : "?")} />
+    </div>
   );
 }
