@@ -20,7 +20,6 @@ const styleColumns: Column<CustomerStyleRow>[] = [
   { key: "group", header: "Category", cell: (r) => r.groupName ?? <span className="text-muted">–</span> },
   { key: "product", header: "Product", cell: (r) => r.productName },
   { key: "style", header: "Style", cell: (r) => (r.active ? r.name : <>{r.name} <span className="text-muted">(hidden by Admin)</span></>) },
-  { key: "sizes", header: "Sizes", className: "max-w-[160px] truncate", cell: (r) => r.sizes.join(", ") || <span className="text-muted">–</span> },
   { key: "specs", header: "Size specs", className: "tabular-nums", cell: (r) => r.specs.length || <span className="text-bad">0</span> },
   { key: "on", header: "Status", cell: (r) => onPill(r.on) },
 ];
@@ -71,7 +70,6 @@ function CustomerStyleForm({ row, customerId, close }: { row: CustomerStyleRow; 
         <F k="Product">{row.productName}</F>
         <F k="Style">{row.name}</F>
         <F k="Patterns">{list(row.patterns)}</F>
-        <F k="Sizes">{list(row.sizes)}</F>
         <F k="Global status">{row.active ? <Pill tone="ok">Shown</Pill> : <Pill tone="bad">Hidden by Admin</Pill>}</F>
       </DetailList>
       {/* Pictures go under their label, not in the key → value list (owner 2026-12-08). */}

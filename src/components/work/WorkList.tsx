@@ -58,6 +58,7 @@ import { reqVer, WORK_PAGES } from "@/lib/offline/versions";
 import { searchOrderSummaries } from "@/lib/offline/orders";
 import type { OrderSummary } from "@/lib/offline/db";
 import { hiddenCodes, useOutbox } from "@/lib/offline/hooks";
+import { matchesSearch } from "@/lib/domain/search";
 
 
 const when = (d: Date | string) => ampm(new Date(d).toLocaleString("en-GB", { timeZone: "Asia/Karachi", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true }));
@@ -1152,7 +1153,7 @@ export function WorkList({ rows, empty, paging, only, ordersOnly = false, stage,
   const [loading, setLoading] = useState(false);
   const seq = useRef(0);
   const typing = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const view: RequestPage | null = paging ? (data ?? { rows, total: paging.total, counts: paging.counts }) : null;
+  const view: RequestPage | null = paging ? (data ?? { rows, total: paging.total, orderTotal: paging.total, counts: paging.counts }) : null;
   // Spec 019: this account's pending list (orders it completed are hidden), and whether the server can be reached.
   const offlineSession = useOfflineSession();
   const outbox = useOutbox(offlineSession?.userHash);
@@ -1250,7 +1251,7 @@ export function WorkList({ rows, empty, paging, only, ordersOnly = false, stage,
   // A paged list is already searched and filtered by the server.
   // Spec 019: an order this device completed (online or offline) leaves the list at once, as online (optimistic).
   const shown = (view ? view.rows : rows.filter((r) => fltOk(flt, r)
-    && `${r.code} ${r.customerName} ${r.title} ${r.designer ?? ""}`.toLowerCase().includes(q.trim().toLowerCase())))
+    && matchesSearch(q, [r.code], [r.customerName, r.title, r.designer])))
     .filter((r) => !hidden.has(r.code));
   const i = shown.findIndex((r) => r.code === sel);
   const go = (n: number) => (shown[n] ? () => setSel(shown[n].code) : undefined);

@@ -1,8 +1,9 @@
 "use server";
 
 import { adminReportsShortfalls, reportsShortfalls } from "@/lib/domain/production";
+import { searchWhere } from "@/lib/search-where";
 import { readyPieces } from "@/lib/requests/shipments";
-import { and, asc, desc, eq, ilike, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { refresh } from "next/cache";
 import { z } from "zod";
 import { requireAdmin, requireStaff } from "@/lib/auth/guards";
@@ -90,7 +91,7 @@ export async function shortfallOrders(q: string): Promise<SfOrderPick[]> {
   const t = String(q).trim().slice(0, 60);
   const rows = await db().select({ code: request.code, customer: customer.clubName, at: request.at }).from(request)
     .innerJoin(customer, eq(customer.id, request.customerId))
-    .where(and(eq(request.type, "order"), inArray(request.at, at), t ? or(ilike(request.code, `%${t}%`), ilike(customer.clubName, `%${t}%`)) : undefined))
+    .where(and(eq(request.type, "order"), inArray(request.at, at), searchWhere(t, { codes: [request.code], prefixes: ["OR"], text: [customer.clubName] })))
     .orderBy(desc(request.submittedAt)).limit(30);
   return rows.map((r) => ({ ...r, at: r.at as Stage, stage: STAGE_NAME[r.at as Stage] }));
 }

@@ -6,7 +6,7 @@ import { after } from "next/server";
 import { z } from "zod";
 import { DATE_RANGES } from "@/lib/admin/queries";
 import { logAdmin } from "@/lib/admin/log";
-import { requireAdmin } from "@/lib/auth/guards";
+import { requireSuperAdmin } from "@/lib/auth/guards";
 import { applyPayment } from "@/lib/billing/apply";
 import { PROOF_MAX, proofKeyPrefix, proofMime, SlipFile } from "@/lib/billing/slip";
 import { cloudStorage } from "@/lib/storage";
@@ -35,7 +35,7 @@ const List = z.object({ customerId: z.string().uuid().optional(), q: z.string().
 
 /** The billing lists' next page, or a new search (Admin only). */
 export async function billingList(kind: unknown, input: unknown) {
-  await requireAdmin();
+  await requireSuperAdmin();
   const k = z.enum(["invoices", "orders", "payments", "proofs"]).safeParse(kind);
   const p = List.safeParse(input);
   if (!k.success || !p.success) return null;
@@ -50,14 +50,14 @@ const PickIn = z.object({ customerId: z.string().uuid(), currency: z.enum(CURREN
 
 /** The new invoice's search list: a page of the customer's orders not invoiced yet (searched on the server). */
 export async function billableOrders(input: unknown) {
-  await requireAdmin();
+  await requireSuperAdmin();
   const p = PickIn.safeParse(input);
   return p.success ? B.billablePage(p.data.customerId, p.data.currency, p.data) : null;
 }
 
 /** The currencies the customer's orders not invoiced yet are in. */
 export async function billableCurrencies(customerId: unknown) {
-  await requireAdmin();
+  await requireSuperAdmin();
   const id = z.string().uuid().safeParse(customerId);
   return id.success ? B.billableCurrencies(id.data) : null;
 }
@@ -66,7 +66,7 @@ const DraftIn = z.object({ customerId: z.string().uuid(), orders: z.array(z.stri
 
 /** The new invoice's lines for the ticked orders (fixed prices; kits at the kit price). */
 export async function invoiceDraft(input: unknown) {
-  await requireAdmin();
+  await requireSuperAdmin();
   const p = DraftIn.safeParse(input);
   return p.success ? B.invoiceDraft(p.data.customerId, p.data.orders, p.data.currency) : null;
 }
@@ -88,7 +88,7 @@ const CreateIn = DraftIn.extend({
  * the total.
  */
 export const createInvoice = safe(async function createInvoice(input: unknown): Promise<Result<{ code: string }>> {
-  const { user } = await requireAdmin();
+  const { user } = await requireSuperAdmin();
   const p = CreateIn.safeParse(input);
   if (!p.success) return { ok: false, error: p.error.issues[0].message };
   const d = p.data;
@@ -136,7 +136,7 @@ const PayIn = z.object({ invoiceId: z.string().uuid(), amount: Cents.min(1, "Wri
 
 /** Signed upload target for a payment slip Admin adds with Record payment (in the customer's payments folder). */
 export const createSlipUpload = safe(async function createSlipUpload(input: unknown): Promise<Result<UploadTarget>> {
-  await requireAdmin();
+  await requireSuperAdmin();
   const p = z.object({ invoiceId: z.string().uuid(), fileName: z.string().min(1).max(200), mime: z.string().max(120), size: z.number().int().positive().max(PROOF_MAX, "The file must be 20 MB or smaller.") }).safeParse(input);
   if (!p.success) return { ok: false, error: p.error.issues[0].message };
   if (!proofMime(p.data.mime, p.data.fileName)) return { ok: false, error: "Add a photo (JPG, PNG, WEBP, HEIC) or a PDF." };
@@ -151,7 +151,7 @@ export const createSlipUpload = safe(async function createSlipUpload(input: unkn
  * gets its own payment row and history line.
  */
 export const recordPayment = safe(async function recordPayment(input: unknown): Promise<Result<{ paid: string[] }>> {
-  const { user } = await requireAdmin();
+  const { user } = await requireSuperAdmin();
   const p = PayIn.safeParse(input);
   if (!p.success) return { ok: false, error: p.error.issues[0].message };
   const d = p.data;
@@ -193,7 +193,7 @@ const DueIn = z.object({ customerId: z.string().uuid(), currency: z.enum(CURRENC
 
 /** What the customer still owes on all their invoices (the form's "Previous balance", the payment's limit). */
 export async function customerDue(input: unknown) {
-  await requireAdmin();
+  await requireSuperAdmin();
   const p = DueIn.safeParse(input);
   return p.success ? B.customerDue(p.data.customerId, p.data.currency) : null;
 }
@@ -202,7 +202,7 @@ const OpeningIn = z.object({ customerId: z.string().uuid(), amount: Cents.min(1,
 
 /** What the customer owed before this system, entered once: an invoice with one "Opening balance" line. */
 export const addOpeningBalance = safe(async function addOpeningBalance(input: unknown): Promise<Result<{ code: string }>> {
-  const { user } = await requireAdmin();
+  const { user } = await requireSuperAdmin();
   const p = OpeningIn.safeParse(input);
   if (!p.success) return { ok: false, error: p.error.issues[0].message };
   const d = p.data;
@@ -224,14 +224,14 @@ export const addOpeningBalance = safe(async function addOpeningBalance(input: un
 
 /** What the new invoice's panel needs: the customers and today (owner 2026-12-10: the form is a side panel). */
 export async function invoiceFormData() {
-  await requireAdmin();
+  await requireSuperAdmin();
   const [customers, next] = await Promise.all([B.billCustomers(), B.nextInvoiceCode()]);
   return { customers, next, today: todayPk() };
 }
 
 /** One invoice for its side panel: the invoice, its lines and payments, and its history. */
 export async function invoiceDetails(code: unknown) {
-  await requireAdmin();
+  await requireSuperAdmin();
   const c = z.string().regex(/^INV-\d+$/).safeParse(code);
   return c.success ? B.invoiceDetail(c.data) : null;
 }
@@ -250,7 +250,7 @@ const ConfirmIn = z.object({
  * oldest. Once only (a second Confirm finds it already decided).
  */
 export const confirmProof = safe(async function confirmProof(input: unknown): Promise<Result<{ paid: string[] }>> {
-  const { user } = await requireAdmin();
+  const { user } = await requireSuperAdmin();
   const p = ConfirmIn.safeParse(input);
   if (!p.success) return { ok: false, error: p.error.issues[0].message };
   const d = p.data;
@@ -288,7 +288,7 @@ const RejectIn = z.object({ id: z.string().uuid(), reason: z.string().trim().min
 
 /** Admin: the money did not arrive (or the proof is wrong); the customer sees the reason. Their balance stays. */
 export const rejectProof = safe(async function rejectProof(input: unknown): Promise<Result> {
-  const { user } = await requireAdmin();
+  const { user } = await requireSuperAdmin();
   const p = RejectIn.safeParse(input);
   if (!p.success) return { ok: false, error: p.error.issues[0].message };
   // staff-ring: none. Proofs show only on Billing (Admin, online only).

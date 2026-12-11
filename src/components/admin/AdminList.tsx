@@ -9,6 +9,7 @@ import { FilterChips, SearchChips, SearchRow, SearchToggle, Toolbar, TopSearch }
 import { useToast } from "@/components/ui/Toast";
 import { PanelSlot } from "@/components/ui/panel-slot";
 import { friendlyError } from "@/lib/domain/errors";
+import { matchesWords } from "@/lib/domain/search";
 
 /**
  * "S.No" column: the row's place in the list as shown, sorted by Order (owner 2026-10-27); after a search it counts the
@@ -131,7 +132,7 @@ export function AdminList<R>({
     <FilterChips value={flt} onChange={setFlt}
       options={filters.map((x) => ({ key: x.key, label: x.label }))} />
   );
-  const shown = rows.filter((r) => (!f || f.test(r)) && searchText(r).toLowerCase().includes(q.trim().toLowerCase()));
+  const shown = rows.filter((r) => (!f || f.test(r)) && matchesWords(q, searchText(r)));
   const i = shown.findIndex((r) => rowKey(r) === sel);
   const current = sel === "new" ? null : shown[i] ?? null;
   const close = () => { setSel(null); setFull(false); };

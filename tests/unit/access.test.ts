@@ -3,8 +3,9 @@ import { canAccess, type AccessUser } from "@/lib/domain/access";
 import { navFor } from "@/lib/domain/nav";
 import { STAGES, type Department, type Role } from "@/lib/domain/roles";
 
+// An Admin here is a Super Admin (all of Administration), as every Admin was before 2026-12-11.
 const staff = (roles: Role[], department: Department | null = null): AccessUser => ({
-  kind: "staff", roles, department, status: "active",
+  kind: "staff", roles, department, status: "active", superAdmin: roles.includes("admin"),
 });
 const customer: AccessUser = { kind: "customer", roles: ["customer"], department: null, status: "active" };
 
@@ -87,5 +88,18 @@ describe("Spec 017: Catalog, Fabrics, Width & Height", () => {
   it("open for Admin; the old Categories / Products / Styles addresses still open (they go to Catalog)", () => {
     for (const s of ["catalog", "fabrics", "width-height", "categories", "products", "styles"]) expect(canAccess(admin, "admin", `/app/administration/${s}`)).toBe(true);
     expect(canAccess(admin, "admin", "/app/administration/customers/8d5c8d4e-8a7b-4c1e-9d2f-0a1b2c3d4e5f/catalog")).toBe(true);
+  });
+});
+
+describe("Admin without Super Admin (owner 2026-12-11)", () => {
+  const plain = { ...staff(["admin"]), superAdmin: false };
+  it("has every Admin page but Administration and Billing", () => {
+    for (const p of ["overview", "inbox", "orders", "reports", "new-order"]) expect(canAccess(plain, "admin", `/app/${p}`), p).toBe(true);
+    expect(canAccess(staff(["admin"]), "admin", "/app/billing")).toBe(true);
+    for (const p of ["billing", "administration", "administration/users", "administration/customers", "administration/terms", "administration/settings",
+      "administration/customers/8d5c8d4e-8a7b-4c1e-9d2f-0a1b2c3d4e5f/catalog"]) expect(canAccess(plain, "admin", `/app/${p}`), p).toBe(false);
+  });
+  it("has Product's pages", () => {
+    for (const s of ["catalog", "sizes", "size-specs", "fabrics", "width-height", "garment-weight"]) expect(canAccess(plain, "admin", `/app/administration/${s}`), s).toBe(true);
   });
 });

@@ -5,9 +5,11 @@ import { billingList, createSlipUpload, customerDue, invoiceFormData, recordPaym
 import { FilePicker, uploadPicked, type PickedUpload } from "@/components/ui/FilePicker";
 import { SLIP_ACCEPT } from "@/lib/billing/slip";
 import { InvoiceDetails } from "@/components/billing/InvoiceDetails";
+import { OpenToggle, PaidWhen, rowToggle } from "@/components/billing/PaidWhen";
 import { InvoiceForm } from "@/components/billing/InvoiceForm";
 import { ProofCheck } from "@/components/billing/ProofCheck";
 import { DetailPanel } from "@/components/ui/DataTable";
+import { fillScreen } from "@/components/ui/fill-screen";
 import { Button, buttonClass } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
 import { ErrorBox, Field, Input, Note, Select } from "@/components/ui/Field";
@@ -92,6 +94,9 @@ export function BillingView({ customerId, cards, first, extra }: { customerId?: 
   }
   const [open, setOpen] = useState<string | null>(null);
   const [paying, setPaying] = useState<InvoiceRow | null>(null);
+  /** Invoices opened with ">" to see when they were paid (owner 2026-12-10). */
+  const [paidOpen, setPaidOpen] = useState<ReadonlySet<string>>(new Set());
+  const flip = (id: string) => setPaidOpen((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const ask = useRef(0);
   const shown = lists[tab].rows.length, total = lists[tab].total;
@@ -155,34 +160,39 @@ export function BillingView({ customerId, cards, first, extra }: { customerId?: 
         </Select>
       </div>
 
+      {/* The list reaches the screen's bottom and scrolls inside (owner 2026-12-10), computers only. */}
+      <div ref={fillScreen} className="flex min-w-0 flex-col gap-3 min-[1100px]:min-h-0 min-[1100px]:overflow-y-auto min-[1100px]:pr-1">
       {tab === "invoices" && (lists.invoices.rows.length === 0 ? <Empty title={loading ? "Searching…" : none("invoices")} note={loading ? undefined : hint("invoice")} /> : (
         <>
           <ul className="m-0 hidden list-none flex-col gap-3 p-0 max-sm:flex">
             {lists.invoices.rows.map((r) => (
-              <li key={r.id} className="flex flex-col gap-2.5 rounded-xl border border-line bg-surface p-4">
+              <li key={r.id} onClick={rowToggle(() => flip(r.id))} className={`flex cursor-pointer flex-col gap-2.5 rounded-xl border bg-surface p-4 ${paidOpen.has(r.id) ? "border-brand/40" : "border-line"}`}>
                 <div className="flex items-start justify-between gap-3">
-                  <span className="flex min-w-0 flex-col gap-0.5"><button type="button" onClick={() => setSide({ kind: "invoice", code: r.code })} className="cursor-pointer self-start bg-transparent p-0 text-left font-bold text-ink">{r.code}</button><span className="text-xs text-muted">{who ? `${r.customer} · ` : ""}{r.date}</span></span>
+                  <span className="flex min-w-0 items-start gap-1"><OpenToggle open={paidOpen.has(r.id)} code={r.code} onClick={() => flip(r.id)} />
+                    <span className="flex min-w-0 flex-col gap-0.5"><button type="button" onClick={() => setSide({ kind: "invoice", code: r.code })} className="cursor-pointer self-start bg-transparent p-0 text-left font-bold whitespace-nowrap text-ink">{r.code}</button><span className="text-xs text-muted">{who ? `${r.customer} · ` : ""}{r.date}</span></span></span>
                   <span className="flex flex-col items-end"><b className="tabular-nums">{money(r.total, r.currency)}</b><span className="text-xs text-muted">Due {money(r.balance, r.currency)}</span></span>
                 </div>
                 <Pill s={r.status} />
-                <div className="grid grid-cols-3 gap-2">
+                {paidOpen.has(r.id) && <PaidWhen r={r} />}
+                <div className="grid grid-cols-2 gap-2">
                   <button type="button" className={buttonClass("default", true, "justify-center")} onClick={() => setOpen(r.code)}>View</button>
-                  <a href={`/api/invoice?code=${r.code}&download=1`} download className={buttonClass("default", true, "justify-center no-underline")}>Download</a>
                   <button type="button" disabled={!r.balance} className={buttonClass("default", true, "justify-center")} onClick={() => setPaying(r)}>Payment</button>
                 </div>
               </li>
             ))}
           </ul>
-          <div className="overflow-x-auto rounded-xl border border-line bg-surface max-sm:hidden">
+          <div className="overflow-x-auto rounded-xl border border-line bg-surface max-sm:hidden min-[1100px]:flex-[1_0_auto]">
             <table className="w-full min-w-[760px] border-collapse text-sm">
               <thead><tr>
-                <th className={th}>Invoice</th>{who && <th className={th}>Customer</th>}<th className={th}>Date</th><th className={th}>Orders</th>
+                <th className={`${th} w-10 !pr-0`}><span className="sr-only">Paid when</span></th><th className={th}>Invoice</th>{who && <th className={th}>Customer</th>}<th className={th}>Date</th><th className={th}>Orders</th>
                 <th className={`${th} text-right`}>Total</th><th className={`${th} text-right`}>Balance due</th><th className={th}>Status</th><th className={th}><span className="sr-only">Actions</span></th>
               </tr></thead>
-              <tbody>
-                {lists.invoices.rows.map((r) => (
-                  <tr key={r.id} className="hover:bg-sunken/60 [&:last-child>td]:border-b-0">
-                    <td className={td}><button type="button" onClick={() => setSide({ kind: "invoice", code: r.code })} className="cursor-pointer bg-transparent p-0 font-semibold text-ink hover:underline">{r.code}</button></td>
+              {lists.invoices.rows.map((r) => (
+                <tbody key={r.id} onClick={rowToggle(() => flip(r.id))}
+                  className={`cursor-pointer border-b border-line last:border-b-0 [&_td]:border-b-0 ${paidOpen.has(r.id) ? "bg-sunken/50" : "hover:bg-sunken/60"}`}>
+                  <tr>
+                    <td className={`${td} !pr-0`}><OpenToggle open={paidOpen.has(r.id)} code={r.code} onClick={() => flip(r.id)} /></td>
+                    <td className={td}><button type="button" onClick={() => setSide({ kind: "invoice", code: r.code })} className="cursor-pointer bg-transparent p-0 font-semibold whitespace-nowrap text-ink hover:underline">{r.code}</button></td>
                     {who && <td className={td}>{r.customer}</td>}
                     <td className={`${td} whitespace-nowrap text-muted`}>{r.date}</td>
                     <td className={`${td} max-w-[200px] truncate text-muted`} title={r.orders}>{r.orders || "Opening balance"}</td>
@@ -192,20 +202,20 @@ export function BillingView({ customerId, cards, first, extra }: { customerId?: 
                     <td className={`${td} text-right whitespace-nowrap`}>
                       <span className="inline-flex gap-1.5">
                         <button type="button" className={buttonClass("default", true)} onClick={() => setOpen(r.code)}>View</button>
-                        <a href={`/api/invoice?code=${r.code}&download=1`} download className={buttonClass("default", true, "no-underline")}>Download</a>
                         <button type="button" disabled={!r.balance} className={buttonClass("default", true)} onClick={() => setPaying(r)}>Record payment</button>
                       </span>
                     </td>
                   </tr>
+                  {paidOpen.has(r.id) && <tr><td className={td} /><td className={`${td} !pt-0 !pb-3.5`} colSpan={who ? 8 : 7}><PaidWhen r={r} /></td></tr>}
+                  </tbody>
                 ))}
-              </tbody>
             </table>
           </div>
         </>
       ))}
 
       {tab === "orders" && (lists.orders.rows.length === 0 ? <Empty title={loading ? "Searching…" : none("orders")} note={loading ? undefined : hint("order")} /> : (
-        <div className="overflow-x-auto rounded-xl border border-line bg-surface">
+        <div className="overflow-x-auto rounded-xl border border-line bg-surface min-[1100px]:flex-[1_0_auto]">
           <table className="w-full min-w-[520px] border-collapse text-sm">
             <thead><tr>
               <th className={th}>Order</th>{who && <th className={th}>Customer</th>}<th className={th}>Date</th><th className={`${th} text-right`}>Pieces</th>
@@ -250,7 +260,7 @@ export function BillingView({ customerId, cards, first, extra }: { customerId?: 
       ))}
 
       {tab === "payments" && (lists.payments.rows.length === 0 ? <Empty title={loading ? "Searching…" : none("payments")} note={loading ? undefined : hint("payment")} /> : (
-        <div className="overflow-x-auto rounded-xl border border-line bg-surface">
+        <div className="overflow-x-auto rounded-xl border border-line bg-surface min-[1100px]:flex-[1_0_auto]">
           <table className="w-full min-w-[520px] border-collapse text-sm">
             <thead><tr>
               <th className={th}>Date</th><th className={th}>Invoice</th>{who && <th className={th}>Customer</th>}<th className={`${th} text-right`}>Amount</th>
@@ -270,6 +280,7 @@ export function BillingView({ customerId, cards, first, extra }: { customerId?: 
       ))}
 
       {shown < total && <div ref={endRef} className="py-2 text-center text-xs text-muted"><MoreNote count={shown} total={total} /></div>}
+      </div>
       {open && (open.startsWith("OR-")
         ? <PdfViewer url={`/api/price-summary?code=${open}`} title={`Price summary ${open}`} onClose={() => setOpen(null)} />
         : <PdfViewer url={`/api/invoice?code=${open}`} title={`Invoice ${open}`} onClose={() => setOpen(null)} />)}

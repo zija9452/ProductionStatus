@@ -4,6 +4,9 @@ import type { PendingFile, StorageProvider, UploadTarget } from "./provider.ts";
 /** Chat attachments not sent yet (owner 2026-11-19): tagged on upload; the sweep keeps sent ones, deletes the rest. */
 export const PENDING_TAG = "chat-pending";
 
+/** Kept by Cloudinary as "image" resources; the only formats such an upload may be. */
+const IMAGE_FORMATS = ["pdf", "png", "jpg", "jpeg", "webp", "gif", "svg"] as const;
+
 type Keys = { cloud: string; apiKey: string; apiSecret: string };
 
 /**
@@ -14,7 +17,7 @@ export function cloudinaryResource(key: string): { type: "image" | "raw"; public
   const slash = key.lastIndexOf("/");
   const dot = key.lastIndexOf(".");
   const ext = dot > slash ? key.slice(dot + 1).toLowerCase() : "";
-  const image = ext === "pdf" || ["png", "jpg", "jpeg", "webp", "gif", "svg"].includes(ext);
+  const image = (IMAGE_FORMATS as readonly string[]).includes(ext);
   return image ? { type: "image", publicId: dot > slash ? key.slice(0, dot) : key, ext } : { type: "raw", publicId: key, ext };
 }
 
@@ -34,7 +37,12 @@ export function cloudinaryProvider({ cloud, apiKey, apiSecret }: Keys): StorageP
     name: "cloudinary",
     async createUpload(key, _mime, maxBytes, opts): Promise<UploadTarget> {
       const r = cloudinaryResource(key);
-      const fields = signed(r.publicId, opts?.pending ? { tags: PENDING_TAG } : {});
+      // Security audit (owner 2026-12-11): the file type is part of the signature, so a picture/PDF upload can only be
+      // one of these (a video or a huge PSD sent by going around the app is refused by Cloudinary itself).
+      const extra: Record<string, string> = {};
+      if (r.type === "image") extra.allowed_formats = IMAGE_FORMATS.join(",");
+      if (opts?.pending) extra.tags = PENDING_TAG;
+      const fields = signed(r.publicId, extra);
       return { provider: "cloudinary", url: `https://api.cloudinary.com/v1_1/${cloud}/${r.type}/upload`, fields, key, maxBytes };
     },
     async getDownloadUrl(key) {

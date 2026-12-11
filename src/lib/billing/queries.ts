@@ -1,5 +1,6 @@
-import { and, desc, eq, ilike, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
 import { listPriceRows, type DateRange } from "@/lib/admin/queries";
+import { searchWhere } from "@/lib/search-where";
 import { db, schema } from "@/lib/db/client";
 import { sumTotals, totalsText } from "@/lib/domain/estimate";
 import { balanceDue, draftLines, formatInvoiceCode, invoiceStatus, invoiceTotal, type BillKit, type BillOrder, type InvoiceLine, type InvoiceStatus } from "@/lib/domain/invoice";
@@ -48,7 +49,6 @@ const dayText = (col: unknown, stamp = false) => {
   const d = stamp ? sql`(${col} at time zone 'Asia/Karachi')` : sql`${col}`;
   return sql`to_char(${d}, ${DAY_FORMATS})`;
 };
-const like = (q?: string) => { const t = q?.trim().replace(/[%_\\]/g, (c) => `\\${c}`); return t ? `%${t}%` : null; };
 
 export type ListQuery = { customerId?: string; q?: string; range?: DateRange; offset?: number };
 
@@ -61,9 +61,9 @@ const piecesSql = sql<number>`(select coalesce(sum((x->>'pieces')::int), 0) from
 
 /** A page of orders not invoiced yet: every customer's (Billing) or one customer's; search on order no. and customer. */
 export async function notInvoicedPage(p: ListQuery = {}): Promise<{ rows: BillableOrder[]; total: number }> {
-  const q = like(p.q), from = since(p.range);
+  const from = since(p.range);
   const where = and(isNull(orderEstimate.invoiceId), p.customerId ? eq(orderEstimate.customerId, p.customerId) : undefined,
-    q ? or(ilike(orderEstimate.orderCode, q), ilike(customer.clubName, q), sql`${dayText(orderEstimate.createdAt, true)} ilike ${q}`) : undefined,
+    searchWhere(p.q, { codes: [orderEstimate.orderCode], prefixes: ["OR"], text: [customer.clubName], dates: [dayText(orderEstimate.createdAt, true)] }),
     from ? sql`${orderEstimate.createdAt} >= ${from}::date` : undefined);
   const rows = await db().select({
     code: orderEstimate.orderCode, customerId: orderEstimate.customerId, customer: customer.clubName, at: orderEstimate.createdAt,
@@ -83,14 +83,13 @@ const billable = (r: { code: string; customerId: string; customer: string; at: D
  * list (owner 2026-12-10: 1000+ orders): searched on the server (order no.), BILLING_PAGE at a time, oldest first.
  */
 export async function billablePage(customerId: string, currency: Currency, p: { q?: string; offset?: number } = {}): Promise<{ rows: BillableOrder[]; total: number }> {
-  const q = like(p.q);
   const rows = await db().select({
     code: orderEstimate.orderCode, customerId: orderEstimate.customerId, customer: customer.clubName, at: orderEstimate.createdAt,
     totals: orderEstimate.totals, unpriced: orderEstimate.unpriced, pieces: piecesSql, n: sql<number>`count(*) over ()`.mapWith(Number),
   }).from(orderEstimate).innerJoin(customer, eq(customer.id, orderEstimate.customerId))
     .where(and(eq(orderEstimate.customerId, customerId), isNull(orderEstimate.invoiceId),
       sql`(${orderEstimate.totals} ? ${currency} or ${orderEstimate.totals} = '{}'::jsonb)`,
-      q ? or(ilike(orderEstimate.orderCode, q), sql`${dayText(orderEstimate.createdAt, true)} ilike ${q}`) : undefined))
+      searchWhere(p.q, { codes: [orderEstimate.orderCode], prefixes: ["OR"], dates: [dayText(orderEstimate.createdAt, true)] })))
     .orderBy(orderEstimate.createdAt, orderEstimate.orderCode).limit(BILLING_PAGE).offset(p.offset ?? 0);
   return { rows: rows.map(billable), total: rows[0]?.n ?? 0 };
 }
@@ -145,23 +144,32 @@ export async function invoiceDraft(customerId: string, codes: string[], currency
 export type InvoiceRow = {
   id: string; code: string; customerId: string; customer: string; date: string; currency: Currency;
   total: number; advance: number; paid: number; balance: number; status: InvoiceStatus; orders: string;
+  /** When it was paid (owner 2026-12-10: open a row with ">" to see it), oldest first. */
+  paidOn: { date: string; amount: number }[];
 };
 
 const invoiceCols = {
   id: invoice.id, code: invoice.code, customerId: invoice.customerId, customer: customer.clubName, issuedOn: invoice.issuedOn,
   currency: invoice.currency, total: invoice.total, advance: invoice.advance, paid: invoice.paid,
   orders: sql<string>`coalesce((select string_agg(e.order_code, ', ' order by e.order_code) from order_estimate e where e.invoice_id = ${invoice.id}), '')`,
+  pays: sql<{ d: string; a: number }[]>`coalesce((select json_agg(json_build_object('d', p.paid_on, 'a', p.amount) order by p.paid_on, p.created_at) from payment p where p.invoice_id = ${invoice.id}), '[]'::json)`,
 };
-const toRow = (fmt: (d: string) => string) => (r: { id: string; code: string; customerId: string; customer: string; issuedOn: string; currency: Currency; total: number; advance: number; paid: number; orders: string }): InvoiceRow => ({
+const toRow = (fmt: (d: string) => string) => (r: { id: string; code: string; customerId: string; customer: string; issuedOn: string; currency: Currency; total: number; advance: number; paid: number; orders: string; pays: { d: string; a: number }[] }): InvoiceRow => ({
   id: r.id, code: r.code, customerId: r.customerId, customer: r.customer, date: fmt(r.issuedOn), currency: r.currency,
   total: r.total, advance: r.advance, paid: r.paid, balance: balanceDue(r.total, r.advance, r.paid), status: invoiceStatus(r.total, r.advance, r.paid), orders: r.orders,
+  paidOn: (r.pays ?? []).map((x) => ({ date: fmt(x.d), amount: x.a })),
 });
 
 /** A page of invoices, newest first; search on invoice no., customer and order no. */
 export async function invoicePage(p: ListQuery = {}): Promise<{ rows: InvoiceRow[]; total: number }> {
-  const q = like(p.q), from = since(p.range);
+  const from = since(p.range);
   const where = and(p.customerId ? eq(invoice.customerId, p.customerId) : undefined,
-    q ? or(ilike(invoice.code, q), ilike(customer.clubName, q), sql`exists (select 1 from order_estimate e where e.invoice_id = ${invoice.id} and e.order_code ilike ${q})`, sql`${dayText(invoice.issuedOn)} ilike ${q}`) : undefined,
+    searchWhere(p.q, {
+      codes: [invoice.code], prefixes: ["INV", "OR"], text: [customer.clubName], dates: [dayText(invoice.issuedOn)],
+      // An order number finds its invoice (exact, or a word inside it).
+      codeSql: (codes) => sql`exists (select 1 from order_estimate e where e.invoice_id = ${invoice.id} and (e.order_code in ${codes} or ${sql.join(codes.map((c) => sql`e.order_code like ${`${c}-%`}`), sql` or `)}))`,
+      wordSql: (l) => sql`exists (select 1 from order_estimate e where e.invoice_id = ${invoice.id} and e.order_code ilike ${l})`,
+    }),
     from ? sql`${invoice.issuedOn} >= ${from}::date` : undefined);
   const rows = await db().select({ ...invoiceCols, n: sql<number>`count(*) over ()`.mapWith(Number) })
     .from(invoice).innerJoin(customer, eq(customer.id, invoice.customerId)).where(where)
@@ -210,9 +218,9 @@ export type PaymentRow = { id: string; date: string; invoice: string; customer: 
 
 /** A page of payments, newest first; search on invoice no., customer and method. */
 export async function paymentPage(p: ListQuery = {}): Promise<{ rows: PaymentRow[]; total: number }> {
-  const q = like(p.q), from = since(p.range);
+  const from = since(p.range);
   const where = and(p.customerId ? eq(invoice.customerId, p.customerId) : undefined,
-    q ? or(ilike(invoice.code, q), ilike(customer.clubName, q), ilike(payment.method, q), sql`${dayText(payment.paidOn)} ilike ${q}`) : undefined,
+    searchWhere(p.q, { codes: [invoice.code], prefixes: ["INV"], text: [customer.clubName, payment.method], dates: [dayText(payment.paidOn)] }),
     from ? sql`${payment.paidOn} >= ${from}::date` : undefined);
   const rows = await db().select({
     id: payment.id, paidOn: payment.paidOn, invoice: invoice.code, customer: customer.clubName, amount: payment.amount, currency: invoice.currency,
@@ -313,9 +321,9 @@ const toProof = (r: { paidOn: string; createdAt: Date } & Omit<ProofRow, "date" 
  */
 export async function proofPage(p: ListQuery & { status?: ProofStatus }): Promise<{ rows: ProofRow[]; total: number }> {
   const P = schema.paymentProof;
-  const q = like(p.q), from = since(p.range);
+  const from = since(p.range);
   const where = and(p.customerId ? eq(P.customerId, p.customerId) : undefined, p.status ? eq(P.status, p.status) : undefined,
-    q ? or(ilike(customer.clubName, q), ilike(P.reference, q), sql`${dayText(P.paidOn)} ilike ${q}`) : undefined,
+    searchWhere(p.q, { text: [customer.clubName, P.reference], dates: [dayText(P.paidOn)] }),
     from ? sql`${P.createdAt} >= ${from}::date` : undefined);
   const rows = await db().select({ ...proofCols, n: sql<number>`count(*) over ()`.mapWith(Number) })
     .from(P).innerJoin(customer, eq(customer.id, P.customerId)).where(where)

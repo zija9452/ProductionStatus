@@ -57,6 +57,16 @@ export async function requireAdmin(path?: string) {
 }
 
 /**
+ * Administration's pages and actions other than Product ▾ (owner 2026-12-11): a Super Admin only; an Admin is sent to
+ * Overview.
+ */
+export async function requireSuperAdmin(path?: string) {
+  const r = await requireAdmin(path);
+  if (!r.user.superAdmin) redirect("/app/overview");
+  return r;
+}
+
+/**
  * Staff pages and actions. With `path`, users who may not open it are sent to their own default page.
  */
 export async function requireStaff(path?: string) {

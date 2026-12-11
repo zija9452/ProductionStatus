@@ -1,5 +1,7 @@
-import { and, asc, eq, ilike, inArray, or, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { db, schema } from "@/lib/db/client";
+import { searchWhere } from "@/lib/search-where";
+import { REQUEST_PREFIXES } from "@/lib/domain/search";
 import { articlePictures, articleVersion } from "@/lib/domain/articles";
 import { withUrl } from "./queries";
 import { itemTitle, WAITING_LIMIT } from "@/lib/domain/request";
@@ -30,11 +32,10 @@ export async function waitingCount(): Promise<number> {
  * oldest first, at most WAITING_LIMIT. Only counts are read here; the articles load for the one request chosen.
  */
 export async function searchWaiting(q: string): Promise<WaitingRequest[]> {
-  const like = `%${q.trim().replace(/[%_\\]/g, (c) => `\\${c}`)}%`;
   const waiting = sql<number>`(select count(*)::int from ${requestItem} i where i.request_id = "request"."id" and i.stage = 'client')`;
   return db().select({ code: request.code, title: request.title, customerName: customer.clubName, waiting })
     .from(request).innerJoin(customer, eq(customer.id, request.customerId))
-    .where(and(waitingWhere, q.trim() ? or(ilike(customer.clubName, like), ilike(request.code, like), ilike(request.title, like)) : undefined))
+    .where(and(waitingWhere, searchWhere(q, { codes: [request.code], prefixes: REQUEST_PREFIXES, text: [customer.clubName, request.title] })))
     .orderBy(asc(request.updatedAt)).limit(WAITING_LIMIT);
 }
 

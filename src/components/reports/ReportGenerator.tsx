@@ -13,6 +13,7 @@ import { checkRange, daysIn, PDF_MAX_DAYS, todayPk } from "@/lib/domain/report-r
 import type { ReportBoxOption } from "@/lib/reports/shipment-report";
 import type { ShipmentPlanData } from "@/lib/reports/shipment-plan";
 import { PlanSummary, ShipmentPlanPicker } from "./ShipmentPlanPicker";
+import { matchesSearch } from "@/lib/domain/search";
 
 type Format = "pdf" | "xlsx";
 type Report = "shipment" | "pending" | "plan";
@@ -139,7 +140,7 @@ export function ReportGenerator() {
   const customerName = customers?.find((c) => c.id === customerId)?.name ?? "";
   const shownBoxes = (boxes ?? []).filter((b) => {
     const f = findBox.trim().toLowerCase();
-    return !f || b.code.toLowerCase().includes(f) || `box # ${b.boxNo}`.includes(f) || String(b.boxNo) === f;
+    return !f || matchesSearch(f, [b.code], [`box # ${b.boxNo}`], ["SH"]) || String(b.boxNo) === f;
   });
   const isShipment = report === "shipment";
   const isPlan = report === "plan";

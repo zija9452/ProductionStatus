@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { check, integer, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { check, index, integer, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import { user } from "./auth.ts";
 
 /** One club/company per customer user. */
@@ -30,4 +30,6 @@ export const customer = pgTable("customer", {
   check("customer_currency", sql`${t.currency} in ('USD', 'PKR')`),
   check("customer_rush_currency", sql`${t.rushCurrency} in ('USD', 'PKR')`),
   check("customer_rush", sql`(${t.rushKind} is null and ${t.rushValue} is null) or (${t.rushKind} in ('flat', 'percent') and ${t.rushValue} > 0)`),
+  // Search boxes (owner 2026-12-11): trigram indexes keep "contains" searches fast on big tables (pg_trgm).
+  index("customer_club_name_trgm").using("gin", t.clubName.op("gin_trgm_ops")),
 ]);

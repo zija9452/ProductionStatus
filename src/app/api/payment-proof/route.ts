@@ -20,7 +20,7 @@ export async function GET(req: Request) {
     if (u.kind === "customer") {
       mine = (await db().query.customer.findFirst({ where: eq(schema.customer.userId, u.id) }))?.id;
       if (!mine) return text("Not allowed", 403);
-    } else if ((await getActiveRole(u)) !== "admin") return text("Not allowed", 403);
+    } else if ((await getActiveRole(u)) !== "admin" || !u.superAdmin) return text("Not allowed", 403); // Billing: Super Admin only (owner 2026-12-11)
     const p = await proofById(id.data, mine);
     if (!p) return text("Not found.", 404);
     const url = await storageFor(p.fileProvider as ProviderName).getDownloadUrl(p.fileKey, 600);

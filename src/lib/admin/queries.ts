@@ -8,7 +8,7 @@ import type { ProviderName } from "@/lib/storage/provider";
 import type { PrintLists } from "@/lib/domain/printing";
 import { fabricLabel, type FabricChoice } from "@/lib/domain/products";
 import type { TransferLists } from "@/lib/domain/transfer";
-const { user, account, customer, category, articleGroup, part, style, customerStyle, customerFabric, panelSize, garmentWeight, fabric, machine, courier, employee, department, printOption, paperSize, paperGsm, customerDoc, priceRow, orderEstimate, termsVersion, companyTerms, adminLog } = schema;
+const { user, account, customer, category, articleGroup, part, style, customerStyle, customerFabric, panelSize, garmentWeight, fabric, machine, courier, garmentSize, employee, department, printOption, paperSize, paperGsm, customerDoc, priceRow, orderEstimate, termsVersion, companyTerms, adminLog } = schema;
 
 /** Order 1, 2, 3… first; an Order left at 0 (not set) goes last (owner 2026-10-27). */
 export const byOrder = (col: AnyColumn) => [sql`${col} = 0`, asc(col)];
@@ -28,7 +28,7 @@ export type LogRow = Awaited<ReturnType<typeof logsFor>>[number];
 export async function listStaff() {
   return db().select({
     id: user.id, name: user.name, username: user.username, email: user.contactEmail, roles: user.roles,
-    department: user.department, status: user.status, createdAt: user.createdAt,
+    department: user.department, superAdmin: user.superAdmin, status: user.status, createdAt: user.createdAt,
     // Spec 019 (FR-030): when this account's device last sent offline work, and how much of it was not applied.
     // "user"."id" written out: inside a sub-select a bare "id" means offline_op.id (a uuid), which broke the page.
     lastSync: sql<string | null>`(select max(o.synced_at) from offline_op o where o.user_id = "user"."id")`,
@@ -121,6 +121,10 @@ export async function orderFabrics(customerId: string, withGlobal = false): Prom
 }
 
 export const listCouriers = () => db().select().from(courier).orderBy(...byOrder(courier.sortOrder), asc(courier.name));
+/** The Sizes tab (owner 2026-12-11): one list for every style, in order. */
+export const listSizes = () => db().select().from(garmentSize).orderBy(...byOrder(garmentSize.sortOrder), asc(garmentSize.name));
+/** The active sizes' names, in order: the columns of every style's Width & Height and Ready Garment Weight grid. */
+export const activeSizeNames = async () => (await listSizes()).filter((z) => z.active).map((z) => z.name);
 export const listMachines = () => db().select().from(machine).orderBy(...byOrder(machine.sortOrder), asc(machine.name));
 /** Departments for Employees (owner 2026-11-14), in Admin's order, with how many employees each has. */
 export async function listDepartments() {
@@ -271,7 +275,7 @@ export async function listStyles(owner: CatalogOwner = null) {
     return {
       key: s.id, categoryId: s.articleId, groupId, groupName: group, productName: product,
       productLabel: group ? `${group} · ${product}` : product, name: s.name, active: s.active, sortOrder: s.sortOrder,
-      patterns: s.patterns, sizes: s.sizes, mockups, specs, photos, pattern: mockups[0] ?? null, chart: specs[0] ?? null,
+      patterns: s.patterns, mockups, specs, photos, pattern: mockups[0] ?? null, chart: specs[0] ?? null,
     };
   }));
 }
@@ -320,7 +324,7 @@ export type CustomerFabricRow = Awaited<ReturnType<typeof listCustomerFabrics>>[
 
 /**
  * Width & Height (spec 017): each style of one owner with its panels × sizes and the inches saved for them, in the
- * Styles order. Only the style's current panels and sizes are returned.
+ * Styles order. Only the style's panels and the active sizes (Sizes tab) are returned.
  */
 export async function listPanelSizes(owner: CatalogOwner = null) {
   const styles = await db().select({ s: style, product: category.name, group: articleGroup.name }).from(style)
@@ -329,10 +333,10 @@ export async function listPanelSizes(owner: CatalogOwner = null) {
     .where(ownedBy(category.customerId, owner))
     .orderBy(...byOrder(category.sortOrder), asc(category.name), ...byOrder(style.sortOrder), asc(style.name));
   const ids = styles.map((r) => r.s.id);
-  const cells = ids.length ? await db().select().from(panelSize).where(inArray(panelSize.styleId, ids)) : [];
+  const [cells, sizes] = await Promise.all([ids.length ? db().select().from(panelSize).where(inArray(panelSize.styleId, ids)) : [], activeSizeNames()]);
   return styles.map(({ s, product, group }) => ({
-    styleId: s.id, label: `${group ? `${group} · ` : ""}${product} · ${s.name}`, active: s.active, panels: s.patterns, sizes: s.sizes,
-    cells: cells.filter((c) => c.styleId === s.id && s.patterns.includes(c.panel) && s.sizes.includes(c.size))
+    styleId: s.id, label: `${group ? `${group} · ` : ""}${product} · ${s.name}`, active: s.active, panels: s.patterns, sizes,
+    cells: cells.filter((c) => c.styleId === s.id && s.patterns.includes(c.panel) && sizes.includes(c.size))
       .map((c) => ({ panel: c.panel, size: c.size, width: c.widthIn, height: c.heightIn })),
   }));
 }
@@ -354,13 +358,14 @@ export type WeightFabric = Awaited<ReturnType<typeof weightFabrics>>[number];
  * customer's) with the kg of one ready piece per fabric and size, and the fabrics it can be made in.
  */
 export async function listGarmentWeights(owner: CatalogOwner = null) {
-  const [styles, fabrics] = await Promise.all([
+  const [styles, fabrics, sizes] = await Promise.all([
     db().select({ s: style, product: category.name, group: articleGroup.name }).from(style)
       .innerJoin(category, eq(category.id, style.articleId))
       .leftJoin(articleGroup, eq(articleGroup.id, category.groupId))
       .where(ownedBy(category.customerId, owner))
       .orderBy(...byOrder(category.sortOrder), asc(category.name), ...byOrder(style.sortOrder), asc(style.name)),
     weightFabrics(owner),
+    activeSizeNames(),
   ]);
   const ids = styles.map((r) => r.s.id);
   const known = new Set(fabrics.map((f) => f.id));
@@ -368,8 +373,8 @@ export async function listGarmentWeights(owner: CatalogOwner = null) {
   return {
     fabrics,
     styles: styles.map(({ s, product, group }) => ({
-      styleId: s.id, label: `${group ? `${group} · ` : ""}${product} · ${s.name}`, active: s.active, sizes: s.sizes,
-      cells: cells.filter((c) => c.styleId === s.id && s.sizes.includes(c.size) && known.has(c.fabricId))
+      styleId: s.id, label: `${group ? `${group} · ` : ""}${product} · ${s.name}`, active: s.active, sizes,
+      cells: cells.filter((c) => c.styleId === s.id && sizes.includes(c.size) && known.has(c.fabricId))
         .map((c) => ({ fabricId: c.fabricId, size: c.size, kg: c.kg })),
     })),
   };

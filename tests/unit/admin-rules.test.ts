@@ -5,12 +5,16 @@ import {
 import { validateRoles } from "@/lib/domain/roles";
 
 describe("wouldRemoveAdmin", () => {
-  const admin = { roles: ["admin" as const], status: "active" as const };
-  it("disabling an admin removes admin power", () => expect(wouldRemoveAdmin(admin, { ...admin, status: "disabled" })).toBe(true));
-  it("changing an admin's role removes admin power", () => expect(wouldRemoveAdmin(admin, { roles: ["cutting"], status: "active" })).toBe(true));
+  const admin = { roles: ["admin" as const], status: "active" as const, superAdmin: true };
+  const cutting = { roles: ["cutting" as const], status: "active" as const, superAdmin: false };
+  it("disabling a Super Admin removes admin power", () => expect(wouldRemoveAdmin(admin, { ...admin, status: "disabled" })).toBe(true));
+  it("changing a Super Admin's role removes admin power", () => expect(wouldRemoveAdmin(admin, cutting)).toBe(true));
+  // Owner 2026-12-11: Super Admin → Admin takes Administration away, so the last Super Admin cannot do it.
+  it("making a Super Admin a plain Admin does", () => expect(wouldRemoveAdmin(admin, { ...admin, superAdmin: false })).toBe(true));
   it("renaming an admin does not", () => expect(wouldRemoveAdmin(admin, admin)).toBe(false));
-  it("changes to non-admins never do", () =>
-    expect(wouldRemoveAdmin({ roles: ["cutting"], status: "active" }, { roles: ["cutting"], status: "disabled" })).toBe(false));
+  it("changes to non-admins never do", () => expect(wouldRemoveAdmin(cutting, { ...cutting, status: "disabled" })).toBe(false));
+  it("changes to a plain Admin never do", () =>
+    expect(wouldRemoveAdmin({ ...admin, superAdmin: false }, { ...admin, superAdmin: false, status: "disabled" })).toBe(false));
 });
 
 describe("role options", () => {
@@ -21,10 +25,13 @@ describe("role options", () => {
     expect(roleOptionLabel("filing-both")).toBe("Filing Incharge + Designer");
     expect(roleOptionLabel("mockup-designer")).toBe("Mockup Designer");
     expect(roleOptionLabel("cutting")).toBe("Cutting");
+    expect(roleOptionLabel("super-admin")).toBe("Super Admin");
+    expect(roleOptionLabel("admin")).toBe("Admin");
   });
   it("finds the option of stored roles in any order", () => {
     expect(roleOptionOf(["designer", "incharge"], "filing")).toBe("filing-both");
     expect(roleOptionOf(["admin"], null)).toBe("admin");
+    expect(roleOptionOf(["admin"], null, true)).toBe("super-admin");
   });
 });
 

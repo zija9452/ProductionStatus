@@ -1,11 +1,11 @@
 import { Suspense } from "react";
 import { BillingView } from "@/components/billing/BillingView";
 import { ListSkeleton } from "@/components/ui/Loaders";
-import { requireAdmin } from "@/lib/auth/guards";
+import { requireSuperAdmin } from "@/lib/auth/guards";
 import * as B from "@/lib/billing/queries";
 
 async function Body() {
-  await requireAdmin("/app/billing");
+  await requireSuperAdmin("/app/billing");
   const month = { range: "month" as const };
   const [cards, invoices, orders, payments, proofs] = await Promise.all([B.billingCards(), B.invoicePage(month), B.notInvoicedPage(month), B.paymentPage(month), B.proofPage({ status: "review" })]);
   return <BillingView cards={cards} first={{ invoices, orders, payments, proofs }} />;

@@ -13,6 +13,7 @@ import { Pill } from "@/components/ui/Pill";
 import { NET_ERROR } from "@/lib/domain/request";
 import { tookTime } from "@/lib/domain/change-history";
 import type { ChangeAsk, ChangeDone, TpAsk, TpDone } from "@/lib/requests/customer-approvals";
+import { matchesSearch } from "@/lib/domain/search";
 
 type Kind = "all" | "approve" | "changes" | "ordered" | "tp";
 type Done = "all" | "reopened" | "approved" | "declined" | "tp";
@@ -65,7 +66,7 @@ export function AfterApprovalChanges({ rows, resolved, empty, tp = [], tpDone = 
   };
   const names = [...(tab === "review" ? rows : resolved.rows), ...(tab === "review" ? tp : tpDone)].map((x) => x.customerName);
   const text = (x: { customerName: string; code: string; requestTitle: string; title?: string; article?: string }) =>
-    `${x.customerName} ${x.code} ${x.requestTitle} ${x.title ?? ""} ${x.article ?? ""}`.toLowerCase().includes(q.trim().toLowerCase());
+    matchesSearch(q, [x.code], [x.customerName, x.requestTitle, x.title, x.article]);
 
   return (
     <div className="flex flex-col gap-3">

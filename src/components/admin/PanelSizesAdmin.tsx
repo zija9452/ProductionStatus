@@ -40,7 +40,7 @@ function StyleGrid({ s }: { s: PanelSizeStyle }) {
   const filled = all.filter((c) => c.width.trim() && c.height.trim()).length;
 
   if (!s.panels.length || !s.sizes.length) {
-    return <Note>Add {!s.panels.length ? "the panels" : ""}{!s.panels.length && !s.sizes.length ? " and " : ""}{!s.sizes.length ? "the sizes" : ""} on the style first (Catalog → the style).</Note>;
+    return <Note>Add {!s.panels.length ? "the panels" : ""}{!s.panels.length && !s.sizes.length ? " and " : ""}{!s.sizes.length ? "the sizes" : ""} first ({!s.panels.length ? "Catalog → the style" : ""}{!s.panels.length && !s.sizes.length ? ", " : ""}{!s.sizes.length ? "the Sizes tab" : ""}).</Note>;
   }
   const input = "w-[4.5rem] rounded-md border border-line bg-surface px-1.5 py-1 text-right text-[13px] tabular-nums outline-none focus:border-accent";
   return (

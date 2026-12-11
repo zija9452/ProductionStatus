@@ -75,7 +75,8 @@ async function SizingSpecs({ customerId }: { customerId: string }) {
   // One entry per article and style that has a size chart (owner 2026-10-27: each style has its own).
   const products = (await customerCatalog(customerId)).flatMap((p) => p.styles
     .filter((s) => p.sizeCharts[s]?.length)
-    .map((s) => ({ id: `${p.id}|${s}`, label: `${p.label} · ${s}`, sizeCharts: p.sizeCharts[s] })));
+    // The Category first (owner 2026-12-11): the same article ("Jersey") can be in more than one Category.
+    .map((s) => ({ id: `${p.id}|${s}`, label: [p.groups[0]?.name, p.label, s].filter(Boolean).join(" · "), sizeCharts: p.sizeCharts[s] })));
   return (
     <>
       <p className="m-0 text-xs text-muted">Size charts for our articles and styles. Open one to see its measurements.</p>
@@ -122,7 +123,7 @@ async function TabBody({ tab }: { tab: string }) {
           </div>
         )}
         <RequestTable
-          rows={first.rows} total={first.total} type={type}
+          rows={first.rows} total={first.total} orderTotal={first.orderTotal} type={type}
           empty={
             <EmptyState
               icon={isM ? "pencil" : "box"}
@@ -144,7 +145,7 @@ async function TabBody({ tab }: { tab: string }) {
         const first = await listRequestPage({ customerId: customer.id });
         return (
           <RequestTable
-            rows={first.rows} total={first.total} withBar
+            rows={first.rows} total={first.total} orderTotal={first.orderTotal} withBar
             empty={<EmptyState title="Nothing in progress" text="Your mockups and orders show here with how far along they are." action={{ href: "/portal/mockup/new", label: "+ New mockup request" }} />}
           />
         );

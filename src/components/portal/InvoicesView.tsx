@@ -3,7 +3,9 @@
 import { useRef, useState, type ReactNode } from "react";
 import { awaitingRows, myInvoices, myProofs } from "@/app/(portal)/portal/[tab]/actions";
 import { PayProof, type Due } from "@/components/portal/PayProof";
+import { OpenToggle, PaidWhen, rowToggle } from "@/components/billing/PaidWhen";
 import { buttonClass } from "@/components/ui/button-class";
+import { fillScreen } from "@/components/ui/fill-screen";
 import { Select } from "@/components/ui/Field";
 import { FilterChips, SearchBox } from "@/components/ui/ListControls";
 import { PdfViewer } from "@/components/ui/PdfViewer";
@@ -34,21 +36,12 @@ const ProofPill = ({ s }: { s: ProofRow["status"] }) => <span className={`rounde
  */
 const SPLIT = "grid items-start gap-4 min-[1100px]:grid-cols-[300px_minmax(0,1fr)] min-[1100px]:items-stretch";
 const LIST = "flex min-w-0 flex-col min-[1100px]:min-h-0 min-[1100px]:overflow-y-auto min-[1100px]:pr-1";
-
-/** Sets the two columns' height to the rest of the screen, from where they start to its bottom (computers only). */
-function fill(el: HTMLDivElement | null) {
-  if (!el) return;
-  const wide = window.matchMedia("(min-width: 1100px)");
-  const size = () => {
-    if (!el.isConnected) return cleanup();
-    el.style.height = wide.matches ? `${Math.max(360, window.innerHeight - (el.getBoundingClientRect().top + window.scrollY) - 22)}px` : "";
-  };
-  const cleanup = () => { window.removeEventListener("resize", size); wide.removeEventListener("change", size); };
-  size();
-  window.addEventListener("resize", size);
-  wide.addEventListener("change", size);
-  return cleanup;
-}
+/**
+ * The search and date chips stay at the top while the list scrolls (owner 2026-12-11: at row 100 they still need to
+ * search). Phones: under the 56px phone header; tablets: under the 48px top bar (the page scrolls); computers: at the
+ * top of the list's own scroll box.
+ */
+const BAR = "sticky top-0 z-10 bg-surface py-1 phone:top-14 min-[821px]:max-[1099px]:top-12";
 
 const th = "border-b border-line px-3 py-2.5 text-left text-xs font-bold tracking-[.04em] text-muted uppercase";
 const td = "border-b border-line px-3 py-3 align-middle";
@@ -92,6 +85,9 @@ export function InvoicesView({ first, count, pieces, awaitingTotal, invoices, in
   /** After sending a slip: the newest ones again (the card shows the latest one's state). */
   const refreshSent = async () => { const r = await myProofs({}).catch(() => null); if (r) setSent(r); };
   const [open, setOpen] = useState<string | null>(null);
+  /** Invoices opened with ">" to see when they were paid (owner 2026-12-10). */
+  const [shown, setShown] = useState<ReadonlySet<string>>(new Set());
+  const flip = (id: string) => setShown((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const [inv, setInv] = useState(invoices);
   const [invLoading, setInvLoading] = useState(false);
   // Search and date chips on Invoices too (owner 2026-12-10), "This month" first like "Not Invoiced Yet".
@@ -173,7 +169,7 @@ export function InvoicesView({ first, count, pieces, awaitingTotal, invoices, in
             <span className="max-w-[420px] text-sm text-muted">We send the invoice after we review your orders. Orders without an invoice yet are under “Not Invoiced Yet”.</span>
           </div>
         ) : (
-        <div role="tabpanel" aria-label="Invoices" ref={fill} className={SPLIT}>
+        <div role="tabpanel" aria-label="Invoices" ref={fillScreen} className={SPLIT}>
           <Total label="Balance due" amount={owed.text} sub={`${owed.count} ${owed.count === 1 ? "invoice" : "invoices"} to pay`}
             note={owed.count ? "Paid us? Send the payment slip and we'll confirm it." : "All your invoices are paid. Thank you!"}
             action={<>
@@ -187,7 +183,7 @@ export function InvoicesView({ first, count, pieces, awaitingTotal, invoices, in
               )}
             </>} />
           <div className={`${LIST} gap-3`}>
-            <div className="flex flex-wrap items-center gap-2.5 max-sm:flex-nowrap">
+            <div className={`${BAR} flex flex-wrap items-center gap-2.5 max-sm:flex-nowrap`}>
               <div className="min-w-[220px] flex-1 max-sm:min-w-0"><SearchBox value={invQ} onChange={(v) => { setInvQ(v); reloadInvoices(v, invRange, 300); }} placeholder="Search invoices..." /></div>
               <div className="max-sm:hidden"><FilterChips options={RANGES} value={invRange} onChange={(k) => { setInvRange(k); reloadInvoices(invQ, k, 0); }} /></div>
               <Select aria-label="Date" value={invRange} onChange={(e) => { const k = e.target.value as DateRange; setInvRange(k); reloadInvoices(invQ, k, 0); }}
@@ -203,31 +199,34 @@ export function InvoicesView({ first, count, pieces, awaitingTotal, invoices, in
             ) : <>
             <ul className="m-0 hidden list-none flex-col gap-3 p-0 max-sm:flex">
               {inv.rows.map((r) => (
-                <li key={r.id} className="flex flex-col gap-3 rounded-xl border border-line bg-surface p-4">
+                <li key={r.id} onClick={rowToggle(() => flip(r.id))} className={`flex cursor-pointer flex-col gap-3 rounded-xl border bg-surface p-4 ${shown.has(r.id) ? "border-brand/40" : "border-line"}`}>
                   <div className="flex items-start justify-between gap-3">
-                    <span className="flex min-w-0 flex-col gap-0.5"><b>{r.code}</b><span className="text-xs text-muted">{r.date}{r.orders ? ` · ${r.orders}` : ""}</span></span>
+                    <span className="flex min-w-0 items-start gap-1"><OpenToggle open={shown.has(r.id)} code={r.code} onClick={() => flip(r.id)} />
+                      <span className="flex min-w-0 flex-col gap-0.5"><b className="whitespace-nowrap">{r.code}</b><span className="text-xs text-muted">{r.date}{r.orders ? ` · ${r.orders}` : ""}</span></span></span>
                     <span className="flex shrink-0 flex-col items-end"><b className="text-lg tabular-nums">{money(r.total, r.currency)}</b>{r.balance > 0 && <span className="text-xs text-muted">Due {money(r.balance, r.currency)}</span>}</span>
                   </div>
                   <span className="self-start"><Status s={r.status} /></span>
-                  <div className="grid grid-cols-2 gap-2">
+                  {shown.has(r.id) && <PaidWhen r={r} />}
+                  <div className="grid gap-2">
                     <button type="button" className={buttonClass("default", false, "w-full justify-center")} onClick={() => setOpen(r.code)}>View</button>
-                    <a href={`/api/invoice?code=${r.code}&download=1`} download className={buttonClass("default", false, "w-full justify-center no-underline")}>Download</a>
                   </div>
                 </li>
               ))}
             </ul>
-            <div className="overflow-x-auto rounded-xl border border-line bg-surface max-sm:hidden">
+            <div className="overflow-x-auto rounded-xl border border-line bg-surface max-sm:hidden min-[1100px]:flex-[1_0_auto]">
               <table className="w-full min-w-[600px] border-collapse text-sm">
                 <thead>
                   <tr>
-                    <th className={th}>Invoice</th><th className={th}>Date</th><th className={th}>Orders</th><th className={`${th} text-right`}>Total</th>
+                    <th className={`${th} w-10 !pr-0`}><span className="sr-only">Paid when</span></th><th className={th}>Invoice</th><th className={th}>Date</th><th className={th}>Orders</th><th className={`${th} text-right`}>Total</th>
                     <th className={`${th} text-right`}>Balance due</th><th className={th}>Status</th><th className={`${th} text-right`}><span className="sr-only">Actions</span></th>
                   </tr>
                 </thead>
-                <tbody>
-                  {inv.rows.map((r) => (
-                    <tr key={r.id} className="hover:bg-sunken/60 [&:last-child>td]:border-b-0">
-                      <td className={td}><button type="button" onClick={() => setOpen(r.code)} className="cursor-pointer bg-transparent p-0 font-semibold text-ink hover:underline">{r.code}</button></td>
+                {inv.rows.map((r) => (
+                  <tbody key={r.id} onClick={rowToggle(() => flip(r.id))}
+                    className={`cursor-pointer border-b border-line last:border-b-0 [&_td]:border-b-0 ${shown.has(r.id) ? "bg-sunken/50" : "hover:bg-sunken/60"}`}>
+                    <tr>
+                      <td className={`${td} !pr-0`}><OpenToggle open={shown.has(r.id)} code={r.code} onClick={() => flip(r.id)} /></td>
+                      <td className={td}><button type="button" onClick={() => setOpen(r.code)} className="cursor-pointer bg-transparent p-0 font-semibold whitespace-nowrap text-ink hover:underline">{r.code}</button></td>
                       <td className={`${td} whitespace-nowrap text-muted`}>{r.date}</td>
                       <td className={`${td} max-w-[180px] truncate text-muted`} title={r.orders}>{r.orders || "Opening balance"}</td>
                       <td className={`${td} text-right font-semibold tabular-nums`}>{money(r.total, r.currency)}</td>
@@ -236,12 +235,12 @@ export function InvoicesView({ first, count, pieces, awaitingTotal, invoices, in
                       <td className={`${td} text-right whitespace-nowrap`}>
                         <span className="inline-flex gap-1.5">
                           <button type="button" className={buttonClass("default", true)} onClick={() => setOpen(r.code)}>View</button>
-                          <a href={`/api/invoice?code=${r.code}&download=1`} download className={buttonClass("default", true, "no-underline")}>Download</a>
                         </span>
                       </td>
                     </tr>
+                    {shown.has(r.id) && <tr><td className={td} /><td className={`${td} !pt-0 !pb-3.5`} colSpan={7}><PaidWhen r={r} /></td></tr>}
+                    </tbody>
                   ))}
-                </tbody>
               </table>
             </div>
             {inv.rows.length < inv.total && <div ref={invEndRef} className="py-2 text-center text-xs text-muted"><MoreNote count={inv.rows.length} total={inv.total} /></div>}
@@ -251,7 +250,7 @@ export function InvoicesView({ first, count, pieces, awaitingTotal, invoices, in
         )
       ) : (
         // On a computer the summary on the left, the search and list on the right (owner 2026-12-09); smaller screens: one column.
-        <div role="tabpanel" aria-label="Not Invoiced Yet" ref={count > 0 ? fill : undefined} className={count > 0 ? SPLIT : "flex flex-col gap-4"}>
+        <div role="tabpanel" aria-label="Not Invoiced Yet" ref={count > 0 ? fillScreen : undefined} className={count > 0 ? SPLIT : "flex flex-col gap-4"}>
           {/* The total only once there is something to add up (owner 2026-12-09: not a second empty message). */}
           {count > 0 && <Total label="Not Invoiced Yet" amount={awaitingTotal}
             sub={`${count} ${count === 1 ? "order" : "orders"} · ${pieces} ${pieces === 1 ? "piece" : "pieces"}`}
@@ -260,7 +259,7 @@ export function InvoicesView({ first, count, pieces, awaitingTotal, invoices, in
           {/* Search and date chips once there are orders (owner 2026-12-09: 1000+ rows). */}
           {count > 0 && (
             // Phones (owner 2026-12-09: mobile friendly): search and a date dropdown on one line; bigger screens: the chips.
-            <div className="flex flex-wrap items-center gap-2.5 max-sm:flex-nowrap">
+            <div className={`${BAR} flex flex-wrap items-center gap-2.5 max-sm:flex-nowrap`}>
               <div className="min-w-[220px] flex-1 max-sm:min-w-0"><SearchBox value={q} onChange={(v) => { setQ(v); reload(v, range, 300); }} placeholder="Search orders..." /></div>
               <div className="max-sm:hidden"><FilterChips options={RANGES} value={range} onChange={(k) => { setRange(k); reload(q, k, 0); }} /></div>
               <Select aria-label="Date" value={range} onChange={(e) => { const k = e.target.value as DateRange; setRange(k); reload(q, k, 0); }}
@@ -301,7 +300,7 @@ export function InvoicesView({ first, count, pieces, awaitingTotal, invoices, in
               ))}
             </ul>
             {/* Tablets and computers: the list as a table. */}
-            <div className="overflow-x-auto rounded-xl border border-line bg-surface max-sm:hidden">
+            <div className="overflow-x-auto rounded-xl border border-line bg-surface max-sm:hidden min-[1100px]:flex-[1_0_auto]">
               <table className="w-full min-w-[560px] border-collapse text-sm">
                 <thead>
                   <tr>
@@ -312,7 +311,7 @@ export function InvoicesView({ first, count, pieces, awaitingTotal, invoices, in
                 <tbody>
                   {awaiting.map((r) => (
                     <tr key={r.code} className="hover:bg-sunken/60 [&:last-child>td]:border-b-0">
-                      <td className={td}><button type="button" onClick={() => setOpen(r.code)} className="cursor-pointer bg-transparent p-0 font-semibold text-ink hover:underline">{r.code}</button></td>
+                      <td className={td}><button type="button" onClick={() => setOpen(r.code)} className="cursor-pointer bg-transparent p-0 font-semibold whitespace-nowrap text-ink hover:underline">{r.code}</button></td>
                       <td className={`${td} text-muted`}>{r.date}</td>
                       <td className={`${td} text-center tabular-nums text-muted`}>{r.articles}</td>
                       <td className={`${td} text-center tabular-nums text-muted`}>{r.pieces}</td>

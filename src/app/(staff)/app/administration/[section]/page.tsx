@@ -6,6 +6,10 @@ import { GarmentWeightsAdmin } from "@/components/admin/GarmentWeightsAdmin";
 import { CustomersAdmin } from "@/components/admin/CustomersAdmin";
 import { MachinesAdmin } from "@/components/admin/MachinesAdmin";
 import { CouriersAdmin } from "@/components/admin/CouriersAdmin";
+import { SizesAdmin } from "@/components/admin/SizesAdmin";
+import { CustomerCatalogAdmin } from "@/components/admin/CustomerCatalogAdmin";
+import { CustomerPicker } from "@/components/admin/CustomerPicker";
+import { Note } from "@/components/ui/Field";
 import { EmployeesAdmin, PrintingAdmin } from "@/components/admin/ProductionAdmin";
 import { PRINT_KINDS } from "@/lib/domain/printing";
 import { TRANSFER_KINDS } from "@/lib/domain/transfer";
@@ -24,7 +28,7 @@ import { listShortfallReasons } from "@/app/(staff)/app/administration/shortfall
 import { listInstructions } from "@/app/(staff)/app/administration/instruction-actions";
 import { folderPinInfo } from "@/app/(staff)/app/folder-actions";
 
-async function Body({ section, meId, dept }: { section: AdminSection; meId: string; dept: string }) {
+async function Body({ section, meId, dept, pick }: { section: AdminSection; meId: string; dept: string; pick: string }) {
   switch (section) {
     case "users": return <UsersAdmin rows={await Q.listStaff()} meId={meId} />;
     case "customers": return <CustomersAdmin rows={await Q.listCustomers()} />;
@@ -32,6 +36,20 @@ async function Body({ section, meId, dept }: { section: AdminSection; meId: stri
     case "catalog": {
       const [rows, groups, products] = await Promise.all([Q.listStyles(), Q.listGroups(), Q.listCategories()]);
       return <StylesAdmin rows={rows} groups={groups} products={products} />;
+    }
+    case "sizes": return <SizesAdmin rows={await Q.listSizes()} />;
+    // Owner 2026-12-11: pick a customer, then the same list and form as Customers → the customer → Catalog (same data).
+    case "size-specs": {
+      const customers = (await Q.listCustomers()).flatMap((c) => (c.customerId ? [{ id: c.customerId, name: c.clubName ?? c.email }] : []))
+        .sort((a, b) => a.name.localeCompare(b.name));
+      const c = customers.find((x) => x.id === pick);
+      return (
+        <>
+          <CustomerPicker customers={customers} value={c?.id ?? ""} />
+          {c ? <CustomerCatalogAdmin key={c.id} rows={await Q.listCustomerStyles(c.id)} customerId={c.id} />
+            : <Note>Choose a customer to see their styles and add their size specs.</Note>}
+        </>
+      );
     }
     case "fabrics": return <FabricsAdmin rows={await Q.listFabrics()} />;
     case "width-height": return <PanelSizesAdmin rows={await Q.listPanelSizes()} />;
@@ -63,13 +81,14 @@ async function Section({ params, searchParams }: PageProps<"/app/administration/
   // Departments: one department's workers at a time, picked in the sidebar (owner 2026-11-14).
   const sp = await searchParams;
   const dept = typeof sp.dept === "string" ? sp.dept : "";
+  const pick = typeof sp.customer === "string" ? sp.customer : "";
   const { user } = await requireAdmin(`/app/administration/${section}`);
   // The old Categories / Products / Styles addresses open Catalog (owner 2026-11-24).
   if (OLD_CATALOG_SECTIONS.includes(section)) redirect("/app/administration/catalog");
   if (!ADMIN_SECTIONS.some((s) => s.section === section)) notFound();
   return (
     <>
-      <Body section={section as AdminSection} meId={user.id} dept={dept} />
+      <Body section={section as AdminSection} meId={user.id} dept={dept} pick={pick} />
     </>
   );
 }

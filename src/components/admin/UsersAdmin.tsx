@@ -14,7 +14,7 @@ import { AdminList, Section, useRun } from "./AdminList";
 export const StatusPill = ({ status }: { status: "active" | "disabled" }) =>
   status === "active" ? <Pill tone="ok">Active</Pill> : <Pill tone="bad">Disabled</Pill>;
 
-const roleLabel = (r: StaffRow) => roleOptionLabel(roleOptionOf(r.roles, r.department));
+const roleLabel = (r: StaffRow) => roleOptionLabel(roleOptionOf(r.roles, r.department, r.superAdmin));
 
 const COLUMNS: Column<StaffRow>[] = [
   { key: "name", header: "Name", cell: (r) => r.name },
@@ -111,7 +111,7 @@ function NewUser({ close }: { close: () => void }) {
 
 function EditUser({ row, meId }: { row: StaffRow; meId: string }) {
   const { run, error, pending } = useRun();
-  const [f, setF] = useState({ name: row.name, username: row.username ?? "", email: row.email ?? "", role: roleOptionOf(row.roles, row.department) });
+  const [f, setF] = useState({ name: row.name, username: row.username ?? "", email: row.email ?? "", role: roleOptionOf(row.roles, row.department, row.superAdmin) });
   const [pw, setPw] = useState("");
   return (
     <>

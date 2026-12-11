@@ -5,7 +5,7 @@ import { invoicePdf } from "@/lib/reports/invoice-pdf";
 
 const inv: InvoiceDoc = {
   id: "x", code: "INV-00001", customerId: "c", customer: "Lahore Lions FC", date: "Dec 10, 2026", currency: "USD",
-  total: 31600, advance: 5000, paid: 10000, balance: 16600, previous: 20000, status: "partly", orders: "OR-00001, OR-00002",
+  total: 31600, advance: 5000, paid: 10000, balance: 16600, previous: 20000, status: "partly", orders: "OR-00001, OR-00002", paidOn: [],
   note: "Thank you for the order.", contact: "Ali Khan", phone: "+92 300 0000000", email: "club@example.com",
   lines: [
     { kind: "kit", description: "Kit · Jersey + Shorts (OR-00001-1 + OR-00001-2) · M, L", orderCode: "OR-00001", qty: 10, unit: 2000 },

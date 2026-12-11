@@ -1,4 +1,4 @@
-import { ADMIN_SECTIONS, CUSTOMER_TABS, navFor, OLD_CATALOG_SECTIONS, PORTAL_TABS } from "./nav";
+import { ADMIN_SECTIONS, CUSTOMER_TABS, navFor, OLD_CATALOG_SECTIONS, PORTAL_TABS, PRODUCT_SECTIONS } from "./nav";
 import type { Department, Role, UserKind } from "./roles";
 
 export type AccessUser = {
@@ -6,6 +6,8 @@ export type AccessUser = {
   roles: Role[];
   department: Department | null;
   status: "active" | "disabled";
+  /** Super Admin (owner 2026-12-11): an Admin who also has Administration; others have only its Product pages. */
+  superAdmin?: boolean;
 };
 
 /** Pages every staff role may open in addition to its sidebar items. */
@@ -34,6 +36,12 @@ export function canAccess(user: AccessUser, activeRole: Role, path: string): boo
   if (clean.startsWith("/app")) {
     if (user.kind !== "staff") return false;
     const page = clean.slice("/app/".length);
+    // Administration: all of it for a Super Admin; an Admin has only Product ▾'s pages (owner 2026-12-11).
+    if (activeRole === "admin" && !user.superAdmin && (page === "administration" || page.startsWith("administration/"))) {
+      return PRODUCT_SECTIONS.some((s) => `administration/${s}` === page);
+    }
+    // Billing is for the Super Admin only (owner 2026-12-11).
+    if (activeRole === "admin" && !user.superAdmin && (page === "billing" || page.startsWith("billing/"))) return false;
     if (navFor(activeRole, user.department).some((n) => n.page === page)) return true;
     if (activeRole === "admin" && page.startsWith("administration/")) {
       if (ADMIN_SECTIONS.some((s) => `administration/${s.section}` === page)) return true;

@@ -30,7 +30,7 @@ const existing = await db.query.user.findFirst({ where: eq(schema.user.username,
 
 if (existing) {
   await db.update(schema.user)
-    .set({ kind: "staff", roles: ["admin"], department: null, status: "active", passwordEnc })
+    .set({ kind: "staff", roles: ["admin"], superAdmin: true, department: null, status: "active", passwordEnc })
     .where(eq(schema.user.id, existing.id));
   const updated = await db.update(schema.account).set({ password: hash })
     .where(and(eq(schema.account.userId, existing.id), eq(schema.account.providerId, "credential"))).returning();
@@ -42,7 +42,7 @@ if (existing) {
   const id = randomUUID();
   await db.insert(schema.user).values({
     id, name: "Admin", email: staffEmail(username), emailVerified: true, username, displayUsername: username,
-    kind: "staff", roles: ["admin"], department: null, passwordEnc,
+    kind: "staff", roles: ["admin"], superAdmin: true, department: null, passwordEnc,
   });
   await db.insert(schema.account).values({ id: randomUUID(), accountId: id, providerId: "credential", userId: id, password: hash });
   console.log(`Main admin "${username}" created. Log in at /staff/login.`);

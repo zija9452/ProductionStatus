@@ -1,5 +1,5 @@
 import { Suspense, type ReactNode } from "react";
-import { AppShell } from "@/components/ui/AppShell";
+import { AppShell, type SideItem } from "@/components/ui/AppShell";
 import { staffIcon } from "@/components/ui/nav-icons";
 import { NotificationBell } from "@/components/ui/NotificationBell";
 import { designerSignalId, inchargeSignalId, staffSignalId, type SignalId } from "@/lib/realtime/signal";
@@ -32,7 +32,11 @@ async function StaffFrame({ children }: { children: ReactNode }) {
       : [];
   // Departments ▾ (owner 2026-11-14): Admin's active departments, from Administration → Departments.
   const depts = activeRole === "admin" ? (await listDepartments()).filter((d) => d.active) : [];
-  const roleLabel = both ? `${roleName("incharge", user.department)} + Designer` : roleName(activeRole, user.department);
+  // Owner 2026-12-11: an Admin with Administration is "Super Admin"; one without it has Product ▾ in its place.
+  const superAdmin = activeRole === "admin" && user.superAdmin;
+  const productOnly = activeRole === "admin" && !user.superAdmin;
+  const roleLabel = both ? `${roleName("incharge", user.department)} + Designer` : superAdmin ? "Super Admin" : roleName(activeRole, user.department);
+  const productItems: SideItem[] = ADMIN_SECTIONS.filter((x) => "product" in x).map((x) => ({ href: `/app/administration/${x.section}`, label: x.label }));
   // The bell sits on the page heading's row (top right), not on a row of its own above it (owner 2026-10-27).
   const bell = signals.length > 0 ? (
     <NotificationBell list={myNotifications} read={readNotifications} signalId={signals} staff showCustomer
@@ -47,16 +51,27 @@ async function StaffFrame({ children }: { children: ReactNode }) {
     <AppShell
       brand={{ title: "J&S Staff", subtitle: "Production status" }}
       user={{ name: user.name, line: roleLabel }}
-      items={items.map((n) => ({
+      items={items.filter((n) => !(productOnly && n.page === "billing")).map((n): SideItem => (productOnly && n.page === "administration" ? {
+        href: productItems[0].href, label: "Product", icon: staffIcon(n.page), children: productItems, group: true,
+      } : {
         href: `/app/${n.page}`, label: n.label, icon: staffIcon(n.page), count: counts[n.page] || undefined,
-        sub: n.sub, section: n.section, prefix: n.page === "administration",
+        sub: n.sub, section: n.section, prefix: n.page === "administration", group: n.page === "administration" || undefined,
         // Administration ▾: its sections in groups; Departments ▾: its own page lists them all, then each one (owner 2026-11-14).
-        children: n.page === "administration" ? ADMIN_SECTIONS.map((s) => ({
-          href: `/app/administration/${s.section}`, label: s.label, section: "group" in s ? s.group : undefined,
-          children: s.section === "departments"
-            ? depts.map((d) => ({ href: `/app/administration/departments?dept=${d.key}`, label: d.name }))
-            : undefined,
-        })) : undefined,
+        // Product ▾ (owner 2026-12-11): a group (its name opens or closes the list) of Catalog, Sizes, Customer Size Specs, Fabrics, Panel Width & Height, Ready Garment Weight.
+        children: n.page === "administration" ? ADMIN_SECTIONS.flatMap((s, i): SideItem[] => {
+          const one = { href: `/app/administration/${s.section}`, label: s.label, section: "group" in s ? s.group : undefined };
+          if (!("product" in s)) {
+            // Employees ▾ (owner 2026-12-11): a group too; "Departments" opens its own page (the departments list).
+            return [s.section === "departments"
+              ? { ...one, group: true, children: [{ href: one.href, label: "Departments", plain: true },
+                ...depts.map((d) => ({ href: `/app/administration/departments?dept=${d.key}`, label: d.name }))] }
+              : one];
+          }
+          const inProduct = ADMIN_SECTIONS.filter((x) => "product" in x);
+          return ADMIN_SECTIONS.findIndex((x) => "product" in x) === i
+            ? [{ href: one.href, label: "Product", group: true, children: inProduct.map((x) => ({ href: `/app/administration/${x.section}`, label: x.label })) }]
+            : [];
+        }) : undefined,
       }))}
       logoutTo="/staff/login"
       // Spec 019: the Sync button for every staff account, beside the bell (stage accounts have no bell).

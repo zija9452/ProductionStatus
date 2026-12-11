@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { devAccounts, devSwitch, type DevAccount } from "@/app/dev/switch-actions";
 
-const GROUPS = ["Admin", "Mockup team", "Filing team", "Production", "Customers"];
+const GROUPS = ["Super Admin", "Admin", "Mockup team", "Filing team", "Production", "Customers"];
 
 /** DEVELOPMENT ONLY: floating menu at the top to open any account in one click (`next dev`, or an unlocked test deploy). */
 export function DevSwitcher() {

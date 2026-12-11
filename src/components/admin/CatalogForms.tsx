@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { confirmDelete, deletedAlert } from "@/components/ui/alerts";
 import { useListReload } from "./AdminList";
 import { ErrorBox, Field, Input } from "@/components/ui/Field";
+import { matchesWords } from "@/lib/domain/search";
 
 /** Active checkbox in the prototype field style. */
 export const ActiveBox = ({ checked, onChange, label = "Active (customers can choose it)" }: { checked: boolean; onChange: (v: boolean) => void; label?: string }) => (
@@ -135,7 +136,7 @@ export function SelectOrCreate({ label, value, options, placeholder, createLabel
   });
 
   const chosen = options.find((o) => o.id === value) ?? (made?.id === value ? made : null);
-  const shown = options.filter((o) => o.name.toLowerCase().includes(q.trim().toLowerCase()));
+  const shown = options.filter((o) => matchesWords(q, o.name));
   function close() { setOpen(false); setQ(""); setAt(-1); }
   const pick = (id: string) => { onChange(id); close(); };
   function create() { if (createForm) setDialog(q.trim()); close(); }

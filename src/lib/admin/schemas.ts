@@ -86,6 +86,14 @@ export const Machine = z.object({
   sortOrder: z.number().int().min(0).max(9999),
 });
 
+/** A size on the Sizes tab (owner 2026-12-11): one list for every style. */
+export const GarmentSize = z.object({
+  id: z.string().uuid().optional(),
+  name: z.string().trim().min(1, "Write the size.").max(20, "Use 20 letters or fewer for a size."),
+  active: z.boolean(),
+  sortOrder: z.number().int().min(0).max(9999),
+});
+
 /** A courier company (owner 2026-11-17). */
 export const Courier = z.object({
   id: z.string().uuid().optional(),
@@ -205,9 +213,6 @@ export const Style = z.object({
   /** The style's own patterns (Front, Back, Neck…), in order, no repeats. */
   patterns: z.array(z.string().trim().min(1, "A pattern needs a name.").max(60)).max(30)
     .refine((x) => new Set(x.map((n) => n.toLowerCase())).size === x.length, { message: "Two patterns have the same name." }),
-  /** Spec 017: its sizes (S, M, L…), in order, no repeats. */
-  sizes: z.array(z.string().trim().min(1, "A size needs a name.").max(20, "Use 20 letters or fewer for a size.")).max(40).default([])
-    .refine((x) => new Set(x.map((n) => n.toLowerCase())).size === x.length, { message: "Two sizes have the same name." }),
   mockups: z.array(StyleFileIn).min(1, "Add the main mockup pattern.").max(20),
   /** Photos of a real made piece (optional, owner 2026-11-03): pictures only, one main when there are any. */
   photos: z.array(StyleFileIn).max(20).default([]),

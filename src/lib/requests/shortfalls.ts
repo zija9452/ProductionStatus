@@ -1,5 +1,6 @@
-import { and, asc, count, desc, eq, ilike, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db, schema, withTx } from "@/lib/db/client";
+import { searchWhere } from "@/lib/search-where";
 import { adminReportsShortfalls, isStage, reportsShortfalls } from "@/lib/domain/production";
 import { readyPiecesLocked } from "./shipments";
 import type { Stage } from "@/lib/domain/roles";
@@ -553,11 +554,10 @@ export type SfPage = { rows: SfRow[]; total: number; open: number };
 
 const sfPageWhere = (f: SfFilter, p: SfPageInput, code?: string) => {
   const q = p.q?.trim();
-  const like = q ? `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%` : "";
   return and(
     sfWhere(f),
     p.status === "open" || p.status === "merged" ? eq(shortfall.status, p.status) : undefined,
-    q ? or(ilike(shortfall.code, like), ilike(request.code, like), ilike(schema.customer.clubName, like), ilike(shortfall.article, like)) : undefined,
+    searchWhere(q, { codes: [shortfall.code, request.code], prefixes: ["SF", "OR"], text: [schema.customer.clubName, shortfall.article] }),
     code ? eq(shortfall.code, code) : undefined,
   );
 };

@@ -1,5 +1,6 @@
-import { and, desc, eq, ilike, inArray, isNotNull, isNull, ne, notInArray, or, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull, ne, notInArray, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
+import { searchWhere } from "@/lib/search-where";
 import { db, schema } from "@/lib/db/client";
 import { isKitCategory } from "@/lib/domain/kit";
 import { NOT_PENDING } from "@/lib/domain/pending-report";
@@ -50,7 +51,7 @@ export async function kitOptionsOf(me: PartPiece, { q, offset = 0 }: { q?: strin
   const where = and(
     eq(request.type, "order"), eq(request.customerId, me.customerId), ne(request.id, me.id), isNull(request.kitWith),
     notInArray(request.at, [...NOT_PENDING]), eq(category.groupId, me.groupId), ne(category.id, me.productId),
-    term ? or(ilike(request.code, `%${term}%`), ilike(requestItem.categoryName, `%${term}%`)) : undefined,
+    searchWhere(term, { codes: [request.code], prefixes: ["OR"], text: [requestItem.categoryName] }),
   );
   const base = () => db().select({
     code: request.code, product: requestItem.categoryName, style, fabric: requestItem.fabric, sizes: requestItem.sizes, n: sql<number>`count(*) over ()`.mapWith(Number),

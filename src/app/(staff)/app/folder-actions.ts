@@ -6,7 +6,7 @@ import { eq } from "drizzle-orm";
 import { refresh } from "next/cache";
 import { z } from "zod";
 import { logAdmin } from "@/lib/admin/log";
-import { requireAdmin, requireStaff } from "@/lib/auth/guards";
+import { requireStaff, requireSuperAdmin } from "@/lib/auth/guards";
 import { db, schema } from "@/lib/db/client";
 import { safe } from "@/lib/safe-action";
 import { ringAllStaff } from "@/lib/realtime/staff-ring";
@@ -45,7 +45,7 @@ export const checkFolderPin = safe(async function checkFolderPin(pin: unknown): 
 
 /** The PIN, when it was set and by whom (Administration → Settings). `pin` is null for an old hashed one. */
 export async function folderPinInfo(): Promise<{ set: boolean; pin: string | null; at: string | null; by: string | null }> {
-  await requireAdmin();
+  await requireSuperAdmin();
   const row = await pinRow();
   if (!row) return { set: false, pin: null, at: null, by: null };
   const by = row.updatedBy ? (await db().query.user.findFirst({ where: eq(schema.user.id, row.updatedBy), columns: { name: true } }))?.name ?? null : null;
@@ -54,7 +54,7 @@ export async function folderPinInfo(): Promise<{ set: boolean; pin: string | nul
 
 /** Admin sets or changes the PIN (4 to 12 digits). */
 export const setFolderPin = safe(async function setFolderPin(pin: unknown): Promise<{ ok: true } | { ok: false; error: string }> {
-  const { user } = await requireAdmin();
+  const { user } = await requireSuperAdmin();
   const p = z.string().regex(/^\d{4,12}$/, "Use 4 to 12 digits.").safeParse(pin);
   if (!p.success) return { ok: false, error: p.error.issues[0].message };
   const value = p.data;

@@ -5,6 +5,7 @@ import { SelectOrCreate } from "@/components/admin/CatalogForms";
 import { Input } from "@/components/ui/Field";
 import { dayLabel } from "@/lib/domain/request";
 import { approvalLabel, kgLabel, pickPlan, PLAN_SECTIONS, type PlanCustomer, type PlanOrder } from "@/lib/domain/shipment-plan";
+import { matchesSearch } from "@/lib/domain/search";
 
 type Props = { customers: PlanCustomer[]; picked: Set<string>; setPicked: (f: (s: Set<string>) => Set<string>) => void };
 
@@ -30,7 +31,7 @@ function Section({ n, section, customers, picked, setPicked }: Props & { n: numb
   const f = find.trim().toLowerCase();
   // Remaining: a search finds orders across all customers, even before one is chosen.
   const shown = here.filter((c) => chosen.includes(c.customerId) || (remaining && f))
-    .map((c) => ({ ...c, orders: c.orders.filter((o) => !f || [o.code, o.name, c.name, o.style, o.fabric].some((x) => x.toLowerCase().includes(f))) }))
+    .map((c) => ({ ...c, orders: c.orders.filter((o) => matchesSearch(f, [o.code], [o.name, c.name, o.style, o.fabric], ["OR"])) }))
     .filter((c) => c.orders.length);
 
   // Choosing customers shows their orders here, not ticked (owner 2026-11-28: Admin ticks them); taking one off unticks them.

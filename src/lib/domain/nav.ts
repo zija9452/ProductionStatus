@@ -152,13 +152,16 @@ export const ADMIN_SECTIONS = [
   // Employees ▾ (owner 2026-11-14 "Departments"; named for what it holds, 2026-11-18): all departments, then each one
   // with its workers.
   { section: "departments", label: "Employees" },
-  // Spec 017 (owner 2026-11-24), the same as a customer's tabs: Catalog (category → product → style with its panels,
-  // sizes and files, all in the style's form), Fabrics, and Width & Height.
-  { section: "catalog", label: "Catalog", group: "Catalog" },
-  { section: "fabrics", label: "Fabrics" },
-  { section: "width-height", label: "Width & Height" },
-  // A ready piece's weight per style and size (owner 2026-11-25), for planning shipments.
-  { section: "garment-weight", label: "Ready Garment Weight" },
+  // Product ▾ (owner 2026-12-11: no "Catalog" heading): Catalog (category → product → style with its panels and
+  // files), Sizes (one list for every style), Customer Size Specs, Fabrics, Panel Width & Height and Ready Garment Weight (a ready piece's
+  // weight per style and size, for planning shipments). `product`: in the sidebar under Product ▾.
+  { section: "catalog", label: "Catalog", product: true },
+  { section: "sizes", label: "Sizes", product: true },
+  // A customer's own size specs per style (owner 2026-12-11), the same as Customers → the customer → Catalog.
+  { section: "size-specs", label: "Customer Size Specs", product: true },
+  { section: "fabrics", label: "Fabrics", product: true },
+  { section: "width-height", label: "Panel Width & Height", product: true },
+  { section: "garment-weight", label: "Ready Garment Weight", product: true },
   // The choices the work forms offer (not departments, owner 2026-11-18).
   { section: "printing", label: "Printing options", group: "Dropdown lists" },
   { section: "transfer", label: "Transfer options" },
@@ -174,6 +177,8 @@ export const ADMIN_SECTIONS = [
   { section: "settings", label: "Folder PIN" },
 ] as const;
 export type AdminSection = (typeof ADMIN_SECTIONS)[number]["section"];
+/** Product ▾'s pages: the only part of Administration an Admin who is not Super Admin has (owner 2026-12-11). */
+export const PRODUCT_SECTIONS: readonly string[] = ADMIN_SECTIONS.filter((s) => "product" in s).map((s) => s.section);
 
 /** The old Administration addresses (before 2026-11-24): they open Catalog. */
 export const OLD_CATALOG_SECTIONS: readonly string[] = ["categories", "products", "styles"];
@@ -188,9 +193,9 @@ export const CUSTOMER_TABS = [
   { tab: "price-list", label: "Price list" },
   // Owner 2026-12-09: the customer's rush charge, per piece: flat ($ or Rs) or a percent of the item's price.
   { tab: "rush", label: "Rush Charges" },
-  { tab: "terms", label: "Terms" },
-  // Owner 2026-12-10: this customer's invoices, orders not invoiced yet, payments and opening balance.
+  // Owner 2026-12-10: this customer's invoices, orders not invoiced yet, payments and opening balance; before Terms (2026-12-11).
   { tab: "billing", label: "Billing" },
+  { tab: "terms", label: "Terms" },
 ] as const;
 export type CustomerTab = (typeof CUSTOMER_TABS)[number]["tab"];
 

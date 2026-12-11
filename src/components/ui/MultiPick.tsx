@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
+import { matchesWords } from "@/lib/domain/search";
 
 /**
  * A search list with a tick on each row (owner 2026-12-10: tick orders inside the search). It stays open while ticking
@@ -27,7 +28,7 @@ export function MultiPick({ options, value, onChange, placeholder, disabled, inp
     return () => document.removeEventListener("mousedown", away);
   });
   const term = q.trim().toLowerCase();
-  const shown = onQuery ? options : options.filter((o) => `${o.name} ${o.note ?? ""}`.toLowerCase().includes(term));
+  const shown = onQuery ? options : options.filter((o) => matchesWords(term, o.name, o.note));
   // Closing keeps a server search as typed (the list stays as it was); a local one is cleared.
   function close() { setOpen(false); if (!onQuery) setOwn(""); setAt(-1); }
   const flip = (id: string) => onChange(value.includes(id) ? value.filter((x) => x !== id) : [...value, id]);

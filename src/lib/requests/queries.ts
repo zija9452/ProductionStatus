@@ -1,5 +1,7 @@
 import { and, arrayOverlaps, asc, desc, eq, ilike, inArray, isNotNull, isNull, ne, notInArray, or, sql } from "drizzle-orm";
 import { db, schema } from "@/lib/db/client";
+import { searchWhere } from "@/lib/search-where";
+import { REQUEST_PREFIXES } from "@/lib/domain/search";
 import { articleHolders } from "@/lib/domain/article-flow";
 import { articlePictures, articleVersion, customerVersion } from "@/lib/domain/articles";
 import { stampLabel } from "@/lib/domain/rev-stamp";
@@ -190,7 +192,7 @@ function pageWhere(filter: ListFilter, page: ListPage = {}) {
     page.tp === false ? sql`not exists (select 1 from confirmation c where c.request_id = "request"."id" and c.status = 'open' and c.scope = 'whole')` : undefined,
     page.conf ? openCf(filter.confHolder) : undefined,
     page.rush !== undefined ? eq(request.rush, page.rush) : undefined,
-    q ? or(ilike(request.code, `%${q}%`), ilike(customer.clubName, `%${q}%`), ilike(request.title, `%${q}%`), ilike(user.name, `%${q}%`)) : undefined,
+    searchWhere(q, { codes: [request.code], prefixes: REQUEST_PREFIXES, text: [customer.clubName, request.title, user.name] }),
   );
 }
 
@@ -205,7 +207,9 @@ function pageWhere(filter: ListFilter, page: ListPage = {}) {
 export async function listRequestPage(filter: ListFilter, page: ListPage = {}, { amounts = false }: { amounts?: boolean } = {}) {
   const [plain, byType] = await Promise.all([
     listRequests(filter, page, LIST_PAGE),
-    db().select({ type: request.type, n: sql<number>`count(*)::int`, hold: sql<number>`count(*) filter (where ${request.at} = 'hold')::int`,
+    db().select({ type: request.type, n: sql<number>`count(*)::int`,
+      // Orders, not their parts (an order's parts show as one row on the customer's lists).
+      orders: sql<number>`count(distinct coalesce(${request.groupCode}, ${request.code}))::int`, hold: sql<number>`count(*) filter (where ${request.at} = 'hold')::int`,
       tp: sql<number>`count(*) filter (where ${request.testPrint} not in ('none', 'approved'))::int`, rush: sql<number>`count(*) filter (where ${request.rush})::int`,
       conf: sql<number>`count(*) filter (where ${openCf(filter.confHolder)})::int`,
       // The Orders chip: not in a running test print, not stopped for a whole-order confirmation.
@@ -225,7 +229,10 @@ export async function listRequestPage(filter: ListFilter, page: ListPage = {}, {
   const total = page.conf ? counts.conf : page.hold ? counts.hold : page.tp ? counts.tp : page.tp === false ? counts.plain : page.rush === true ? counts.rush : page.rush === false ? counts.order - counts.rush
     : page.type ? counts[page.type] : counts.mockup + counts.order;
   const rows: (typeof plain[number] & { amount?: string; kit?: RowKit })[] = amounts ? await withAmounts(plain) : plain;
-  return { rows, counts, total };
+  // Owner 2026-12-10: the customer's "Loading more · x of y" counts orders, as the list shows them.
+  const ordersOf = (t: RequestType) => byType.find((x) => x.type === t)?.orders ?? 0;
+  const orderTotal = page.type ? ordersOf(page.type) : ordersOf("mockup") + ordersOf("order");
+  return { rows, counts, total, orderTotal };
 }
 export type RequestPage = Awaited<ReturnType<typeof listRequestPage>>;
 

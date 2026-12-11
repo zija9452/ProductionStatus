@@ -30,6 +30,11 @@ export const user = pgTable("user", {
   kind: userKind("kind").notNull().default("customer"),
   roles: roleEnum("roles").array().notNull().default(["customer"]),
   department: departmentEnum("department"),
+  /**
+   * With the "admin" role (owner 2026-12-11): Super Admin, who also has Administration. An Admin without it has every
+   * other Admin page and only Administration's Product pages. The order work is the same for both.
+   */
+  superAdmin: boolean("super_admin").notNull().default(false),
   status: userStatus("status").notNull().default("active"),
   mustChangePassword: boolean("must_change_password").notNull().default(false),
   /** Optional real email for staff (login is by username). */

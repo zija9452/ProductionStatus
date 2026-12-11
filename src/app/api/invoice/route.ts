@@ -23,7 +23,7 @@ export async function GET(req: Request) {
     if (u.kind === "customer") {
       mine = (await db().query.customer.findFirst({ where: eq(schema.customer.userId, u.id) }))?.id;
       if (!mine) return text("Not allowed", 403);
-    } else if ((await getActiveRole(u)) !== "admin") return text("Not allowed", 403);
+    } else if ((await getActiveRole(u)) !== "admin" || !u.superAdmin) return text("Not allowed", 403); // Billing: Super Admin only (owner 2026-12-11)
     const inv = await invoiceByCode(code.data, mine);
     if (!inv) return text("Not found.", 404);
     const logo = await fetch(new URL("/jns_logo.png", req.url)).then(async (r) => (r.ok ? `data:image/png;base64,${Buffer.from(await r.arrayBuffer()).toString("base64")}` : null)).catch(() => null);

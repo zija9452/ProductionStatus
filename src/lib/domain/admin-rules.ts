@@ -1,17 +1,19 @@
 import { roleName, STAGES, type Department, type Role } from "./roles";
 
-export const LAST_ADMIN_MSG = "At least one active Admin is required.";
-export const MAIN_ADMIN_MSG = "The main admin account cannot be disabled or lose the Admin role.";
+export const LAST_ADMIN_MSG = "At least one active Super Admin is required.";
+export const MAIN_ADMIN_MSG = "The main admin account cannot be disabled or lose the Super Admin role.";
 
 /** The protected main admin (SUPER_ADMIN_USERNAME): always active, always Admin. */
 export const isMainAdmin = (username: string | null | undefined, mainUsername: string | undefined) =>
   !!username && !!mainUsername && username.toLowerCase() === mainUsername.trim().toLowerCase();
 
-type AdminState = { roles: Role[]; status: "active" | "disabled" };
+/** `superAdmin` (owner 2026-12-11): an Admin who also has Administration. */
+type AdminState = { roles: Role[]; status: "active" | "disabled"; superAdmin: boolean };
 
-export const isActiveAdmin = (u: AdminState) => u.roles.includes("admin") && u.status === "active";
+/** An active Super Admin: there must always be one (they alone manage users and Administration). */
+export const isActiveAdmin = (u: AdminState) => u.roles.includes("admin") && u.superAdmin && u.status === "active";
 
-/** True when a change takes Admin power away from an active Admin (needs the last-admin guard). */
+/** True when a change takes Super Admin power away from an active Super Admin (needs the last-admin guard). */
 export const wouldRemoveAdmin = (before: AdminState, after: AdminState) => isActiveAdmin(before) && !isActiveAdmin(after);
 
 export const normalizeUsername = (u: string) => u.trim().toLowerCase();
@@ -20,7 +22,9 @@ export const normalizeUsername = (u: string) => u.trim().toLowerCase();
  * Role choices offered in Administration. Each maps to the roles + department stored on the user;
  * the only double role is Incharge + Designer of one department.
  */
-export const ROLE_OPTIONS: { key: string; roles: Role[]; department: Department | null }[] = [
+export const ROLE_OPTIONS: { key: string; roles: Role[]; department: Department | null; superAdmin?: true }[] = [
+  // Owner 2026-12-11: Super Admin has everything; Admin has everything but Administration (only its Product pages).
+  { key: "super-admin", roles: ["admin"], department: null, superAdmin: true },
   { key: "admin", roles: ["admin"], department: null },
   { key: "mockup-incharge", roles: ["incharge"], department: "mockup" },
   { key: "mockup-designer", roles: ["designer"], department: "mockup" },
@@ -40,6 +44,7 @@ export const ROLE_OPTIONS: { key: string; roles: Role[]; department: Department 
 export function roleOptionLabel(key: string): string {
   const o = ROLE_OPTIONS.find((x) => x.key === key);
   if (!o) return key;
+  if (o.superAdmin) return "Super Admin";
   if (o.roles.length === 2) return `${o.department === "filing" ? "Filing" : "Mockup"} Incharge + Designer`;
   return roleName(o.roles[0], o.department);
 }
@@ -55,9 +60,10 @@ export const alsoDesigner = (key: string) => Object.values(BOTH).includes(key);
 export const roleKeyOf = (picked: string, designer: boolean) => (designer && BOTH[picked] ? BOTH[picked] : picked);
 export const canAlsoDesign = (picked: string) => picked in BOTH;
 
-export function roleOptionOf(roles: Role[], department: Department | null): string {
+export function roleOptionOf(roles: Role[], department: Department | null, superAdmin = false): string {
   const sorted = [...roles].sort().join(",");
-  return ROLE_OPTIONS.find((o) => [...o.roles].sort().join(",") === sorted && o.department === department)?.key ?? "";
+  return ROLE_OPTIONS.find((o) => [...o.roles].sort().join(",") === sorted && o.department === department
+    && (!roles.includes("admin") || !!o.superAdmin === superAdmin))?.key ?? "";
 }
 
 export const MAX_PRICE = 10_000_000;

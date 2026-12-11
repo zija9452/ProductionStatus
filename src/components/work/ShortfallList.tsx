@@ -20,6 +20,7 @@ import { Pill, type PillTone } from "@/components/ui/Pill";
 import { STAGE_NAME, type Stage } from "@/lib/domain/roles";
 import { holderName, isCfEntry, splitPieceLabel } from "@/lib/domain/shortfall";
 import type { SfPage, SfRow } from "@/lib/requests/shortfalls";
+import { matchesSearch } from "@/lib/domain/search";
 
 const when = (d: Date | string) => ampm(new Date(d).toLocaleString("en-GB", { timeZone: "Asia/Karachi", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true }));
 
@@ -247,7 +248,7 @@ export function ShortfallList({ rows, paging, page, empty, filters, fit = false,
   // Without server paging (a list given whole), search and the chip work here.
   // Spec 019: a card this device sent on is left out (as online).
   const shown = paging ? view.rows.filter((s) => !sentOn.has(s.code)) : rows.filter((s) => !sentOn.has(s.code) && (!filters || flt === "all" || s.status === flt)
-    && `${s.code} ${s.orderCode} ${s.customer} ${s.article}`.toLowerCase().includes(q.trim().toLowerCase()));
+    && matchesSearch(q, [s.code, s.orderCode], [s.customer, s.article], ["SF", "OR"]));
   const i = shown.findIndex((s) => s.code === sel);
   const go = (n: number) => (shown[n] ? () => { setDetail(undefined); setSel(shown[n].code); } : undefined);
   const close = () => { setSel(null); setFull(false); setDetail(undefined); };

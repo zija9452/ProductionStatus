@@ -23,6 +23,10 @@ export type SideItem = {
   section?: string;
   /** Also active on pages under it (e.g. Administration's sections). */
   prefix?: boolean;
+  /** A group with no page of its own (Product ▾, owner 2026-12-11): clicking its name opens or closes its list. */
+  group?: boolean;
+  /** Open only on its page with no filter in the address (Employees ▾ › Departments, owner 2026-12-11). */
+  plain?: boolean;
 };
 
 /**
@@ -84,6 +88,7 @@ const parts = (href: string) => { const [p, q = ""] = href.split("?"); return { 
  */
 function isOn(n: SideItem, path: string, query: URLSearchParams, first: boolean): boolean {
   const { p, q } = parts(n.href);
+  if (n.plain) return path === p && !query.size;
   // A plain nested item is also open on the pages under it (a customer's page under Customers).
   if (!q.size) return path === p || path.startsWith(`${p}/`);
   if (path !== p) return false;
@@ -96,8 +101,11 @@ function isOn(n: SideItem, path: string, query: URLSearchParams, first: boolean)
  */
 const firstOf = (parent: SideItem, child: SideItem, i: number) => i === 0 && parts(child.href).p !== parts(parent.href).p;
 
-/** The page is `n` or under it (its path or a deeper one). */
-const isUnder = (n: SideItem, path: string) => { const { p } = parts(n.href); return path === p || path.startsWith(`${p}/`); };
+/** The page is `n` or under it (its path or a deeper one), or one of its nested items' (Product ▾'s Sizes, owner 2026-12-11). */
+const isUnder = (n: SideItem, path: string): boolean => {
+  const { p } = parts(n.href);
+  return path === p || path.startsWith(`${p}/`) || !!n.children?.some((c) => isUnder(c, path));
+};
 
 /** The deepest menu item of the open page, for the top bar's name. */
 function findHere(items: SideItem[], path: string, query: URLSearchParams): SideItem | undefined {
@@ -120,12 +128,21 @@ function SubItem({ n, depth, first, path, query, onPick }: {
   const [manual, setManual] = useState<boolean | null>(null);
   const open = manual ?? under;
   // A menu with its own page (Departments): open there when none of its items is.
-  const on = n.children ? path === parts(n.href).p && !n.children.some((c) => isOn(c, path, query, false)) : isOn(n, path, query, first);
+  const on = n.group ? false : n.children ? path === parts(n.href).p && !n.children.some((c) => isOn(c, path, query, false)) : isOn(n, path, query, first);
   const pad = depth === 1 ? "pl-[38px]" : "pl-[52px]";
   return (
     <>
       {n.section && <span className={`mt-2 ${pad} pb-0.5 font-mono text-[10px] font-semibold uppercase tracking-[.08em] text-sbmuted`}>{n.section}</span>}
-      {n.children ? (
+      {n.group ? (
+        // A group (Product ▾): the whole row opens or closes the list; it is no page.
+        <button type="button" aria-expanded={open} onClick={() => setManual(!open)}
+          className={`flex w-full cursor-pointer items-center rounded-md bg-transparent py-[6px] pr-1.5 ${pad} text-left text-[13px] whitespace-nowrap hover:bg-sb2 hover:text-sbfg ${under ? "text-sbfg" : "text-sbmuted"}`}>
+          <span className="flex-1">{n.label}</span>
+          <span aria-hidden className="grid size-6 flex-none place-items-center">
+            <Svg d={CHEVRON} className={`size-4 transition-transform ${open ? "rotate-180" : ""}`} />
+          </span>
+        </button>
+      ) : n.children ? (
         // A menu with its own items and page (Departments ▾, owner 2026-11-14): one row; the name opens its page (All
         // departments) and the list under it, the ▾ only opens or closes the list.
         <Link href={n.href} aria-current={on ? "page" : undefined} aria-expanded={open} onClick={() => { setManual(on ? !open : true); onPick?.(); }}
@@ -164,12 +181,20 @@ function TopItem({ n, mode, hide, tip, path, query, onPick, railCount }: {
   return (
     <>
       <div className="flex items-center">
-        <Link href={n.href} aria-current={on && !n.children ? "page" : undefined} onClick={() => { if (n.children) setManual(true); onPick?.(); }} title={tip ? n.label : undefined}
+        <Link href={n.href} aria-current={on && !n.children ? "page" : undefined} aria-expanded={n.group ? open : undefined} title={tip ? n.label : undefined}
+          onClick={(e) => {
+            // A group (Administration ▾, Product ▾, owner 2026-12-11): with names showing, its name only opens or closes
+            // the list; icons only (no list to open), it still opens its first page.
+            const label = e.currentTarget.querySelector<HTMLElement>("[data-label]");
+            if (n.group && label && getComputedStyle(label).display !== "none") { e.preventDefault(); setManual(!open); return; }
+            if (n.children) setManual(true);
+            onPick?.();
+          }}
           className={`relative flex flex-1 items-center gap-2.5 rounded-md px-3 text-sm font-medium whitespace-nowrap hover:bg-sb2 hover:text-sbfg ${
             n.sub ? "py-[7px] pl-[26px] text-[13px]" : `py-[9px] ${rowEdge(mode)}`} ${by(mode, { compact: CLOSED_BTN, auto: RAIL_BTN })} ${
             on ? `text-sbfg ${n.children && open ? "" : `bg-sb2 ${activeBar(mode)}`}` : "text-sbmuted"}`}>
           {n.icon && <Svg d={n.icon} className={n.sub ? "size-4" : ICON} />}
-          <span className={`flex-1 ${hide}`}>{n.label}</span>
+          <span data-label className={`flex-1 ${hide}`}>{n.label}</span>
           {n.count ? (
             <span className={`keep-round rounded-full bg-brand px-[7px] font-mono text-[11px] font-bold text-brand-ink ${
               by(mode, { compact: "hidden", auto: "rail:hidden" })}`}>{n.count}</span>
@@ -179,8 +204,14 @@ function TopItem({ n, mode, hide, tip, path, query, onPick, railCount }: {
             <span className={`keep-round pointer-events-none absolute top-[3px] left-1/2 ml-[3px] h-4 min-w-4 place-items-center rounded-full bg-brand px-1 font-mono text-[9.5px] leading-none font-bold text-brand-ink ${
               mode === "full" ? "hidden" : by(mode, { compact: "grid", auto: "hidden rail:grid" })}`}>{railCount > 99 ? "99+" : railCount}</span>
           ) : null}
+          {/* A group's ▾ sits inside its row, so the whole row lights up as one on hover (owner 2026-12-11). */}
+          {n.group && (
+            <span aria-hidden className={`-mr-1.5 grid size-6 flex-none place-items-center ${hide}`}>
+              <Svg d={CHEVRON} className={`size-4 transition-transform ${open ? "rotate-180" : ""}`} />
+            </span>
+          )}
         </Link>
-        {n.children && (
+        {n.children && !n.group && (
           <button type="button" aria-label={`${open ? "Close" : "Open"} ${n.label}`} aria-expanded={open} onClick={() => setManual(!open)}
             className={`grid size-8 flex-none cursor-pointer place-items-center rounded-md text-sbmuted hover:bg-sb2 hover:text-sbfg ${hide}`}>
             <Svg d={CHEVRON} className={`size-4 transition-transform ${open ? "rotate-180" : ""}`} />

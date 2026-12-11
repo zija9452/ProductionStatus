@@ -156,12 +156,24 @@ export const style = pgTable("style", {
   name: text("name").notNull(),
   /** Its own patterns the customer describes, in order (Front, Back, Neck…; owner 2026-10-29: each style its own). */
   patterns: text("patterns").array().notNull().default([]),
-  /** Spec 017: its sizes (S, M, L…), in order; with the patterns (panels) they make the Width & Height grid. */
+  /** Old (spec 017): its own sizes. Not used since 2026-12-11; every style uses `garmentSize` (kept for undo). */
   sizes: text("sizes").array().notNull().default([]),
   active: boolean("active").notNull().default(true),
   sortOrder: integer("sort_order").notNull().default(0),
   ...timestamps,
 }, (t) => [unique("style_article_name_unique").on(t.articleId, t.name)]);
+
+/**
+ * The sizes (S, M, L…; owner 2026-12-11), one list for every style: Admin gives them once on the Sizes tab and the
+ * Width & Height and Ready Garment Weight grids use the active ones, in order. A rename moves the saved figures along.
+ */
+export const garmentSize = pgTable("garment_size", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull().unique(),
+  active: boolean("active").notNull().default(true),
+  sortOrder: integer("sort_order").notNull().default(0),
+  ...timestamps,
+});
 
 /**
  * Spec 017 (owner 2026-12-08): a global style switched on for one customer. No row = off (a new style is off for

@@ -21,11 +21,6 @@ const columns: Column<StyleRow>[] = [
     key: "parts", header: "Patterns", className: "max-w-[220px] truncate",
     cell: (r) => r.patterns.join(", ") || <span className="text-muted">–</span>,
   },
-  // Spec 017: the style's sizes (they make the Width & Height grid with the panels).
-  {
-    key: "sizes", header: "Sizes", className: "max-w-[160px] truncate",
-    cell: (r) => r.sizes.join(", ") || <span className="text-muted">–</span>,
-  },
   { key: "mockups", header: "Mockups", className: "tabular-nums", cell: (r) => r.mockups.length || <span className="text-bad">0</span> },
   { key: "active", header: "Status", cell: (r) => (r.active ? <Pill tone="ok">Shown</Pill> : <Pill tone="bad">Hidden</Pill>) },
 ];
@@ -93,7 +88,7 @@ export async function sendFiles(list: Item[], set: (x: Item[]) => void, kind: "m
 
 /**
  * A global style (owner 2026-10-29): category → product (both can be made here with "+ Create"), style name, its
- * parts, sizes, mockup patterns (one main) and real piece photos, order and status. The product is fixed once saved.
+ * parts (sizes are on the Sizes tab, one list for all, owner 2026-12-11), mockup patterns (one main) and real piece photos, order and status. The product is fixed once saved.
  * Size specs are per customer, on the customer's Catalog tab (owner 2026-12-08).
  */
 function StyleForm({ row, rows, groups, products, close, customerId }: {
@@ -103,12 +98,11 @@ function StyleForm({ row, rows, groups, products, close, customerId }: {
   const [groupId, setGroupId] = useState(row?.groupId ?? "");
   const [v, setV] = useState({ categoryId: row?.categoryId ?? "", name: row?.name ?? "", sortOrder: row?.sortOrder ?? 0, active: row?.active ?? true });
   const [patterns, setPatterns] = useState<string[]>(row?.patterns ?? []);
-  const [sizes, setSizes] = useState<string[]>(row?.sizes ?? []);
   const [mockups, setMockups] = useState<Item[]>(() => row?.mockups.map(fromSaved) ?? []);
   const [photos, setPhotos] = useState<Item[]>(() => row?.photos.map(fromSaved) ?? []);
   const [uploading, setUploading] = useState(false);
 
-  const changed = !row || v.name.trim() !== row.name || v.sortOrder !== row.sortOrder || v.active !== row.active || patterns.join("|") !== row.patterns.join("|") || sizes.join("|") !== row.sizes.join("|")
+  const changed = !row || v.name.trim() !== row.name || v.sortOrder !== row.sortOrder || v.active !== row.active || patterns.join("|") !== row.patterns.join("|")
     || filesKey(mockups) !== filesKey(row.mockups.map(fromSaved))
     || filesKey(photos) !== filesKey(row.photos.map(fromSaved));
 
@@ -124,7 +118,7 @@ function StyleForm({ row, rows, groups, products, close, customerId }: {
         setUploading(false);
         if (!m.ok) return m;
         if (!ph.ok) return ph;
-        return saveStyle({ id: row?.key, ...v, patterns, sizes, mockups: filesOut(m.items), photos: filesOut(ph.items) });
+        return saveStyle({ id: row?.key, ...v, patterns, mockups: filesOut(m.items), photos: filesOut(ph.items) });
       }, "Style saved", close);
     }}>
       {row ? (
@@ -147,9 +141,6 @@ function StyleForm({ row, rows, groups, products, close, customerId }: {
       {/* The style's own patterns (owner 2026-10-29: each style has its own); the first is always open for the customer. */}
       <NamesEditor label="Patterns (panels)" value={patterns} onChange={setPatterns} what="pattern" placeholder="Pattern name, e.g. Front"
         hint="What the customer describes: Front, Back, Neck…" />
-      {/* Spec 017: with the panels, the sizes make the Width & Height grid. */}
-      <NamesEditor label="Sizes" value={sizes} onChange={setSizes} what="size" placeholder="Size, e.g. M" max={20}
-        hint="S, M, L, XL… Their panel widths and heights go on the Width & Height tab." />
       <FileList label="Mockup patterns" hint="One is main: customers see it first." accept={DOC_ACCEPT.mockup_pattern} items={mockups} onChange={setMockups} busy={uploading} />
       <FileList label="Real piece photos (optional)" hint="Photos of a real made piece. Customers see them on a Real piece tab; main first."
         accept={DOC_ACCEPT.piece_photo} items={photos} onChange={setPhotos} busy={uploading} />

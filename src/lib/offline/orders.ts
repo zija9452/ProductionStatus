@@ -2,6 +2,7 @@
 
 import { offlineDb, type OrderSummary } from "./db";
 import { isOffline } from "./connectivity";
+import { matchesSearch } from "@/lib/domain/search";
 
 /**
  * Spec 019 (FR-004a): Admin's device keeps a short summary of every order, refreshed with only the changed ones, so
@@ -27,5 +28,5 @@ export async function refreshOrderSummaries(): Promise<void> {
 export async function searchOrderSummaries(q: string, limit = 50): Promise<OrderSummary[]> {
   const t = q.trim().toLowerCase();
   if (!t) return [];
-  return offlineDb.orders.filter((o) => `${o.code} ${o.customer} ${o.article}`.toLowerCase().includes(t)).limit(limit).toArray();
+  return offlineDb.orders.filter((o) => matchesSearch(t, [o.code], [o.customer, o.article])).limit(limit).toArray();
 }

@@ -32,8 +32,9 @@ function Bar({ type, at, started, testPrint }: { type: RequestType; at: Holder; 
  * Prototype `reqTable`: the customer's own requests; a row opens the request page. `rows` is the first page from the
  * server; scrolling to the end loads the next 100 (owner 2026-10-27).
  */
-export function RequestTable({ rows, total, type, withBar = false, empty }: {
-  rows: RequestRow[]; total: number; type?: RequestType; withBar?: boolean; empty?: ReactNode;
+export function RequestTable({ rows, total, orderTotal, type, withBar = false, empty }: {
+  /** `total`: rows (order parts) to load; `orderTotal`: what the list shows, an order's parts as one row. */
+  rows: RequestRow[]; total: number; orderTotal: number; type?: RequestType; withBar?: boolean; empty?: ReactNode;
 }) {
   const [more, setMore] = useState<RequestRow[]>([]);
   const [loading, setLoading] = useState(false);
@@ -47,6 +48,9 @@ export function RequestTable({ rows, total, type, withBar = false, empty }: {
   };
   const { endRef } = useEndReached<HTMLTableRowElement>(all.length < total ? next : undefined, all.length);
 
+  // One row per order (its first part); the parts' count is only for loading.
+  const shown = all.filter((r) => !r.groupCode || r.partNo === Math.min(...all.filter((x) => x.groupCode === r.groupCode).map((x) => x.partNo ?? 1)));
+
   if (rows.length === 0) {
     return empty ?? <EmptyState title="Nothing here yet" />;
   }
@@ -56,7 +60,7 @@ export function RequestTable({ rows, total, type, withBar = false, empty }: {
         <thead><tr><th className={th}>ID</th><th className={th}>Title</th><th className={th}>Categories</th>{withBar && <th className={th}>Progress</th>}<th className={th}>Status</th></tr></thead>
         <tbody>
           {/* An order's parts (014) are one row: the order's number, every part's article and one status line. */}
-          {all.filter((r) => !r.groupCode || r.partNo === Math.min(...all.filter((x) => x.groupCode === r.groupCode).map((x) => x.partNo ?? 1))).map((r) => {
+          {shown.map((r) => {
             const parts = r.groupCode ? all.filter((x) => x.groupCode === r.groupCode) : [];
             const one = customerStatus(r.type, r.at, r.started, r.testPrint);
             const [label, tone] = parts.length > 1
@@ -78,7 +82,7 @@ export function RequestTable({ rows, total, type, withBar = false, empty }: {
           })}
           {all.length < total && (
             <tr ref={endRef}>
-              <td colSpan={withBar ? 5 : 4} className="px-3 py-2.5 text-center text-xs text-muted"><MoreNote count={all.length} total={total} /></td>
+              <td colSpan={withBar ? 5 : 4} className="px-3 py-2.5 text-center text-xs text-muted"><MoreNote count={shown.length} total={Math.max(orderTotal, shown.length)} /></td>
             </tr>
           )}
         </tbody>

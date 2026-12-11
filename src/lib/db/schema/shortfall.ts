@@ -73,6 +73,9 @@ export const shortfall = pgTable("shortfall", {
   index("shortfall_created_idx").on(t.createdAt),
   index("shortfall_request_idx").on(t.requestId),
   index("shortfall_parent_idx").on(t.parentId),
+  // Search boxes (owner 2026-12-11): trigram indexes keep "contains" searches fast on big tables (pg_trgm).
+  index("shortfall_code_trgm").using("gin", t.code.op("gin_trgm_ops")),
+  index("shortfall_article_trgm").using("gin", t.article.op("gin_trgm_ops")),
 ]);
 
 /** The selected pieces (label from the sheet, or the plain piece) and their quantity. */

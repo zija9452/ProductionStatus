@@ -4,7 +4,7 @@ import { and, asc, eq, ne } from "drizzle-orm";
 import { refresh } from "next/cache";
 import { z } from "zod";
 import { logAdmin } from "@/lib/admin/log";
-import { requireAdmin } from "@/lib/auth/guards";
+import { requireSuperAdmin } from "@/lib/auth/guards";
 import { db, schema } from "@/lib/db/client";
 import { DEPTS } from "@/lib/domain/shortfall";
 import { safe } from "@/lib/safe-action";
@@ -19,7 +19,7 @@ type Result = { ok: true } | { ok: false; error: string };
 export type ShortfallReasonRow = typeof shortfallReason.$inferSelect;
 
 export async function listShortfallReasons(): Promise<ShortfallReasonRow[]> {
-  await requireAdmin();
+  await requireSuperAdmin();
   return db().select().from(shortfallReason).orderBy(asc(shortfallReason.dept), asc(shortfallReason.sortOrder), asc(shortfallReason.text));
 }
 
@@ -32,7 +32,7 @@ const Input = z.object({
 });
 
 export const saveShortfallReason = safe(async function saveShortfallReason(input: unknown): Promise<Result> {
-  const { user } = await requireAdmin();
+  const { user } = await requireSuperAdmin();
   ringAllStaff(); // Shown on many pages: every staff account saves its offline copies again (rare, after the response).
   const p = Input.safeParse(input);
   if (!p.success) return { ok: false, error: p.error.issues[0].message };
@@ -52,7 +52,7 @@ export const saveShortfallReason = safe(async function saveShortfallReason(input
 
 /** Shortfalls that used it keep its text. */
 export const deleteShortfallReason = safe(async function deleteShortfallReason(id: string): Promise<Result> {
-  const { user } = await requireAdmin();
+  const { user } = await requireSuperAdmin();
   ringAllStaff(); // Shown on many pages: every staff account saves its offline copies again (rare, after the response).
   if (!z.uuid().safeParse(id).success) return { ok: false, error: "Reason not found." };
   const [row] = await db().delete(shortfallReason).where(eq(shortfallReason.id, id)).returning({ id: shortfallReason.id });

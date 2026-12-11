@@ -25,7 +25,8 @@ export const orderEstimate = pgTable("order_estimate", {
   /** The invoice that billed it; null = not billed yet. */
   invoiceId: uuid("invoice_id").references((): AnyPgColumn => invoice.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-}, (t) => [index("order_estimate_customer").on(t.customerId, t.createdAt), index("order_estimate_invoice").on(t.invoiceId)]);
+}, (t) => [index("order_estimate_customer").on(t.customerId, t.createdAt), index("order_estimate_invoice").on(t.invoiceId),
+  index("order_estimate_order_code_trgm").using("gin", t.orderCode.op("gin_trgm_ops"))]);
 
 export const invoiceCodeSeq = pgSequence("invoice_code_seq", { startWith: 1, minValue: 1 });
 
@@ -54,6 +55,8 @@ export const invoice = pgTable("invoice", {
   check("invoice_advance", sql`${t.advance} >= 0`),
   index("invoice_customer_idx").on(t.customerId, t.issuedOn),
   index("invoice_issued_idx").on(t.issuedOn),
+  // Search boxes (owner 2026-12-11): trigram indexes keep "contains" searches fast on big tables (pg_trgm).
+  index("invoice_code_trgm").using("gin", t.code.op("gin_trgm_ops")),
 ]);
 
 export const invoiceLine = pgTable("invoice_line", {
@@ -123,6 +126,8 @@ export const paymentProof = pgTable("payment_proof", {
   check("payment_proof_status", sql`${t.status} in ('review', 'received', 'rejected')`),
   index("payment_proof_customer_idx").on(t.customerId, t.createdAt),
   index("payment_proof_status_idx").on(t.status, t.createdAt),
+  // Search boxes (owner 2026-12-11): trigram indexes keep "contains" searches fast on big tables (pg_trgm).
+  index("payment_proof_reference_trgm").using("gin", t.reference.op("gin_trgm_ops")),
 ]);
 
 export type ProofStatus = "review" | "received" | "rejected";

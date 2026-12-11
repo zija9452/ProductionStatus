@@ -21,7 +21,7 @@ export async function GET(req: Request) {
     if (u.kind === "customer") {
       const c = await db().query.customer.findFirst({ where: eq(schema.customer.userId, u.id) });
       customerId = c?.id ?? null;
-    } else if ((await getActiveRole(u)) === "admin" && z.uuid().safeParse(sp.get("customer")).success) {
+    } else if ((await getActiveRole(u)) === "admin" && u.superAdmin && z.uuid().safeParse(sp.get("customer")).success) {
       customerId = sp.get("customer");
     }
     if (!customerId) return text("Not allowed", 403);

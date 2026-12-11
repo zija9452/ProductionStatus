@@ -136,6 +136,9 @@ export const request = pgTable("request", {
   index("request_kit_with_idx").on(t.kitWith),
   // No "where at = 'hold'": a new enum value can't be used in the migration that adds it.
   index("request_hold_item_idx").on(t.holdItemId),
+  // Search boxes (owner 2026-12-11): trigram indexes keep "contains" searches fast on big tables (pg_trgm).
+  index("request_code_trgm").using("gin", t.code.op("gin_trgm_ops")),
+  index("request_title_trgm").using("gin", t.title.op("gin_trgm_ops")),
 ]);
 
 /** Design 1, 2, … of a request. */
@@ -217,6 +220,8 @@ export const requestItem = pgTable("request_item", {
   // Owner 2026-12-09 (1,000,000+ orders): an order's items and the items made from a mockup article are found by index.
   index("request_item_request_idx").on(t.requestId),
   index("request_item_source_idx").on(t.sourceItemId),
+  // Search boxes (owner 2026-12-11): trigram indexes keep "contains" searches fast on big tables (pg_trgm).
+  index("request_item_category_name_trgm").using("gin", t.categoryName.op("gin_trgm_ops")),
 ]);
 
 /** Files attached to a request: customer designs and category files now; designer revisions and replies later. */

@@ -18,7 +18,7 @@ export async function devAccounts(): Promise<{ me: string | null; list: DevAccou
   const session = await auth().api.getSession({ headers: await headers() });
   const users = await db().select({
     id: schema.user.id, name: schema.user.name, username: schema.user.username, email: schema.user.email,
-    kind: schema.user.kind, roles: schema.user.roles, department: schema.user.department, club: schema.customer.clubName,
+    kind: schema.user.kind, roles: schema.user.roles, department: schema.user.department, superAdmin: schema.user.superAdmin, club: schema.customer.clubName,
   }).from(schema.user)
     .leftJoin(schema.customer, eq(schema.customer.userId, schema.user.id))
     .where(eq(schema.user.status, "active")).orderBy(asc(schema.user.name));
@@ -27,8 +27,8 @@ export async function devAccounts(): Promise<{ me: string | null; list: DevAccou
     .map((u) => u.kind === "customer"
       ? { id: u.id, name: u.club!, label: u.email, group: "Customers" }
       : {
-        id: u.id, name: u.name, label: `${u.roles.map((r) => roleName(r, u.department)).join(" + ")} · ${u.username}`,
-        group: u.roles.includes("admin") ? "Admin" : u.department === "mockup" ? "Mockup team" : u.department === "filing" ? "Filing team" : "Production",
+        id: u.id, name: u.name, label: `${u.roles.map((r) => (r === "admin" && u.superAdmin ? "Super Admin" : roleName(r, u.department))).join(" + ")} · ${u.username}`,
+        group: u.roles.includes("admin") ? (u.superAdmin ? "Super Admin" : "Admin") : u.department === "mockup" ? "Mockup team" : u.department === "filing" ? "Filing team" : "Production",
       });
   return { me: session?.user.id ?? null, list };
 }

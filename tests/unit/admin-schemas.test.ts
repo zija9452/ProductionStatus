@@ -40,10 +40,6 @@ it("Style needs a product, a name, and one main mockup pattern (no size specs: p
   expect(Style.safeParse({ ...s, categoryId: "" }).success).toBe(false);
   expect(Style.safeParse({ ...s, mockups: [] }).success).toBe(false);
   expect(Style.safeParse({ ...s, patterns: ["Front", "front"] }).success).toBe(false);
-  // Spec 017: sizes in order, no repeats; left out = none.
-  expect(Style.parse(s).sizes).toEqual([]);
-  expect(Style.parse({ ...s, sizes: [" S ", "M"] }).sizes).toEqual(["S", "M"]);
-  expect(Style.safeParse({ ...s, sizes: ["M", "m"] }).success).toBe(false);
   expect(Style.safeParse({ ...s, mockups: [{ file: png, isMain: true }, { file: png, isMain: true }] }).success).toBe(false);
   expect(Style.safeParse({ ...s, mockups: [{ file: { ...png, name: "r.zip", mime: "application/zip" }, isMain: true }] }).success).toBe(true);
 });

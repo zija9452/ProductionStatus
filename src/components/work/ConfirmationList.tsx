@@ -27,6 +27,7 @@ import { ampm } from "@/lib/domain/time";
 import { ConfirmationForm } from "./ConfirmationTop";
 import { SidePanel } from "./StageTop";
 import { friendlyError } from "@/lib/domain/errors";
+import { matchesSearch } from "@/lib/domain/search";
 
 type Flt = "open" | "confirmed" | "all";
 const when = (s: string) => ampm(new Date(s).toLocaleString("en-GB", { timeZone: "Asia/Karachi", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true }));
@@ -105,7 +106,7 @@ export function ConfirmationList({ rows, canCreate, empty, inbox = false }: { ro
     return () => { live = false; };
   }, [sel, version]);
 
-  const shown = list.filter((c) => `${c.code} ${c.entry ?? ""} ${c.customer} ${c.title} ${c.question} ${c.askedBy ?? ""}`.toLowerCase().includes(q.trim().toLowerCase()));
+  const shown = list.filter((c) => matchesSearch(q, [c.code, c.entry], [c.customer, c.title, c.question, c.askedBy]));
   const i = shown.findIndex((c) => c.id === sel);
   const go = (n: number) => (shown[n] ? () => { setDetail(undefined); setSel(shown[n].id); } : undefined);
   const close = () => { setSel(null); setFull(false); setDetail(undefined); };

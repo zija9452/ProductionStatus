@@ -918,6 +918,27 @@
       "when": 1796882985328,
       "tag": "0130_payment_proof_optional",
       "breakpoints": true
+    },
+    {
+      "idx": 131,
+      "version": "7",
+      "when": 1796964096298,
+      "tag": "0131_garment_size",
+      "breakpoints": true
+    },
+    {
+      "idx": 132,
+      "version": "7",
+      "when": 1796965673954,
+      "tag": "0132_super_admin",
+      "breakpoints": true
+    },
+    {
+      "idx": 133,
+      "version": "7",
+      "when": 1796970161119,
+      "tag": "0133_search_trgm",
+      "breakpoints": true
     }
   ]
 }

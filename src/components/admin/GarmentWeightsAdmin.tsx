@@ -39,7 +39,7 @@ function StyleRow({ s, fabrics }: { s: GarmentWeightStyle; fabrics: WeightFabric
   const changed = all.some((k) => (cells[k] ?? "").trim() !== (saved[k] ?? ""));
   const filled = all.filter((k) => (cells[k] ?? "").trim()).length;
 
-  if (!s.sizes.length) return <Note>Add the sizes on the style first (Catalog → the style).</Note>;
+  if (!s.sizes.length) return <Note>Add the sizes first (the Sizes tab).</Note>;
   if (!rows.length) return <Note>Add the fabrics first (Fabrics tab); a row for each then shows here.</Note>;
   const input = "w-[4.5rem] rounded-md border border-line bg-surface px-1.5 py-1 text-right text-[13px] tabular-nums outline-none focus:border-accent";
   return (

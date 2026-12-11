@@ -3,6 +3,7 @@ import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { APIError, createAuthMiddleware } from "better-auth/api";
 import { nextCookies } from "better-auth/next-js";
 import { username } from "better-auth/plugins";
+import { after } from "next/server";
 import { and, eq, lt } from "drizzle-orm";
 import { db, schema } from "@/lib/db/client";
 import {
@@ -10,6 +11,7 @@ import {
   USERNAME_RE,
 } from "@/lib/domain/auth-rules";
 import { env } from "@/lib/env";
+import { cleanupLogs } from "@/lib/maintenance/log-cleanup";
 import { sendResetMail, sendVerificationMail } from "./emails";
 
 const SIGN_IN: Record<string, "email" | "username"> = { "/sign-in/email": "email", "/sign-in/username": "username" };
@@ -131,6 +133,8 @@ function createAuth() {
             // Expired sessions are never read again: each login removes the user's old ones, so the table stays small.
             await db().delete(schema.session).where(and(eq(schema.session.userId, owner.id), lt(schema.session.expiresAt, new Date())));
             const expiresAt = new Date(Date.now() + SESSION_SECONDS[owner.kind] * 1000);
+            // Every 15 days sessions unused for 15 days are deleted (owner 2026-12-11; the audit log is kept).
+            try { after(() => cleanupLogs().catch(() => undefined)); } catch { /* outside a request (scripts) */ }
             return { data: { ...session, expiresAt } };
           },
         },
