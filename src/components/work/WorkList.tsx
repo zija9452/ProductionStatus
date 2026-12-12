@@ -46,7 +46,7 @@ import { Select } from "@/components/ui/Field";
 import { Button, buttonClass } from "@/components/ui/Button";
 import { RushTag } from "@/components/ui/RushTag";
 import { DeadlineField } from "./DeadlineField";
-import { mayPrintJobSheet } from "@/lib/domain/order";
+import { colorLabel, mayPrintJobSheet } from "@/lib/domain/order";
 import { useToast } from "@/components/ui/Toast";
 import { heldName, heldTitle, holderName, isCfEntry, splitPieceLabel, type SfHolder } from "@/lib/domain/shortfall";
 import type { RequestDetail, RequestPage, RequestRow } from "@/lib/requests/queries";
@@ -413,7 +413,10 @@ const ALL_ORDER_COLUMNS: Column<RequestRow>[] = (() => {
     t.priority, t.deadline,
     { ...t.title, header: "Order Name" },
     t.qty,
-    { ...t.fabric, header: "Fabrics" }, t.groups, t.products, t.styles,
+    { ...t.fabric, header: "Fabrics", cell: (r) => r.plainFabrics.join(", ") || "–" },
+    // Its own column (owner 2026-12-11): Normal or Neon/Fluorescent, as the customer chose; a mockup has none, so "–".
+    { key: "ctype", header: "Color Type", cell: (r) => (r.type === "mockup" ? "–" : r.colorTypes.join(", ") || "–"), className: "whitespace-nowrap" },
+    t.groups, t.products, t.styles,
     { key: "approved", header: "Date Of Approval", cell: (r) => (r.approvedAt ? dateTime(r.approvedAt) : "–"), className: "whitespace-nowrap" },
     { key: "designer", header: "Designers", cell: (r) => (r.designers.length ? r.designers.join(", ") : r.designer ?? "–") },
     { key: "machine", header: "Machines", cell: (r) => p(r)?.machine ?? r.machine ?? "–", className: "whitespace-nowrap" },
@@ -504,7 +507,7 @@ function StageFields({ r, stage, tRuns, addonOf }: { r: RequestDetail; stage: "t
       <F k="Priority">{r.rush ? "Rush" : "Normal"}</F>
       <F k="Deadline"><DeadlineField r={r} admin={false} onDone={() => {}} /></F>
       <F k="Quantity"><QtyHere total={orderQty(r)} /></F>
-      <F k="Fabric">{uniq(r.items.map((i) => (i.fabric ? `${i.fabric}${i.colorType === "neon" ? " · Neon colors" : ""}` : ""))) || "–"}</F>
+      <F k="Fabric">{uniq(r.items.map((i) => (i.fabric ? `${i.fabric}${i.colorType === "neon" ? ` · ${colorLabel(i.colorType)} colors` : ""}` : ""))) || "–"}</F>
       <F k="Categories">{uniq(r.items.map((i) => i.group ?? "")) || "–"}</F>
       <F k="Products">{uniq(r.items.map((i) => i.categoryName))}</F>
       <F k="Style & Cut">{uniq(r.items.map((i) => i.style ?? "")) || "–"}</F>
@@ -924,7 +927,7 @@ function Detail({ d, chat, onDone, allOrdersRow, ordersPage = false }: { d: Staf
           // What Printing needs (owner 2026-11-11), in their order: Quantity, Fabric, Categories, Products, Style & Cut.
           <>
             <F k="Quantity"><QtyHere total={orderQty(r)} /></F>
-            <F k="Fabric">{uniq(r.items.map((i) => (i.fabric ? `${i.fabric}${i.colorType === "neon" ? " · Neon colors" : ""}` : ""))) || "–"}</F>
+            <F k="Fabric">{uniq(r.items.map((i) => (i.fabric ? `${i.fabric}${i.colorType === "neon" ? ` · ${colorLabel(i.colorType)} colors` : ""}` : ""))) || "–"}</F>
             <F k="Categories">{uniq(r.items.map((i) => i.group ?? "")) || "–"}</F>
             <F k="Products">{uniq(r.items.map((i) => i.categoryName))}</F>
             <F k="Style & Cut">{uniq(r.items.map((i) => i.style ?? "")) || "–"}</F>

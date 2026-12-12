@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  canRemoveAdmin, canSeedAdmin, customerSignInError, failureKey, googleLinkAllowed, isStaffEmail, LOGIN_LOCK, loginLocked, MSG,
+  canRemoveAdmin, canSeedAdmin, customerSignInError, failureKey, isStaffEmail, LOGIN_LOCK, loginLocked, MSG,
   nextFailure, staffEmail, staffSignInError,
 } from "@/lib/domain/auth-rules";
 
@@ -12,21 +12,14 @@ describe("customer sign-in", () => {
   it("sends staff to the staff login", () => expect(customerSignInError(staff, ["credential"])).toBe(MSG.useStaffLogin));
   it("blocks disabled customers", () =>
     expect(customerSignInError({ ...customer, status: "disabled" }, ["credential"])).toBe(MSG.disabled));
-  it("tells Google-only customers to use Google", () => expect(customerSignInError(customer, ["google"])).toBe(MSG.googleOnly));
-  it("allows password customers", () => expect(customerSignInError(customer, ["google", "credential"])).toBeNull());
+  it("tells an invited customer (no password yet) to use their link", () => expect(customerSignInError(customer, [])).toBe(MSG.noPassword));
+  it("allows password customers", () => expect(customerSignInError(customer, ["credential"])).toBeNull());
 });
 
 describe("staff sign-in", () => {
   it("sends customers to the customer login", () => expect(staffSignInError(customer)).toBe(MSG.useCustomerLogin));
   it("blocks disabled staff", () => expect(staffSignInError({ ...staff, status: "disabled" })).toBe(MSG.disabled));
   it("allows active staff", () => expect(staffSignInError(staff)).toBeNull());
-});
-
-describe("Google linking", () => {
-  it("creates new customers", () => expect(googleLinkAllowed(null, true)).toBe(true));
-  it("links existing customers", () => expect(googleLinkAllowed(customer, true)).toBe(true));
-  it("never links staff", () => expect(googleLinkAllowed(staff, true)).toBe(false));
-  it("never links an unverified Google email", () => expect(googleLinkAllowed(customer, false)).toBe(false));
 });
 
 it("staff placeholder emails", () => {

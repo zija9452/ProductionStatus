@@ -662,7 +662,7 @@ export default function OrderWizard({ customerId, mockups, fabrics, hasTerms, pr
                           <Select aria-label={`${c.label ?? c.categoryName} color type`} value={c.colorType ?? "normal"}
                             onChange={(e) => setPick(p.code, (x) => ({ ...x, categories: x.categories.map((y) => (y.itemId === c.itemId ? { ...y, colorType: e.target.value as "normal" | "neon" } : y)) }))}>
                             <option value="normal">Normal</option>
-                            <option value="neon">Neon</option>
+                            <option value="neon">Neon/Fluorescent</option>
                           </Select>
                         </Field>
                         </div>

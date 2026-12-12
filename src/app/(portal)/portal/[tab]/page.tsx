@@ -18,6 +18,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { requireCustomer } from "@/lib/auth/guards";
 import { PORTAL_TABS } from "@/lib/domain/nav";
 import { ProfileForm } from "@/components/portal/ProfileForm";
+import { SecuritySettings } from "@/components/portal/SecuritySettings";
 
 const empty = (text = "Nothing here yet") => <EmptyState title={text} />;
 // The same cells as Admin's sheet (DataTable `grid`), so staff and customers see one look (owner 2026-12-09).
@@ -96,11 +97,56 @@ async function SizingSpecs({ customerId }: { customerId: string }) {
 }
 
 /** Prototype terms panel, newest published version. */
+/** Initials for the profile square: "Lions Club" → "LC". */
+const initials = (name: string) => name.trim().split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase() ?? "").join("") || "?";
+
+/**
+ * Settings (owner 2026-12-11: a real app's settings look): a header with the club's initials, name and email; then
+ * a side menu (a row of links on a phone) and the cards: Profile, Login, Password.
+ */
+async function Settings({ email, customer }: {
+  email: string; customer: { clubName: string; contactName: string; phone: string; createdAt: Date };
+}) {
+  const since = customer.createdAt.toLocaleDateString("en-GB", { month: "long", year: "numeric" });
+  const menu = [["#profile", "Profile"], ["#login", "Login"], ["#password", "Password"]] as const;
+  return (
+    <div className="flex max-w-5xl flex-col gap-6">
+      <div className="flex items-center gap-4 border border-line bg-surface px-5 py-4 phone:px-4">
+        <span aria-hidden className="grid size-14 flex-none place-items-center bg-ink font-display text-xl font-bold text-surface phone:size-11 phone:text-base">
+          {initials(customer.clubName)}
+        </span>
+        <div className="flex min-w-0 flex-col">
+          <span className="truncate font-display text-lg font-bold">{customer.clubName}</span>
+          <span className="truncate text-sm text-muted">{customer.contactName ? `${customer.contactName} · ` : ""}{email}</span>
+          <span className="text-xs text-muted">Customer since {since}</span>
+        </div>
+      </div>
+      <div className="grid gap-6 md:grid-cols-[11rem_minmax(0,1fr)]">
+        <nav aria-label="Settings" className="md:sticky md:top-20 md:self-start">
+          <ul className="m-0 flex list-none gap-1 overflow-x-auto p-0 md:flex-col">
+            {menu.map(([href, label]) => (
+              <li key={href}>
+                <a href={href} className="block whitespace-nowrap border-l-2 border-transparent px-3 py-2 text-sm font-semibold text-muted no-underline hover:border-accent hover:bg-sunken hover:text-ink">
+                  {label}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </nav>
+        <div className="flex min-w-0 flex-col gap-5">
+          <ProfileForm clubName={customer.clubName} contactName={customer.contactName} phone={customer.phone} />
+          <SecuritySettings email={email} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
 async function Terms({ customerId }: { customerId: string }) {
   const t = await latestTerms(customerId);
   if (!t) return empty();
   return (
-    <div className="flex flex-col gap-3 rounded-lg border border-line bg-surface p-4">
+    <div className="flex flex-col gap-3">
       {t.body.split("\n").filter(Boolean).map((line, i) => <p key={i} className="m-0">{line}</p>)}
       <p className="m-0 text-xs text-muted">Version {t.version}</p>
     </div>
@@ -154,7 +200,7 @@ async function TabBody({ tab }: { tab: string }) {
         : tab === "sizing" ? <SizingSpecs customerId={customer.id} />
         : tab === "invoices" ? <Invoices customerId={customer.id} />
         : tab === "terms" ? <Terms customerId={customer.id} />
-        : tab === "settings" ? <ProfileForm clubName={customer.clubName} contactName={customer.contactName} phone={customer.phone} email={user.email} /> : empty()}
+        : tab === "settings" ? <Settings email={user.email} customer={customer} /> : empty()}
     </>
   );
 }

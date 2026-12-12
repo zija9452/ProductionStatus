@@ -1,5 +1,6 @@
 "use client";
 
+import { colorLabel } from "@/lib/domain/order";
 import { Fragment, useCallback, useContext, useEffect, useId, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { addCourier, createShipmentPhotoUpload, saveShipment, saveShipmentPhotos, shipmentOrder, shipmentTracking, type ShipmentOrderInfo } from "@/app/(staff)/app/shipment-actions";
@@ -306,7 +307,7 @@ function OrderInfo({ code, onTrack }: { code: string; onTrack: (shipment: string
       {o.items.map((it, k) => (
         <Sec key={k} title={`${it.product}${it.itemName ? ` · ${it.itemName}` : ""}`}>
           <DetailList>
-            <F k="Fabric">{it.fabric ? `${it.fabric}${it.colorType === "neon" ? " · Neon colors" : ""}` : "–"}</F>
+            <F k="Fabric">{it.fabric ? `${it.fabric}${it.colorType === "neon" ? ` · ${colorLabel(it.colorType)} colors` : ""}` : "–"}</F>
             <F k="Sizes">{Object.entries(it.sizes).map(([sz, q]) => `${sz} ${q}`).join(" · ")}</F>
           </DetailList>
         </Sec>

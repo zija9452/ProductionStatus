@@ -12,7 +12,10 @@ import { logAdmin } from "@/lib/admin/log";
 import { requireAdmin, requireSuperAdmin } from "@/lib/auth/guards";
 import { db, schema, withTx } from "@/lib/db/client";
 import { isMainAdmin, LAST_ADMIN_MSG, MAIN_ADMIN_MSG, ROLE_OPTIONS, wouldRemoveAdmin } from "@/lib/domain/admin-rules";
-import { staffEmail } from "@/lib/domain/auth-rules";
+import { isStaffEmail, staffEmail } from "@/lib/domain/auth-rules";
+import { normalizePhone } from "@/lib/domain/phone";
+import { createCustomer } from "@/lib/customers/create-customer";
+import { createInvite, emailInvite } from "@/lib/customers/invite";
 import { fabricLabel } from "@/lib/domain/products";
 import { centsOk, checkSizePrices } from "@/lib/domain/prices";
 import { decryptSecret, encryptSecret } from "@/lib/crypto/secret-box";
@@ -139,6 +142,55 @@ export const setUserStatus = act(async function setUserStatus(id: string, status
   if (status === "disabled") await db().delete(session).where(eq(session.userId, id));
   await logAdmin(me.id, "user", id, status === "disabled" ? "Disabled" : "Enabled");
   return done();
+});
+
+// ---------- Customers (owner 2026-12-11: invite-only portal) ----------
+
+const NewCustomer = z.object({
+  clubName: z.string().trim().min(2, "Enter the club or company name.").max(120),
+  contactName: z.string().trim().min(2, "Enter the contact person's name.").max(120),
+  email: z.string().trim().toLowerCase().email("Enter a valid email."),
+  phone: z.string().trim().min(1, "Enter the phone / WhatsApp number."),
+});
+
+/**
+ * Admin adds a customer: the account and its profile are made at once, without a password. No email yet (owner
+ * 2026-12-11): the invite is sent separately with "Send invite" on the customer's Details, once email is set up.
+ */
+export const createCustomerAccount = act(async function createCustomerAccount(input: unknown): Promise<Result<{ customerId: string }>> {
+  const me = await admin();
+  const p = parse(NewCustomer, input);
+  if ("error" in p) return { ok: false, error: p.error };
+  const { clubName, contactName, email } = p.data;
+  const phone = normalizePhone(p.data.phone);
+  if (!phone) return { ok: false, error: "Enter a valid phone / WhatsApp number. Outside Pakistan, start with + and the country code." };
+  if (isStaffEmail(email)) return { ok: false, error: "This email can't be used for a customer." };
+  const taken = await db().query.user.findFirst({ where: eq(user.email, email) });
+  if (taken) return { ok: false, error: "An account with this email already exists." };
+  const id = randomUUID();
+  await db().insert(user).values({ id, name: clubName, email, emailVerified: false, kind: "customer", roles: ["customer"] });
+  await createCustomer(id, clubName, phone, contactName);
+  const c = await db().query.customer.findFirst({ where: eq(customer.userId, id) });
+  await logAdmin(me.id, "user", id, "Customer added", { clubName, email });
+  return done({ customerId: c!.id });
+});
+
+/**
+ * "Send invite" (owner 2026-12-11: its own button): a one-time link (7 days) for a customer who has not set a password
+ * yet, emailed to them and given back to copy for WhatsApp. Any older link stops working.
+ */
+export const sendCustomerInvite = act(async function sendCustomerInvite(userId: string): Promise<Result<{ url: string; emailed: boolean }>> {
+  const me = await admin();
+  const u = await db().query.user.findFirst({ where: and(eq(user.id, userId), eq(user.kind, "customer")) });
+  if (!u) return { ok: false, error: "Customer not found." };
+  if (u.status !== "active") return { ok: false, error: "Enable the account first." };
+  const has = await db().query.account.findFirst({ where: eq(account.userId, userId) });
+  if (has) return { ok: false, error: "This customer already set a password. They can use Forgot password on the login page." };
+  const c = await db().query.customer.findFirst({ where: eq(customer.userId, userId) });
+  const url = await createInvite(userId);
+  const emailed = await emailInvite(u.email, c?.clubName ?? "", url);
+  await logAdmin(me.id, "user", userId, emailed ? "Invite emailed" : "Invite link made · not emailed");
+  return done({ url, emailed });
 });
 
 export const resetStaffPassword = act(async function resetStaffPassword(input: unknown): Promise<Result> {

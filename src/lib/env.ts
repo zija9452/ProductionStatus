@@ -7,8 +7,6 @@ const schema = z.object({
   BETTER_AUTH_SECRET: z.string().min(32),
   BETTER_AUTH_URL: z.string().url(),
   /** Google login is offered only when both are set. */
-  GOOGLE_CLIENT_ID: optional,
-  GOOGLE_CLIENT_SECRET: optional,
   /** Without a key (development), emails are written to the outbox file instead of being sent. */
   RESEND_API_KEY: optional,
   EMAIL_FROM: z.string().min(3),
@@ -30,5 +28,3 @@ export function env() {
   cached ??= schema.parse(process.env);
   return cached;
 }
-
-export const googleEnabled = () => Boolean(env().GOOGLE_CLIENT_ID && env().GOOGLE_CLIENT_SECRET);

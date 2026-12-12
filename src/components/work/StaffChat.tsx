@@ -51,7 +51,7 @@ export function StaffChat({ d, chat: tab, onDone, replyAsk = null }: {
   const [forwarding, setForwarding] = useState<ForwardItem[] | null>(null);
   // Admin doesn't read every request: the Incharge can pass on what Admin wrote with "Forwarded" (one click fills the box).
   const adminNote = chat.channel === "incharge_designer" && d.role === "incharge"
-    ? r.history.filter((h) => kindOf(h) === "forwarded" && h.note).at(-1)?.note ?? ""
+    ? r.history.findLast((h) => kindOf(h) === "forwarded" && h.note)?.note ?? ""
     : "";
   // A reply to an article whose changes are on their way down (owner 2026-10-28): sending it passes them on, tagged.
   const replyItem = reply ? [...r.files, ...moved.files].find((f) => f.messageId === reply.id && f.itemId)?.itemId : undefined;

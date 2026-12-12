@@ -84,7 +84,7 @@ export async function changeRequests(): Promise<ChangeAsk[]> {
     for (const [i, it] of items.entries()) {
       if (it.changeReqRev === null || !it.changeReqKind) continue;
       const [approvedPic, askedPic] = await Promise.all([pic(it.id, it.approvedRev), pic(it.id, it.changeReqRev)]);
-      const asked = history.filter((h) => h.itemId === it.id && kindOf(h) === "change_requested").at(-1);
+      const asked = history.findLast((h) => h.itemId === it.id && kindOf(h) === "change_requested");
       out.push({ approvedPic, askedPic,
         code: r.code, customerName: r.customerName, requestTitle: r.title, itemId: it.id, n: i + 1, title: itemTitle(items, it.id),
         kind: it.changeReqKind, rev: articleVersion(files, history, it.id, it.changeReqRev), approved: articleVersion(files, history, it.id, it.approvedRev),

@@ -399,7 +399,7 @@ export function tpChangePending(history: { action: string; kind?: string | null;
 }
 
 /** The approved TP Rev, or null. */
-export const tpApproved = (rounds: TestPrintRound[]) => rounds.filter((t) => t.result === "approved").at(-1) ?? null;
+export const tpApproved = (rounds: TestPrintRound[]) => rounds.findLast((t) => t.result === "approved") ?? null;
 
 /**
  * Whether the customer may approve this TP Rev now: one J&S sent them, while the test print is not approved yet.

@@ -129,7 +129,7 @@ export function MasterOrderForm({ customerId, lists, typed, done }: {
           <Pick label="Fabric" value={a.fabric} options={choices.fabrics} onChange={(v) => setA({ ...a, fabric: v })} />
           <Field label="Colors">
             <Select className={BIG} value={a.colorType} onChange={(e) => setA({ ...a, colorType: e.target.value })}>
-              <option value="normal">Normal</option><option value="neon">Neon</option>
+              <option value="normal">Normal</option><option value="neon">Neon/Fluorescent</option>
             </Select>
           </Field>
         </div>

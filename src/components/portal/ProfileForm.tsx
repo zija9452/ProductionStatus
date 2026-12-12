@@ -1,86 +1,89 @@
 "use client";
 
 import { useActionState, useEffect, useRef, useState, type ReactNode } from "react";
-import { updateProfile, type ProfileState } from "@/app/(auth)/complete-profile/actions";
+import { updateProfile, type ProfileState } from "@/app/(portal)/portal/profile-actions";
 import { Button } from "@/components/ui/Button";
 import { ErrorBox, Field, Input } from "@/components/ui/Field";
 import { useToast } from "@/components/ui/Toast";
 
-/** One settings section: its name and a line about it on the left, the details on the right (one column on a phone). */
-function Section({ title, text, children }: { title: string; text: string; children: ReactNode }) {
+/**
+ * One settings card (owner 2026-12-11: like a real app's settings): a title and a line about it on top, the details
+ * in the middle, and a grey footer with a hint on the left and the buttons on the right.
+ */
+export function SettingsCard({ id, title, text, footer, hint, children }: {
+  id?: string; title: string; text: string; footer?: ReactNode; hint?: ReactNode; children: ReactNode;
+}) {
   return (
-    <section className="grid gap-x-10 gap-y-4 border-b border-line py-7 md:grid-cols-[minmax(0,15rem)_minmax(0,1fr)]">
-      <div>
-        <h2 className="m-0 text-base font-bold">{title}</h2>
-        <p className="m-0 mt-1 text-sm text-muted">{text}</p>
-      </div>
-      <div className="flex max-w-lg flex-col gap-4">{children}</div>
+    <section id={id} className="scroll-mt-20 border border-line bg-surface">
+      <header className="border-b border-line px-5 py-4 phone:px-4">
+        <h3 className="m-0 text-base font-bold">{title}</h3>
+        <p className="m-0 mt-0.5 text-sm text-muted">{text}</p>
+      </header>
+      <div className="flex flex-col gap-4 px-5 py-5 phone:px-4">{children}</div>
+      {(footer || hint) && (
+        <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-line bg-sunken px-5 py-3 phone:px-4">
+          <span className="text-xs text-muted">{hint}</span>
+          <span className="ml-auto flex gap-2">{footer}</span>
+        </footer>
+      )}
     </section>
   );
 }
 
-/** A detail as text (not editing). */
-function Shown({ label, value }: { label: string; value: string }) {
+/** A detail as text (not editing): small grey label, the value under it. */
+export function Shown({ label, value, empty = "Not added yet" }: { label: string; value: ReactNode; empty?: string }) {
   return (
-    <div className="flex flex-col gap-1">
-      <span className="text-sm font-semibold">{label}</span>
-      <span className={`text-sm ${value ? "" : "text-muted"}`}>{value || "Not added yet"}</span>
+    <div className="flex min-w-0 flex-col gap-1">
+      <span className="text-xs font-semibold text-muted">{label}</span>
+      <span className={`break-words text-sm ${value ? "font-medium" : "text-muted"}`}>{value || empty}</span>
     </div>
   );
 }
 
 /**
- * The customer's Settings page (owner 2026-11-17: a page under Terms & conditions, not a button in the sidebar; laid
- * out like a proper settings page): the details shown, "Edit" opens them to change, "Save changes" or "Cancel". The
- * login email is shown, not changed here.
+ * The customer's Profile card (owner 2026-11-17: "Edit" opens the details to change, "Save changes" or "Cancel";
+ * Save stays off until something differs). The login email and password are in the Login & security cards.
  */
-export function ProfileForm({ clubName, contactName, phone, email }: { clubName: string; contactName: string; phone: string; email: string }) {
+export function ProfileForm({ clubName, contactName, phone }: { clubName: string; contactName: string; phone: string }) {
   const toast = useToast();
   const [editing, setEditing] = useState(false);
-  // Save stays off until a detail differs from what is saved (owner 2026-11-17).
   const [changed, setChanged] = useState(false);
   const open = (on: boolean) => { setEditing(on); setChanged(false); };
   const [state, action, pending] = useActionState<ProfileState, FormData>(updateProfile, {});
   // Once per save (not again when the page re-renders): a toast, and back to showing the details.
   const shown = useRef<ProfileState | null>(null);
   useEffect(() => {
-    if (state.saved && shown.current !== state) { shown.current = state; toast("Settings saved"); open(false); }
+    if (state.saved && shown.current !== state) { shown.current = state; toast("Profile saved"); open(false); }
   }, [state, toast]);
   return (
-    <form action={action} className="flex max-w-4xl flex-col" onInput={(e) => {
+    <form action={action} onInput={(e) => {
       const f = new FormData(e.currentTarget);
       const now = (k: string) => String(f.get(k) ?? "").trim();
       setChanged(now("clubName") !== clubName.trim() || now("contactName") !== contactName.trim() || now("phone") !== phone.trim());
     }}>
-      <div className="flex items-center justify-between gap-3 border-b border-line pb-4">
-        <p className="m-0 text-sm text-muted">Your account details.</p>
-        {!editing && <Button onClick={() => open(true)}>Edit</Button>}
-      </div>
-      <Section title="Club / company" text="Shown on your mockups and orders.">
-        {editing ? <Field label="Club / company name"><Input name="clubName" defaultValue={clubName} required autoComplete="organization" autoFocus /></Field>
-          : <Shown label="Club / company name" value={clubName} />}
-      </Section>
-      <Section title="Your details" text="Who we talk to about your orders.">
+      <SettingsCard
+        id="profile" title="Profile" text="Your club and who we talk to about your orders."
+        hint={editing ? "Your club name shows on your mockups, orders and invoices." : undefined}
+        footer={editing ? <>
+          <Button onClick={() => open(false)} disabled={pending}>Cancel</Button>
+          <Button type="submit" variant="primary" busy={pending} disabled={!changed} title={changed ? undefined : "Nothing changed yet"}>Save changes</Button>
+        </> : <Button onClick={() => open(true)}>Edit profile</Button>}
+      >
         {editing ? <>
-          <Field label="Your name"><Input name="contactName" defaultValue={contactName} required autoComplete="name" /></Field>
-          <Field label="Phone / WhatsApp"><Input name="phone" type="tel" defaultValue={phone} required autoComplete="tel" /></Field>
-        </> : <>
-          <Shown label="Your name" value={contactName} />
-          <Shown label="Phone / WhatsApp" value={phone} />
-        </>}
-      </Section>
-      <Section title="Login" text="The email you log in with.">
-        <Shown label="Email" value={email} />
-      </Section>
-      {editing && (
-        <div className="flex flex-col items-end gap-3 pt-6">
-          {state.error && <div className="w-full"><ErrorBox>{state.error}</ErrorBox></div>}
-          <div className="flex gap-2">
-            <Button onClick={() => open(false)} disabled={pending}>Cancel</Button>
-            <Button type="submit" variant="primary" busy={pending} disabled={!changed} title={changed ? undefined : "Nothing changed yet"}>Save changes</Button>
+          <Field label="Club / company name"><Input name="clubName" defaultValue={clubName} required maxLength={120} autoComplete="organization" autoFocus /></Field>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Your name"><Input name="contactName" defaultValue={contactName} required maxLength={120} autoComplete="name" /></Field>
+            <Field label="Phone / WhatsApp"><Input name="phone" type="tel" defaultValue={phone} required autoComplete="tel" placeholder="03xx xxxxxxx or +country code" /></Field>
           </div>
-        </div>
-      )}
+          {state.error && <ErrorBox>{state.error}</ErrorBox>}
+        </> : <>
+          <Shown label="Club / company name" value={clubName} />
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Shown label="Your name" value={contactName} />
+            <Shown label="Phone / WhatsApp" value={phone} />
+          </div>
+        </>}
+      </SettingsCard>
     </form>
   );
 }

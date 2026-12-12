@@ -18,7 +18,7 @@ import { kindOf } from "@/lib/domain/history-kind";
 
 /** Camera (owner 2026-11-16): the sample came back for photos again: who sent it and why, like the designer's red line. */
 export function RetakeNote({ r }: { r: StaffDetail["r"] }) {
-  const last = r.history.filter((h) => h.toLabel === "Camera").at(-1);
+  const last = r.history.findLast((h) => h.toLabel === "Camera");
   if (r.at !== "camera" || !last || kindOf(last) !== "sent_back") return null;
   return (
     <p className="m-0 border-l-[3px] border-bad bg-bad-soft px-3 py-2 text-sm whitespace-pre-wrap">

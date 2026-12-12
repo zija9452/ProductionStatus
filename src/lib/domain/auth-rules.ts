@@ -10,9 +10,8 @@ export const USERNAME_RE = /^[a-z0-9._-]{3,32}$/;
 export const MSG = {
   useStaffLogin: "This is a staff account. Please use the staff login.",
   useCustomerLogin: "This is a customer account. Please use the customer login.",
-  googleOnly: "This account uses Google. Use Continue with Google, or set a password with Forgot password.",
+  noPassword: "You haven't set a password yet. Use the link J&S Sportswear sent you, or Forgot password.",
   disabled: "Your account is disabled. Contact J&S.",
-  staffEmail: "This email belongs to a staff account. Please use the staff login.",
 } as const;
 
 type KnownUser = { kind: UserKind; status: "active" | "disabled" };
@@ -22,7 +21,7 @@ export function customerSignInError(user: KnownUser | null, providers: string[])
   if (!user) return null; // unknown email: Better Auth answers "Invalid email or password"
   if (user.kind === "staff") return MSG.useStaffLogin;
   if (user.status === "disabled") return MSG.disabled;
-  if (!providers.includes("credential")) return MSG.googleOnly;
+  if (!providers.includes("credential")) return MSG.noPassword; // invited, link not used yet
   return null;
 }
 
@@ -32,12 +31,6 @@ export function staffSignInError(user: KnownUser | null): string | null {
   if (user.kind === "customer") return MSG.useCustomerLogin;
   if (user.status === "disabled") return MSG.disabled;
   return null;
-}
-
-/** Google may only create or link customer accounts, and only with an email Google has verified. */
-export function googleLinkAllowed(user: KnownUser | null, googleEmailVerified: boolean): boolean {
-  if (!googleEmailVerified) return false;
-  return !user || (user.kind === "customer" && user.status === "active");
 }
 
 /** Wrong passwords are counted per account (not per IP: a whole office shares one IP). */

@@ -1,4 +1,5 @@
 import { and, arrayOverlaps, asc, desc, eq, ilike, inArray, isNotNull, isNull, ne, notInArray, or, sql } from "drizzle-orm";
+import { colorLabel } from "@/lib/domain/order";
 import { db, schema } from "@/lib/db/client";
 import { searchWhere } from "@/lib/search-where";
 import { REQUEST_PREFIXES } from "@/lib/domain/search";
@@ -309,21 +310,24 @@ export async function listRequests(filter: ListFilter, page: ListPage = {}, limi
     categories: items.filter((i) => i.requestId === r.id).map((i) => i.name),
     // Each article's style (owner 2026-11-07: a Style column next to Categories).
     styles: [...new Set(items.filter((i) => i.requestId === r.id && i.style).map((i) => i.style))],
-    fabrics: [...new Set(items.filter((i) => i.requestId === r.id && i.fabric).map((i) => `${i.fabric}${i.colorType === "neon" ? " · Neon colors" : ""}`))],
+    fabrics: [...new Set(items.filter((i) => i.requestId === r.id && i.fabric).map((i) => `${i.fabric}${i.colorType === "neon" ? ` · ${colorLabel(i.colorType)} colors` : ""}`))],
+    // All Orders (owner 2026-12-11): the fabric alone, and the colour type in a column of its own.
+    plainFabrics: [...new Set(items.filter((i) => i.requestId === r.id && i.fabric).map((i) => i.fabric!))],
+    colorTypes: [...new Set(items.filter((i) => i.requestId === r.id).map((i) => colorLabel(i.colorType)))],
     groups: [...new Set(items.filter((i) => i.requestId === r.id && i.group).map((i) => i.group!))],
     qty: items.filter((i) => i.requestId === r.id).reduce((a, i) => a + Object.values(i.sizes).reduce((x, y) => x + (Number(y) || 0), 0), 0),
     plain: items.filter((i) => i.requestId === r.id && i.route === "cutting")
       .map((i) => ({ name: i.name, qty: Object.values(i.sizes).reduce((x, y) => x + (Number(y) || 0), 0) })),
     lastAction: (() => {
       // A deadline change is not a step of the work (owner 2026-11-16): it leaves the list's reason and "since" alone.
-      const h = last.filter((x) => x.requestId === r.id && x.toLabel !== "Deadline").at(-1);
+      const h = last.findLast((x) => x.requestId === r.id && x.toLabel !== "Deadline");
       if (!h) return null;
       // The article a step was about (article-wise), e.g. "Article 2 · Assigned to Sara".
       const n = h.itemId ? items.filter((i) => i.requestId === r.id).findIndex((i) => i.id === h.itemId) + 1 : 0;
       return { ...h, article: n || null };
     })(),
     /** When Admin last changed the deadline (owner 2026-11-16: "Changed" next to it for a while). */
-    deadlineChangedAt: last.filter((x) => x.requestId === r.id && x.kind === "deadline_changed").at(-1)?.at ?? null,
+    deadlineChangedAt: last.findLast((x) => x.requestId === r.id && x.kind === "deadline_changed")?.at ?? null,
     /** Article-wise mockups: who has which articles now, and all their designers. */
     holders: r.articleWise ? articleHolders(items.filter((i) => i.requestId === r.id), names) : null,
     designers: [...new Set(items.filter((i) => i.requestId === r.id && i.designerId).map((i) => names[i.designerId!]).filter(Boolean))],

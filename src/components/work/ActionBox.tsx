@@ -422,7 +422,7 @@ export function ActionBox({ d, onDone, plain = false, onCancel }: { d: StaffDeta
         <>
           {isO && r.testPrint !== "needed" && (!twoStep || pg === 1) && (() => {
             // Why it came back (owner 2026-11-07: the Checker, or the Incharge), like the test print's red line.
-            const last = r.history.filter((h) => h.toLabel !== "Deadline").at(-1);
+            const last = r.history.findLast((h) => h.toLabel !== "Deadline");
             if (!last || kindOf(last) !== "sent_back" || !last.note) return null;
             return (
               <p className="m-0 border-l-[3px] border-bad bg-bad-soft px-3 py-2 text-sm whitespace-pre-wrap">

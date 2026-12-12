@@ -13,7 +13,7 @@ export const MAX_EXTRA_SIZES = 10;
  * The size the next "+" offers: none yet → 2XL; after "2XL" → 3XL, "XL" → 2XL, "XXL" → 3XL; any other name → "" (typed by hand).
  */
 export function nextExtraSize(sizes: string[]): string {
-  const last = sizes.map((s) => s.trim().toUpperCase()).filter(Boolean).at(-1);
+  const last = sizes.map((s) => s.trim().toUpperCase()).findLast(Boolean);
   if (!last) return "2XL";
   if (last === "XL") return "2XL";
   const xs = /^(X+)L$/.exec(last);

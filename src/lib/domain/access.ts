@@ -1,4 +1,4 @@
-import { ADMIN_SECTIONS, CUSTOMER_TABS, navFor, OLD_CATALOG_SECTIONS, PORTAL_TABS, PRODUCT_SECTIONS } from "./nav";
+import { ADMIN_SECTIONS, CUSTOMER_TABS, defaultPage, navFor, OLD_CATALOG_SECTIONS, PORTAL_TABS, PRODUCT_SECTIONS } from "./nav";
 import type { Department, Role, UserKind } from "./roles";
 
 export type AccessUser = {
@@ -52,4 +52,17 @@ export function canAccess(user: AccessUser, activeRole: Role, path: string): boo
     return (STAFF_EXTRA[activeRole] ?? []).includes(page);
   }
   return false;
+}
+
+/**
+ * The proxy's check for a staff page (owner 2026-12-11): where to send `user` instead of `path`, else null. `wanted`
+ * is the role the page will act as (the active-role cookie after this request); a role the user lacks falls back to
+ * their first, as getActiveRole does. A disabled account is left to the page's guard (it signs them out).
+ */
+export function staffPageRedirect(user: AccessUser, wanted: Role | undefined, path: string): string | null {
+  if (!path.startsWith("/app/") || user.kind !== "staff" || user.status !== "active" || !user.roles.length) return null;
+  const active = wanted && user.roles.includes(wanted) ? wanted : user.roles[0];
+  if (canAccess(user, active, path)) return null;
+  const home = defaultPage(active, user.department);
+  return home === path ? null : home;
 }

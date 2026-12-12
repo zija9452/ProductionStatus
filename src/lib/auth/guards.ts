@@ -45,7 +45,7 @@ export async function requireCustomer() {
   if (u.kind !== "customer") redirect(defaultPage(await getActiveRole(u), u.department));
   if (!u.emailVerified) redirect("/verify-email");
   const customer = await db().query.customer.findFirst({ where: eq(schema.customer.userId, u.id) });
-  if (!customer) redirect("/complete-profile");
+  if (!customer) redirect("/login?disabled=1"); // every customer is added by Admin with a profile; never expected
   return { user: u, customer };
 }
 

@@ -3,25 +3,26 @@ import { eq } from "drizzle-orm";
 import { NextResponse, type NextRequest } from "next/server";
 import { ACTIVE_ROLE_COOKIE } from "@/lib/auth/active-role";
 import { auth } from "@/lib/auth/auth";
+import { staffPageRedirect } from "@/lib/domain/access";
 import { isStaffEmail } from "@/lib/domain/auth-rules";
 import { db, schema } from "@/lib/db/client";
-import { pageRole, PRODUCT_SECTIONS } from "@/lib/domain/nav";
+import { pageRole } from "@/lib/domain/nav";
+import type { Role } from "@/lib/domain/roles";
 
 /**
- * Billing and Administration (but Product ▾) are for the Super Admin (owner 2026-12-11). An Admin who opens one is sent
- * to Overview here, before the page starts: checked in the page itself, its loading screen showed first ("loads, then
- * blocks"). Only these pages ask the database; the page's own guard still checks too.
+ * A staff page the user may not open (owner 2026-12-11: Shipment pasting /app/administration/users saw its heading
+ * before being sent away): sent to their own first page here, before the page starts, by the same rule as the page's
+ * guard (staffPageRedirect → canAccess). One small database read per staff page; the page's own guard still checks too.
  */
-function superAdminOnly(path: string) {
-  if (path === "/app/billing" || path.startsWith("/app/billing/")) return true;
-  if (path !== "/app/administration" && !path.startsWith("/app/administration/")) return false;
-  const section = path.split("/")[3] ?? "";
-  return !PRODUCT_SECTIONS.includes(section);
-}
-
-async function plainAdmin(userId: string) {
-  const u = await db().query.user.findFirst({ where: eq(schema.user.id, userId), columns: { roles: true, superAdmin: true } });
-  return !!u && u.roles.includes("admin") && !u.superAdmin;
+async function staffRedirect(request: NextRequest, userId: string, path: string, prefetch: boolean): Promise<string | null> {
+  if (!path.startsWith("/app/")) return null;
+  const u = await db().query.user.findFirst({
+    where: eq(schema.user.id, userId), columns: { kind: true, roles: true, department: true, status: true, superAdmin: true },
+  });
+  if (!u) return null;
+  // The role the page acts as: what the cookie will hold after this request (see below), as getActiveRole reads it.
+  const wanted = (prefetch ? request.cookies.get(ACTIVE_ROLE_COOKIE)?.value : pageRole(path.slice("/app/".length).split("/")[0])) as Role | undefined;
+  return staffPageRedirect(u, wanted, path);
 }
 
 /**
@@ -43,7 +44,11 @@ export async function proxy(request: NextRequest) {
       const staff = isStaffEmail(session.user.email);
       if (!staff && path.startsWith("/app")) return NextResponse.redirect(new URL("/portal/status", request.url));
       if (staff && path.startsWith("/portal")) return NextResponse.redirect(new URL("/app", request.url));
-      if (superAdminOnly(path) && await plainAdmin(session.user.id)) return NextResponse.redirect(new URL("/app/overview", request.url));
+      if (staff) {
+        const prefetch = request.headers.get("next-router-prefetch") === "1" || request.headers.get("purpose") === "prefetch";
+        const to = await staffRedirect(request, session.user.id, path.replace(/\/+$/, ""), prefetch && request.headers.get("x-offline-save") !== "1");
+        if (to) return NextResponse.redirect(new URL(to, request.url));
+      }
     }
   }
   const page = path.startsWith("/app/") ? path.slice("/app/".length).split("/")[0] : "";

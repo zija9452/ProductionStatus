@@ -39,6 +39,9 @@ function createAuth() {
     database: drizzleAdapter(db(), { provider: "pg", schema }),
     emailAndPassword: {
       enabled: true,
+      // Invite-only (owner 2026-12-11): nobody signs up; Admin adds a customer and they set a password from the
+      // invite link (lib/customers/invite.ts). Refused in the server, not only hidden on the page.
+      disableSignUp: true,
       requireEmailVerification: true,
       minPasswordLength: 8,
       resetPasswordTokenExpiresIn: 60 * 60,
@@ -56,12 +59,7 @@ function createAuth() {
         if (!isStaffEmail(user.email)) await sendVerificationMail(user.email, url);
       },
     },
-    // Google is NOT a trusted provider: it links to an existing account only when Google reports the
-    // email as verified (and the local account is verified).
-    socialProviders: e.GOOGLE_CLIENT_ID && e.GOOGLE_CLIENT_SECRET
-      ? { google: { clientId: e.GOOGLE_CLIENT_ID, clientSecret: e.GOOGLE_CLIENT_SECRET } }
-      : {},
-    account: { accountLinking: { enabled: true } },
+    // No Google login (owner 2026-12-11: invite-only portal, email and password only).
     // The session is read from a signed cookie for 5 minutes instead of the database on every request: fewer round
     // trips to Neon (Singapore) and no failure when one slow lookup times out. getUser() still loads the user row
     // fresh, so a disabled account is stopped at once; a session deleted elsewhere ends within 5 minutes.
@@ -115,16 +113,6 @@ function createAuth() {
       }),
     },
     databaseHooks: {
-      account: {
-        create: {
-          // Google must never attach itself to a staff or disabled account.
-          before: async (account) => {
-            if (account.providerId !== "google") return;
-            const owner = await db().query.user.findFirst({ where: eq(schema.user.id, account.userId) });
-            if (owner && (owner.kind === "staff" || owner.status === "disabled")) return false;
-          },
-        },
-      },
       session: {
         create: {
           before: async (session) => {

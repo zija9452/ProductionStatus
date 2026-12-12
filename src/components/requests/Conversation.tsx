@@ -77,7 +77,7 @@ export function Conversation({ r }: { r: RequestDetail }) {
   };
   // Test print (owner 2026-11-06): ✓ Approve / Request changes under the TP Rev J&S sent, like a mockup article.
   const tpNow = r.type === "order" && r.at === "client" && r.testPrint === "customer"
-    ? testPrintRounds(r.history).filter((t) => !t.result).at(-1)?.n ?? null : null;
+    ? testPrintRounds(r.history).findLast((t) => !t.result)?.n ?? null : null;
   const tpOn = (files: RequestDetail["files"]) => tpNow !== null && files.some((f) => f.scope === "tp_photo" && f.rev === tpNow);
   const approveTp = () => start(async () => {
     setError("");

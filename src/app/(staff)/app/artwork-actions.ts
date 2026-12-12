@@ -1,5 +1,6 @@
 "use server";
 
+import { colorLabel } from "@/lib/domain/order";
 import { and, asc, eq, inArray, isNotNull } from "drizzle-orm";
 import { after } from "next/server";
 import { refresh } from "next/cache";
@@ -116,7 +117,7 @@ async function buildArtwork(r: typeof schema.request.$inferSelect): Promise<Omit
   const sources = items.map((i) => i.sourceItemId).filter((x): x is string => !!x);
   const src = sources.length ? await db().select({ id: schema.requestItem.id, neckStyle: schema.requestItem.neckStyle }).from(schema.requestItem).where(inArray(schema.requestItem.id, sources)) : [];
   const style = [...new Set(items.map((i) => i.neckStyle || src.find((x) => x.id === i.sourceItemId)?.neckStyle || "").filter(Boolean))].join(", ");
-  const fabric = [...new Set(items.map((i) => (i.fabric ? `${i.fabric}${i.colorType === "neon" ? " · Neon" : ""}` : "")).filter(Boolean))].join(", ");
+  const fabric = [...new Set(items.map((i) => (i.fabric ? `${i.fabric}${i.colorType === "neon" ? ` · ${colorLabel(i.colorType)}` : ""}` : "")).filter(Boolean))].join(", ");
   const many = items.length > 1;
   const names = items.flatMap((i) => (partsByItem[i.id] ?? []).map((p) => (many ? `${i.categoryName} · ${p}` : p)));
   return {

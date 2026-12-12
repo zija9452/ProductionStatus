@@ -49,7 +49,7 @@ function ProgressSteps({ type, at, started, testPrint }: { type: RequestType; at
  * order part keeps its order date and adds since when it waits; once its design is approved, when it started.
  */
 function RequestDates({ r }: { r: RequestDetail }) {
-  const last = (kind: string) => r.history.filter((h) => kindOf(h) === kind).at(-1)?.at;
+  const last = (kind: string) => r.history.findLast((h) => kindOf(h) === kind)?.at;
   const held = last("on_hold");
   const started = last("released");
   const parts = [`${r.type === "mockup" ? "Submitted" : "Ordered"} ${dateTimeLabel(r.submittedAt)}`];

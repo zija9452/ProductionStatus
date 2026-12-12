@@ -35,8 +35,8 @@ export const ORDER_STEPS = ["Order type", "Choose mockups", "Fabric & order shee
 
 /** The pick holding old designs (owner 2026-10-28): articles from before the portal, with the customer's pictures. */
 export const OLD_DESIGN = "OLD";
-/** "Normal" or "Neon" colours (owner 2026-11-11); orders before then are normal. */
-export const colorLabel = (t: string | null | undefined) => (t === "neon" ? "Neon" : "Normal");
+/** "Normal" or "Neon/Fluorescent" colours (owner 2026-11-11; name 2026-12-11); orders before then are normal. */
+export const colorLabel = (t: string | null | undefined) => (t === "neon" ? "Neon/Fluorescent" : "Normal");
 /** How a pick or an order line's mockup is named to people. */
 export const pickName = (code: string | null) => (code === OLD_DESIGN ? "Old design" : code ?? "");
 

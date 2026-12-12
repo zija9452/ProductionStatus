@@ -140,7 +140,7 @@ function customerWords(d: StaffDetail): Fwd[] {
  * without the customer's words it quoted: those go as their own line (owner 2026-11-12: nothing twice).
  */
 function adminWords(d: StaffDetail, customer: Fwd[]): Fwd[] {
-  const h = d.r.history.filter((x) => x.fromLabel === "Admin" && teamTarget(x.toLabel)?.role === "incharge" && x.note?.trim()).at(-1);
+  const h = d.r.history.findLast((x) => x.fromLabel === "Admin" && teamTarget(x.toLabel)?.role === "incharge" && x.note?.trim());
   const text = h ? ownWords(h.note!, [d.r.notes ?? "", ...customer.map((q) => q.text)]) : "";
   return h && text ? [{ id: h.id, who: "↪ Admin", text, by: "Admin" }] : [];
 }
@@ -158,7 +158,7 @@ function AssignIncharge({ d, onClose, onDone }: { d: StaffDetail; onClose: () =>
   // Admin, an order coming back (e.g. its test print approved, owner 2026-11-13): whoever Admin gave it to last time,
   // the Filing Incharge or a Filing Designer straight; the others stay in the list to change it.
   const adminLast = !byIncharge && d.r.type === "order"
-    ? d.r.history.filter((h) => h.fromLabel === "Admin" && /^Filing (Incharge|Designer)/.test(h.toLabel)).at(-1) : undefined;
+    ? d.r.history.findLast((h) => h.fromLabel === "Admin" && /^Filing (Incharge|Designer)/.test(h.toLabel)) : undefined;
   const adminDefault = adminLast && /^Filing Designer/.test(adminLast.toLabel) && lastDesigner ? lastDesigner : "incharge";
   const [to, setTo] = useState(byIncharge ? lastDesigner ?? d.designers[0]?.id ?? "" : adminDefault);
   const order = d.r.type === "order";
