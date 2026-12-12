@@ -65,7 +65,7 @@ export function emailHtml(c: EmailContent, logoSrc: string | null = null): strin
 <body style="margin:0;padding:0;background:${PAGE}">
 <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:${PAGE}">${e(c.preview)}</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:${PAGE}">
-<tr><td align="center" style="padding:28px 12px">
+<tr><td align="center" style="padding:0">
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;background:#FFFFFF;border:1px solid ${LINE}">
     <tr><td style="background:${INK};padding:18px 28px">
       <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
@@ -92,9 +92,9 @@ export function emailHtml(c: EmailContent, logoSrc: string | null = null): strin
     <tr><td style="border-top:1px solid ${LINE};padding:18px 28px 22px;background:#FAF8F5">
       <p style="margin:0 0 6px;font:12px/1.5 ${FONT};color:${MUTED}">${e(c.reason)}</p>
       <p style="margin:0;font:12px/1.5 ${FONT};color:${MUTED}">Questions? Just reply to this email.</p>
+      <p style="margin:10px 0 0;font:11px/1.5 ${FONT};color:${MUTED}">&copy; ${new Date().getFullYear()} ${e(BRAND)}</p>
     </td></tr>
   </table>
-  <p style="margin:14px 0 0;font:11px/1.5 ${FONT};color:${MUTED}">&copy; ${new Date().getFullYear()} ${e(BRAND)}</p>
 </td></tr></table>
 </body></html>`;
 }
