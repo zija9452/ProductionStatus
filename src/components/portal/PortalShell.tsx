@@ -34,6 +34,8 @@ export function PortalShell({ name, contactName, email, signalId, waiting, child
       surface
       // Like the staff pages (owner 2026-11-06): a bar at the top with the page's name and the bell.
       topBar
+      // The list's search up in the fixed top bar on computers and tablets (owner 2026-12-12: it scrolled away).
+      topSearch
       top={<NotificationBell list={myCustomerNotifications} read={readCustomerNotifications} signalId={signalId} />}
     >
       {children}

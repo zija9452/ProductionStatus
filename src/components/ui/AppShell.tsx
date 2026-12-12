@@ -248,6 +248,13 @@ function SideContent({ brand, user, action, items, logoutTo, mode, onToggle, onP
   const tip = mode === "full" ? undefined : true;
   return (
     <>
+      {/* Stays at the top while the menu scrolls (owner 2026-12-12): ☰, logo, name and the user card. It covers the
+          sidebar's 18px top padding and sticks at its very top edge (-18px: the browser counts from inside the padding, so
+          top-0 left an 18px gap the menu showed through, owner 2026-12-12). */}
+      {/* Over the sidebar's side padding too (owner 2026-12-12: the menu showed left and right of it): 12px open, 4px
+          icons only, the same as the sidebar's own px-3 / px-1. pb-3 -mb-3: covers 12px below without adding space (the gap
+          under ☰ stays 16px, owner 2026-12-12). */}
+      <div className={`sticky -top-[18px] z-10 -mt-[18px] flex flex-col gap-4 bg-sb pt-[18px] pb-3 -mb-3 ${mode === "full" ? "-mx-3 px-3" : by(mode, { compact: "-mx-1 px-1", auto: "-mx-3 px-3 rail:-mx-1 rail:px-1" })}`}>
       {/* ☰ at the same place open or closed (owner 2026-11-17: where the closed one is): 8px from the left. Closed:
           centred in the 52px sidebar ((52 − 36) / 2); open: the sidebar's 12px padding pulled back 4px. */}
       <div className={`flex items-center gap-2 ${mode === "full" ? "-ml-1" : by(mode, { compact: "flex-col", auto: "-ml-1 rail:ml-0 rail:flex-col" })}`}>
@@ -278,6 +285,7 @@ function SideContent({ brand, user, action, items, logoutTo, mode, onToggle, onP
           </div>
         </div>
         {user.extra && <div className={`[&_button]:text-sbmuted [&_button:hover]:text-sbfg ${hide}`}>{user.extra}</div>}
+      </div>
       </div>
 
       {action && (
@@ -411,6 +419,7 @@ export function AppShell({ brand, user, action, items, logoutTo, top, topOverlay
         {/* As before on phones (owner 2026-11-25), 4px from the name like the sidebar's. */}
         <div className="flex min-w-0 items-center gap-1">
           <Image style={{ width: 30, height: "auto" }} src="/jns_logo.svg" alt="J&S Sportswear" unoptimized width={30} height={30} className="flex-none" />
+          {/* Only the company's logo and name (owner 2026-12-12, option A): a list says its own name above its cards. */}
           <b className="min-w-0 truncate font-display text-[17px] uppercase tracking-[.03em]">{brand.title}</b>
         </div>
         <div className="justify-self-end text-ink">{top}</div>
@@ -421,7 +430,7 @@ export function AppShell({ brand, user, action, items, logoutTo, top, topOverlay
           {/* Wider on phones (owner 2026-11-23): 85% of the screen, at most 340px (was 280px, ~72% on a 390px phone). */}
           <aside className="sb-scroll relative flex h-full w-[85vw] max-w-[340px] flex-col gap-4 overflow-y-auto bg-sb px-3 py-[18px] text-sbfg shadow-xl">
             <button type="button" aria-label="Close menu" onClick={() => setOpen(false)}
-              className="absolute top-3 right-3 grid size-9 cursor-pointer place-items-center rounded-md text-sbmuted hover:bg-sb2 hover:text-sbfg">
+              className="absolute top-3 right-3 z-20 grid size-9 cursor-pointer place-items-center rounded-md text-sbmuted hover:bg-sb2 hover:text-sbfg">
               <Svg d="M6 6l12 12M18 6L6 18" className="size-5" />
             </button>
             <SideContent {...side} mode="full" onPick={() => setOpen(false)} />
@@ -439,7 +448,7 @@ export function AppShell({ brand, user, action, items, logoutTo, top, topOverlay
           // Phones: pulled out by exactly main's padding (8px); 14px made the page 12px wider than the screen, so it
           // panned sideways/up a little and the phone top bar seemed to move (owner 2026-11-23).
           // Phones: under the sticky phone header (both z-30, this one came later so it scrolled over it; owner 2026-11-23).
-          <div className="relative z-30 phone:z-20 -mx-[var(--page-x)] -mt-[22px] flex h-12 print:hidden items-center justify-between gap-3 bg-surface px-[22px] shadow-[0_2px_10px_rgba(0,0,0,0.08)] max-sm:-mx-2 max-sm:-mt-2 max-sm:px-3.5 min-[821px]:sticky min-[821px]:top-0">
+          <div className="relative z-30 phone:hidden -mx-[var(--page-x)] -mt-[22px] flex h-12 print:hidden items-center justify-between gap-3 bg-surface px-[22px] shadow-[0_2px_10px_rgba(0,0,0,0.08)] max-sm:-mx-2 max-sm:-mt-2 max-sm:px-3.5 min-[821px]:sticky min-[821px]:top-0">
             <h1 className="m-0 min-w-0 truncate font-display text-[22px] font-bold uppercase leading-none tracking-[.02em]">{pageName}</h1>
             {/* A page's search goes here (TopSearch, owner 2026-11-19); empty on pages without one. */}
             {topSearch && <div id="topbar-center" className="absolute top-1/2 left-1/2 w-[min(420px,40%)] -translate-x-1/2 -translate-y-1/2 phone:hidden" />}

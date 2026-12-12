@@ -56,7 +56,7 @@ export function EstimateTable({ e, parts = false }: { e: Estimate; parts?: boole
           </li>
         ))}
       </ul>
-      <div className="flex items-center justify-between gap-4 rounded-lg bg-[#fff6e0] px-4 py-3.5">
+      <div className="flex items-center justify-between gap-4 rounded-lg bg-accent-soft px-4 py-3.5">
         <span className="flex flex-col">
           <span className="font-display text-sm font-bold uppercase tracking-[.06em]">Subtotal</span>
           <span className="text-xs text-muted">{e.lines.length} {e.lines.length === 1 ? "article" : "articles"} · {pieces} pieces</span>

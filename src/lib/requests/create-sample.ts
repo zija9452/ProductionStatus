@@ -11,8 +11,18 @@ import type { SampleSubmit } from "./schemas";
 
 const { request, requestDesign, requestFile, requestHistory } = schema;
 
-/** A sample's title in lists: the first line of its note, or "Sample request". */
-export const sampleTitle = (notes: string) => notes.split("\n").map((l) => l.trim()).find(Boolean)?.slice(0, 80) ?? "Sample request";
+/**
+ * A sample's title in lists: the first line of its note, or "Sample request". Longer than 80 letters: cut at a word,
+ * with "…" (owner 2026-12-12: a long note; the whole note stays on the sample's page).
+ */
+export const sampleTitle = (notes: string) => {
+  const line = notes.split("\n").map((l) => l.trim()).find(Boolean);
+  if (!line) return "Sample request";
+  if (line.length <= 80) return line;
+  const cut = line.slice(0, 79);
+  const at = cut.lastIndexOf(" ");
+  return `${(at > 40 ? cut.slice(0, at) : cut).replace(/[\s,.;:-]+$/, "")}…`;
+};
 
 /**
  * Spec 020 (owner 2026-12-12): saves a sample request SR-n for a customer, sent by the customer or by Admin for them.

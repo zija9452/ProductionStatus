@@ -1,8 +1,6 @@
 import { Fragment, Suspense } from "react";
-import { PendingLink } from "@/components/ui/PendingLink";
 import { redirect } from "next/navigation";
 import { RequestTable } from "@/components/requests/RequestTable";
-import { buttonClass } from "@/components/ui/button-class";
 import { listRequestPage } from "@/lib/requests/queries";
 import { Callout } from "@/components/ui/Field";
 import { awaitingPage, awaitingTotal, latestTerms, listPriceRows, rushCharge } from "@/lib/admin/queries";
@@ -144,14 +142,11 @@ async function TabBody({ tab }: { tab: string }) {
     const label = `+ New ${type} request`;
     return (
       <>
-        {/* The page's name is in the top bar (owner 2026-11-06); an empty list shows the button in its middle instead. */}
-        {first.total > 0 && (
-          <div className="flex flex-wrap items-center justify-end gap-2.5">
-            <PendingLink href={`/portal/${tab}/new`} className={buttonClass("primary")}>{label}</PendingLink>
-          </div>
-        )}
+        {/* The page's name is in the top bar (owner 2026-11-06); the button sits beside the search (owner 2026-12-12), and an
+            empty list shows it in its middle instead. */}
         <RequestTable
           rows={first.rows} total={first.total} orderTotal={first.orderTotal} type={type} sample={false}
+          action={{ href: `/portal/${tab}/new`, label }} heading={isM ? "Mockup requests" : "Order requests"}
           empty={
             <EmptyState
               icon={isM ? "pencil" : "box"}
@@ -172,12 +167,8 @@ async function TabBody({ tab }: { tab: string }) {
     const label = "+ New sample request";
     return (
       <>
-        {first.total > 0 && (
-          <div className="flex flex-wrap items-center justify-end gap-2.5">
-            <PendingLink href="/portal/sample/new" className={buttonClass("primary")}>{label}</PendingLink>
-          </div>
-        )}
         <RequestTable rows={first.rows} total={first.total} orderTotal={first.orderTotal} sample
+          action={{ href: "/portal/sample/new", label }} heading="Sample requests"
           empty={<EmptyState icon="pencil" title="No sample requests yet"
             text="Send us pictures and tell us what you need. We make a sample for you to check before your order."
             action={{ href: "/portal/sample/new", label }} />} />
@@ -191,7 +182,7 @@ async function TabBody({ tab }: { tab: string }) {
         const first = await listRequestPage({ customerId: customer.id });
         return (
           <RequestTable
-            rows={first.rows} total={first.total} orderTotal={first.orderTotal} withBar
+            rows={first.rows} total={first.total} orderTotal={first.orderTotal} withBar heading="Order status"
             empty={<EmptyState title="Nothing in progress" text="Your mockups and orders show here with how far along they are." action={{ href: "/portal/mockup/new", label: "+ New mockup request" }} />}
           />
         );

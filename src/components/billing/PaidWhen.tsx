@@ -36,9 +36,9 @@ export function PaidWhen({ r }: { r: InvoiceRow }) {
   const pct = r.balance > 0 ? Math.min(99, Math.floor(r.total > 0 ? (got / r.total) * 100 : 0)) : 100;
   if (!got) {
     return (
-      <div className="flex items-center gap-3 rounded-xl border border-[#f6c7c2] bg-[#fef3f2] px-4 py-3 text-[13px]">
-        <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-full bg-[#fce8e6] text-base font-bold text-[#c5221f]">!</span>
-        <span className="flex flex-col"><b className="text-[#c5221f]">Not paid yet</b><span className="text-muted">Nothing received on this invoice. Due {money(r.balance, r.currency)}</span></span>
+      <div className="flex items-center gap-3 rounded-xl border border-bad/30 bg-bad-soft px-4 py-3 text-[13px]">
+        <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-full bg-surface text-base font-bold text-bad">!</span>
+        <span className="flex flex-col"><b className="text-bad">Not paid yet</b><span className="text-muted">Nothing received on this invoice. Due {money(r.balance, r.currency)}</span></span>
       </div>
     );
   }

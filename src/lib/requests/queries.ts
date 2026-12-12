@@ -211,7 +211,7 @@ function pageWhere(filter: ListFilter, page: ListPage = {}) {
  * Other roles never get it, not even hidden.
  */
 export async function listRequestPage(filter: ListFilter, page: ListPage = {}, { amounts = false }: { amounts?: boolean } = {}) {
-  const [plain, byType] = await Promise.all([
+  const [plain, byType, [whole]] = await Promise.all([
     listRequests(filter, page, LIST_PAGE),
     db().select({ type: request.type, n: sql<number>`count(*)::int`,
       // Orders, not their parts (an order's parts show as one row on the customer's lists).
@@ -222,6 +222,11 @@ export async function listRequestPage(filter: ListFilter, page: ListPage = {}, {
       plain: sql<number>`count(*) filter (where ${request.testPrint} in ('none', 'approved') and not exists (select 1 from confirmation c where c.request_id = "request"."id" and c.status = 'open' and c.scope = 'whole'))::int` }).from(request)
       .innerJoin(customer, eq(customer.id, request.customerId)).leftJoin(user, eq(user.id, request.designerId))
       .where(pageWhere(filter, { q: page.q })).groupBy(request.type),
+    // Every type at once (owner 2026-12-12: a sample's design SR-n and its order parts SR-n-k are one card, so adding
+    // the two types counted it twice).
+    db().select({ n: sql<number>`count(distinct coalesce(${request.groupCode}, ${request.code}))::int` }).from(request)
+      .innerJoin(customer, eq(customer.id, request.customerId)).leftJoin(user, eq(user.id, request.designerId))
+      .where(pageWhere(filter, { q: page.q })),
   ]);
   const counts = {
     mockup: byType.find((x) => x.type === "mockup")?.n ?? 0, order: byType.find((x) => x.type === "order")?.n ?? 0,
@@ -237,7 +242,7 @@ export async function listRequestPage(filter: ListFilter, page: ListPage = {}, {
   const rows: (typeof plain[number] & { amount?: string; kit?: RowKit })[] = amounts ? await withAmounts(plain) : plain;
   // Owner 2026-12-10: the customer's "Loading more · x of y" counts orders, as the list shows them.
   const ordersOf = (t: RequestType) => byType.find((x) => x.type === t)?.orders ?? 0;
-  const orderTotal = page.type ? ordersOf(page.type) : ordersOf("mockup") + ordersOf("order");
+  const orderTotal = page.type ? ordersOf(page.type) : whole?.n ?? 0;
   return { rows, counts, total, orderTotal };
 }
 export type RequestPage = Awaited<ReturnType<typeof listRequestPage>>;

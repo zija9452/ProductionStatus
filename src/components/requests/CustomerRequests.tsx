@@ -1,6 +1,7 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { buttonClass } from "@/components/ui/button-class";
-import { OldTag, Pill, SampleTag } from "@/components/ui/Pill";
+import { OldTag, Pill } from "@/components/ui/Pill";
 import { customerStages, customerStatus, dateTimeLabel, dayLabel, declineReason, stageIndex, type Holder, type RequestType } from "@/lib/domain/request";
 import type { RequestDetail } from "@/lib/requests/queries";
 import { CustomerActions, CustomerArticles } from "./CustomerActions";
@@ -59,7 +60,11 @@ function RequestDates({ r }: { r: RequestDetail }) {
 }
 
 /** Prototype customer `detail()` for a submitted (locked) request. */
-export function CustomerRequestPage({ r, docs, dispatches = [] }: { r: RequestDetail; docs: ItemDocs; dispatches?: Dispatch[] }) {
+export function CustomerRequestPage({ r, docs, dispatches = [], production, status }: { r: RequestDetail; docs: ItemDocs; dispatches?: Dispatch[];
+  /** A sample's order and where it is now (spec 020), shown first under the heading. */
+  production?: ReactNode;
+  /** A sample in production: its order's status for the heading (owner 2026-12-12: the same as on the list). */
+  status?: string }) {
   // Article-wise mockup once J&S started on it: each article has its own status (owner 2026-11-03), so the heading shows
   // the most urgent one (waiting for the customer first) and the panel below lists every article.
   const byArticle = r.type === "mockup" && !!r.articleWise;
@@ -82,26 +87,30 @@ export function CustomerRequestPage({ r, docs, dispatches = [] }: { r: RequestDe
     <div className="chat-push flex flex-col">
         <div className="flex min-w-0 flex-col gap-[18px]">
           {/* 014: a part goes back to its whole order and says which part it is. */}
-          {r.groupCode && r.groupParts > 1
-            ? <Link href={`/portal/order/${encodeURIComponent(r.groupCode)}`} className="w-fit text-[13px] font-semibold text-accent">← {r.groupCode} · article {r.partNo} of {r.groupParts}</Link>
+          {r.groupCode && (r.groupParts > 1 || r.sample)
+            ? <Link href={`/portal/${r.sample ? "sample" : "order"}/${encodeURIComponent(r.groupCode)}`} className="w-fit text-[13px] font-semibold text-accent">← {r.groupCode} · article {r.partNo} of {r.groupParts}</Link>
             : <Link href={`/portal/${r.sample ? "sample" : r.type}`} className="w-fit text-[13px] font-semibold text-accent">← All {r.sample ? "sample" : r.type === "mockup" ? "mockup" : "order"} requests</Link>}
           <div className="flex flex-wrap items-center justify-between gap-2.5">
             <div>
               <div className="font-mono text-xs uppercase tracking-[.1em] text-muted">{r.sample ? "Sample request" : r.type === "mockup" ? "Mockup request" : "Order request"} · {r.code}{r.parentCodes.length ? ` · from ${r.parentCodes.join(", ")}` : ""}</div>
-              <h2>{r.title}<OldTag on={r.oldDesign} /><SampleTag on={r.sample} /></h2>
+              {/* A sample is just "Sample request" (owner 2026-12-12: its note is not a heading); the note shows under "What you need". */}
+              {/* A sample's number is its heading (owner 2026-12-12: "where did the order id go?"). */}
+              <h2>{r.sample && r.type === "mockup" ? r.code : r.title}<OldTag on={r.oldDesign} /></h2>
               <RequestDates r={r} />
             </div>
             {/* "+ Add article" at the top, next to the heading (owner 2026-11-06), on article-wise mockups. */}
             <span className="flex flex-wrap items-center gap-2">
               {/* An article-wise mockup shows each article's steps, so no status pill here (owner 2026-11-13). */}
               {/* A sample before its articles (spec 020): one status pill. */}
-              {(!(r.type === "mockup" && r.articleWise) || (r.sample && r.items.length === 0)) && <Pill tone={tone}>{label}</Pill>}
+              {/* A sample always shows where it is (owner 2026-12-12); in production, its order's status. */}
+              {(!(r.type === "mockup" && r.articleWise) || r.sample) && (status ? <Pill tone="prog">{status}</Pill> : <Pill tone={tone}>{label}</Pill>)}
               {/* Admin chooses a sample's articles (spec 020), so no "+ Add article" there. */}
               {r.type === "mockup" && r.articleWise && !r.sample && (
                 <Link href={`/portal/mockup/new?to=${encodeURIComponent(r.code)}`} className={buttonClass("primary", true, "!text-[15.5px] !font-normal")}>+ Add article</Link>
               )}
             </span>
           </div>
+          {production}
           {/* Article-wise (owner 2026-11-03): each article shows its own steps (from Submitted) on its card, nothing here. */}
           {!byArticle && <Panel><ProgressSteps type={r.type} at={r.at} started={r.started} testPrint={r.testPrint} /></Panel>}
           {/* Each shipment of this order, with its tracking number (owner 2026-11-17). */}

@@ -122,12 +122,12 @@ function KitDrawer({ code, initial, onClose, onDone }: { code: string; initial: 
         </div>
         <div ref={scroller} className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4">
           <span className="-mb-1.5 text-sm font-semibold">This article</span>
-          <ArticleCard o={state.me} className="border-brand bg-[#fff6e0]" />
+          <ArticleCard o={state.me} className="border-brand bg-accent-soft" />
           {error && <ErrorBox>{error}</ErrorBox>}
           {state.pairedWith ? (
             <>
               <span className="-mb-1.5 text-sm font-semibold">Kit with</span>
-              <ArticleCard o={state.pairedWith} className="border-brand bg-[#fff6e0]" />
+              <ArticleCard o={state.pairedWith} className="border-brand bg-accent-soft" />
             </>
           ) : (
             <>
@@ -137,7 +137,7 @@ function KitDrawer({ code, initial, onClose, onDone }: { code: string; initial: 
               {list.rows.length ? (
                 <div role="radiogroup" aria-label="Pair with" className="flex flex-col gap-2">
                   {list.rows.map((o) => (
-                    <ArticleCard key={o.code} o={o} label className={`cursor-pointer ${pick === o.code ? "border-brand bg-[#fff6e0]" : "border-line hover:border-muted"}`}>
+                    <ArticleCard key={o.code} o={o} label className={`cursor-pointer ${pick === o.code ? "border-brand bg-accent-soft" : "border-line hover:border-muted"}`}>
                       <input type="radio" name="kit-with" checked={pick === o.code} onChange={() => setPick(o.code)} className="accent-[var(--brand)]" />
                     </ArticleCard>
                   ))}

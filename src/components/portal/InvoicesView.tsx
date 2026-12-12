@@ -52,12 +52,12 @@ const td = "border-b border-line px-3 py-3 align-middle";
  */
 function Total({ label, amount, sub, note, action }: { label: string; amount: string; sub: string; note: string; action?: ReactNode }) {
   return (
-    <div className="flex flex-col gap-1 rounded-xl border border-[#f0dca8] bg-[#fff6e0] p-5 max-sm:p-4 min-[1100px]:h-full">
-      <span className="text-xs font-bold tracking-[.06em] text-[#8a5a00] uppercase">{label}</span>
+    <div className="flex flex-col gap-1 rounded-xl border border-brand/30 bg-accent-soft p-5 max-sm:p-4 min-[1100px]:h-full">
+      <span className="text-xs font-bold tracking-[.06em] text-accent uppercase">{label}</span>
       <span className="font-display text-3xl font-bold tabular-nums max-sm:text-2xl">{amount}</span>
       <span className="text-[13px] font-semibold text-ink/70">{sub}</span>
       {action}
-      <span className="mt-2 flex gap-1.5 border-t border-[#f0dca8] pt-2.5 text-[12.5px] text-muted min-[1100px]:mt-auto"><span aria-hidden>ⓘ</span><span>{note}</span></span>
+      <span className="mt-2 flex gap-1.5 border-t border-brand/30 pt-2.5 text-[12.5px] text-muted min-[1100px]:mt-auto"><span aria-hidden>ⓘ</span><span>{note}</span></span>
     </div>
   );
 }

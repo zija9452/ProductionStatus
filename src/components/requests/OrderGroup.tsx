@@ -28,6 +28,18 @@ export function OrderGroup({ g, dispatches }: { g: Group; dispatches: Dispatch[]
           <span className="text-xs text-muted">Articles waiting for mockup approval start after you approve their mockup; their delivery date counts from that day.</span>
         )}
       </div>
+      <OrderParts g={g} dispatches={dispatches} />
+    </div>
+  );
+}
+
+/**
+ * An order's parts, one row each (picture, number, article, pieces, dispatches, status). Also on a sample's page
+ * (spec 020, owner 2026-12-12: the list showed the sample order's status, its page only the design), where each part
+ * opens under Sample request (`base`).
+ */
+export function OrderParts({ g, dispatches, base = "order" }: { g: Group; dispatches: Dispatch[]; base?: "order" | "sample" }) {
+  return (
       <ul className="m-0 flex list-none flex-col border border-line p-0">
         {g.parts.map((p, i) => {
           const [label, tone] = customerStatus("order", p.at, p.started, p.testPrint);
@@ -55,12 +67,11 @@ export function OrderGroup({ g, dispatches }: { g: Group; dispatches: Dispatch[]
                 <Pill tone={tone}>{label}</Pill>
                 {p.at === "hold" && p.mockupCode
                   ? <Link href={`/portal/mockup/${encodeURIComponent(p.mockupCode)}`} className="text-xs font-semibold text-accent">Review design →</Link>
-                  : <Link href={`/portal/order/${encodeURIComponent(p.code)}`} className="text-xs font-semibold text-accent">Open →</Link>}
+                  : <Link href={`/portal/${base}/${encodeURIComponent(p.code)}`} className="text-xs font-semibold text-accent">Open →</Link>}
               </span>
             </li>
           );
         })}
       </ul>
-    </div>
   );
 }

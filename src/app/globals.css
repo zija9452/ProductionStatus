@@ -20,7 +20,7 @@
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #141211; --surface: #1D1A18; --sunken: #26221F; --line: #3A3430;
+    --bg: #141211; --surface: #1D1A18; --sunken: #26221F; --line: #5A524C;
     --ink: #F2EEEA; --muted: #ADA49C; --accent: #FFB52E; --accent-ink: #231F20; --accent-soft: #3A2A0E;
     --sb: #0D0B0A; --sb2: #221E1C; --sbline: #3A3430;
     --kit: #FFC72C; --ok: #4CC88A; --ok-soft: #163327; --warn: #FF8A5B; --warn-soft: #3A1F14;
@@ -31,7 +31,7 @@
 }
 
 :root[data-theme="dark"] {
-  --bg: #141211; --surface: #1D1A18; --sunken: #26221F; --line: #3A3430;
+  --bg: #141211; --surface: #1D1A18; --sunken: #26221F; --line: #5A524C;
   --ink: #F2EEEA; --muted: #ADA49C; --accent: #FFB52E; --accent-ink: #231F20; --accent-soft: #3A2A0E;
   --sb: #0D0B0A; --sb2: #221E1C; --sbline: #3A3430;
   --kit: #FFC72C; --ok: #4CC88A; --ok-soft: #163327; --warn: #FF8A5B; --warn-soft: #3A1F14;
