@@ -1,12 +1,53 @@
 {
   "_why": "High/critical advisories reviewed and accepted, each with the reason it cannot reach this app. CI fails on any other high/critical one, and on these once their review date has passed.",
   "advisories": [
-    { "id": "GHSA-v36f-rjg3-3v46", "package": "websocket-driver", "review": "2027-03-01", "reason": "Via firebase → @firebase/database (Realtime Database, Node only). The app never loads Realtime Database; the browser uses Firestore and its own WebSocket." },
-    { "id": "GHSA-c4gv-fww2-jp3r", "package": "websocket-driver", "review": "2027-03-01", "reason": "Same path as above: Realtime Database in Node, not used." },
-    { "id": "GHSA-9g4r-f5gq-qjrr", "package": "websocket-driver", "review": "2027-03-01", "reason": "Same path as above: Realtime Database in Node, not used." },
-    { "id": "GHSA-7487-9gcw-9w8w", "package": "websocket-driver", "review": "2027-03-01", "reason": "Same path as above: Realtime Database in Node, not used." },
-    { "id": "GHSA-v674-7268-hvqh", "package": "websocket-driver", "review": "2027-03-01", "reason": "Same path as above: Realtime Database in Node, not used." },
-    { "id": "GHSA-j7r2-xppq-m353", "package": "websocket-driver", "review": "2027-03-01", "reason": "Same path as above: Realtime Database in Node, not used." },
-    { "id": "GHSA-m9gg-hp2v-232j", "package": "@grpc/grpc-js", "review": "2027-03-01", "reason": "Via firebase → Firestore's Node transport. Firestore runs only in the browser here (signals); the server writes signals over the REST API (lib/realtime/signal.ts), so grpc-js never runs." }
+    {
+      "id": "GHSA-v36f-rjg3-3v46",
+      "package": "websocket-driver",
+      "review": "2027-03-01",
+      "reason": "Via firebase → @firebase/database (Realtime Database, Node only). The app never loads Realtime Database; the browser uses Firestore and its own WebSocket."
+    },
+    {
+      "id": "GHSA-c4gv-fww2-jp3r",
+      "package": "websocket-driver",
+      "review": "2027-03-01",
+      "reason": "Same path as above: Realtime Database in Node, not used."
+    },
+    {
+      "id": "GHSA-9g4r-f5gq-qjrr",
+      "package": "websocket-driver",
+      "review": "2027-03-01",
+      "reason": "Same path as above: Realtime Database in Node, not used."
+    },
+    {
+      "id": "GHSA-7487-9gcw-9w8w",
+      "package": "websocket-driver",
+      "review": "2027-03-01",
+      "reason": "Same path as above: Realtime Database in Node, not used."
+    },
+    {
+      "id": "GHSA-v674-7268-hvqh",
+      "package": "websocket-driver",
+      "review": "2027-03-01",
+      "reason": "Same path as above: Realtime Database in Node, not used."
+    },
+    {
+      "id": "GHSA-j7r2-xppq-m353",
+      "package": "websocket-driver",
+      "review": "2027-03-01",
+      "reason": "Same path as above: Realtime Database in Node, not used."
+    },
+    {
+      "id": "GHSA-m9gg-hp2v-232j",
+      "package": "@grpc/grpc-js",
+      "review": "2027-03-01",
+      "reason": "Via firebase → Firestore's Node transport. Firestore runs only in the browser here (signals); the server writes signals over the REST API (lib/realtime/signal.ts), so grpc-js never runs."
+    },
+    {
+      "id": "GHSA-2756-j7rr-9464",
+      "package": "unzipper",
+      "review": "2027-03-01",
+      "reason": "Via exceljs, only in its stream WorkbookReader (stream.xlsx). The app reads sheets with wb.xlsx.load (JSZip, in memory) and never extracts a zip to disk, so Zip Slip cannot write a file."
+    }
   ]
 }
