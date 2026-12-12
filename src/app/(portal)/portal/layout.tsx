@@ -1,4 +1,5 @@
 import { Suspense, type ReactNode } from "react";
+import { PageSpinner } from "@/components/ui/Loaders";
 import { PortalShell } from "@/components/portal/PortalShell";
 import { ToastProvider } from "@/components/ui/Toast";
 import { requireCustomer } from "@/lib/auth/guards";
@@ -23,7 +24,7 @@ async function CustomerFrame({ children }: { children: ReactNode }) {
 export default function PortalLayout({ children }: LayoutProps<"/portal">) {
   return (
     <ToastProvider>
-      <Suspense fallback={<main className="min-h-screen bg-surface" />}>
+      <Suspense fallback={<main className="relative min-h-screen bg-surface"><PageSpinner /></main>}>
         <CustomerFrame>{children}</CustomerFrame>
       </Suspense>
     </ToastProvider>

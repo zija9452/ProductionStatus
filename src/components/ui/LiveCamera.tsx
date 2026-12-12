@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 
 const Spinner = ({ className = "size-8" }: { className?: string }) => (
-  <span aria-hidden className={`${className} animate-spin rounded-full border-4 border-white/30 border-t-white`} />
+  <span aria-hidden className={`${className} keep-round animate-spin rounded-full border-4 border-white/30 border-t-white`} />
 );
 import { createPortal } from "react-dom";
 

@@ -8,6 +8,7 @@ import { forCustomer } from "@/lib/requests/customer-view";
 import { getRequest, orderGroup } from "@/lib/requests/queries";
 import { OrderGroup } from "@/components/requests/OrderGroup";
 import { dispatchesOf } from "@/lib/requests/shipments";
+import { PageSpinner } from "@/components/ui/Loaders";
 
 /** A customer's own submitted request. Other customers' codes are "not found". */
 async function RequestPageBody({ params }: { params: PageProps<"/portal/[tab]/[code]">["params"] }) {
@@ -32,7 +33,7 @@ async function RequestPageBody({ params }: { params: PageProps<"/portal/[tab]/[c
 /** Customer data is read per request behind Suspense (Cache Components). */
 export default function RequestPage({ params }: PageProps<"/portal/[tab]/[code]">) {
   return (
-    <Suspense fallback={<p className="m-0 text-xs text-muted">Loading…</p>}>
+    <Suspense fallback={<PageSpinner />}>
       <RequestPageBody params={params} />
     </Suspense>
   );

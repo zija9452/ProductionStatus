@@ -9,6 +9,7 @@ import { latestTerms, orderFabrics } from "@/lib/admin/queries";
 import { customerCatalog } from "@/lib/requests/products";
 import { fabricLabel } from "@/lib/domain/products";
 import { approvedMockups, lastOrderFabric } from "@/lib/requests/queries";
+import { PageSpinner } from "@/components/ui/Loaders";
 
 /** New request wizard: mockup or order. `?from=MR-…` starts an order from that approved mockup. */
 async function NewRequestBody({ params, searchParams }: { params: PageProps<"/portal/[tab]/new">["params"]; searchParams: PageProps<"/portal/[tab]/new">["searchParams"] }) {
@@ -46,7 +47,7 @@ async function NewRequestBody({ params, searchParams }: { params: PageProps<"/po
 /** Wizard data is read per request behind Suspense (Cache Components). */
 export default function NewRequestPage({ params, searchParams }: PageProps<"/portal/[tab]/new">) {
   return (
-    <Suspense fallback={<p className="m-0 text-xs text-muted">Loading…</p>}>
+    <Suspense fallback={<PageSpinner />}>
       <NewRequestBody params={params} searchParams={searchParams} />
     </Suspense>
   );

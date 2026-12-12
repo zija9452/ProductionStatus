@@ -18,6 +18,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { requireCustomer } from "@/lib/auth/guards";
 import { PORTAL_TABS } from "@/lib/domain/nav";
 import { ProfileForm } from "@/components/portal/ProfileForm";
+import { PageSpinner } from "@/components/ui/Loaders";
 
 const empty = (text = "Nothing here yet") => <EmptyState title={text} />;
 // The same cells as Admin's sheet (DataTable `grid`), so staff and customers see one look (owner 2026-12-09).
@@ -194,7 +195,7 @@ async function PortalTabBody({ params }: { params: PageProps<"/portal/[tab]">["p
 /** Customer data is read per request behind Suspense (Cache Components). */
 export default function PortalTab({ params }: PageProps<"/portal/[tab]">) {
   return (
-    <Suspense fallback={<p className="m-0 text-xs text-muted">Loading…</p>}>
+    <Suspense fallback={<PageSpinner />}>
       <PortalTabBody params={params} />
     </Suspense>
   );

@@ -1,6 +1,14 @@
-/** Square spinner in the theme yellow (owner 2026-11-13: the box-shaped one), no box or text (owner 2026-10-29). */
+/** Round spinner in the theme orange (owner 2026-12-12: round everywhere; keep-round beats the no-rounding rule), no box or text. */
 export const Spinner = ({ className = "size-10" }: { className?: string }) => (
-  <span role="status" aria-label="Loading" className={`inline-block animate-spin border-4 border-brand/25 border-t-brand ${className}`} />
+  <span role="status" aria-label="Loading" className={`keep-round inline-block animate-spin rounded-full border-4 border-brand/25 border-t-brand ${className}`} />
+);
+
+/**
+ * A page loading (owner 2026-12-12): the round spinner in the middle of the content area (beside the sidebar, not
+ * the whole screen), no text. Fills the page area (main is position: relative).
+ */
+export const PageSpinner = () => (
+  <div className="pointer-events-none absolute inset-0 grid place-items-center"><Spinner /></div>
 );
 
 /**
