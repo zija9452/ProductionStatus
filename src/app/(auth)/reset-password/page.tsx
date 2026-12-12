@@ -7,6 +7,7 @@ import { AuthFrame, AuthHeading } from "@/components/auth/AuthFrame";
 import { Button } from "@/components/ui/Button";
 import { Callout, ErrorBox, Field, Input, Note } from "@/components/ui/Field";
 import { authClient } from "@/lib/auth/auth-client";
+import { useRetryWait, waitMessage } from "@/components/auth/useRetryWait";
 
 function ResetPassword() {
   const router = useRouter();
@@ -14,12 +15,16 @@ function ResetPassword() {
   const token = params.get("token");
   const [error, setError] = useState(params.get("error") ? "This reset link has expired or was already used. Ask for a new one." : "");
   const [sent, setSent] = useState(false);
+  const wait = useRetryWait();
+  const [busy, setBusy] = useState(false);
 
   async function requestLink(form: FormData) {
     setError("");
-    const res = await authClient.requestPasswordReset({ email: String(form.get("email")), redirectTo: "/reset-password" });
-    if (res.error) setError(res.error.message ?? "Could not send the email.");
+    setBusy(true);
+    const res = await authClient.requestPasswordReset({ email: String(form.get("email")), redirectTo: "/reset-password", fetchOptions: wait.fetchOptions });
+    if (res.error) setError(res.error.status === 429 ? "wait" : res.error.message ?? "Could not send the email.");
     else setSent(true);
+    setBusy(false);
   }
 
   async function setPassword(form: FormData) {
@@ -32,7 +37,7 @@ function ResetPassword() {
   return (
     <>
       <AuthHeading title={token ? "Choose a new password" : "Reset password"} text={token ? undefined : "We will email you a link to set a new password."} />
-      {error && <ErrorBox>{error}</ErrorBox>}
+      {wait.left > 0 ? <ErrorBox>{waitMessage(wait.left)}</ErrorBox> : error && error !== "wait" && <ErrorBox>{error}</ErrorBox>}
       {token && !error ? (
         <form action={setPassword} className="flex flex-col gap-3.5">
           <Field label="New password"><Input name="password" type="password" minLength={8} required autoComplete="new-password" /></Field>
@@ -43,7 +48,7 @@ function ResetPassword() {
       ) : (
         <form action={requestLink} className="flex flex-col gap-3.5">
           <Field label="Email"><Input name="email" type="email" required autoComplete="email" /></Field>
-          <Button type="submit" variant="primary" className="w-full justify-center">Send reset link</Button>
+          <Button type="submit" variant="primary" className="w-full justify-center" busy={busy} disabled={wait.left > 0}>{busy ? "Sending…" : "Send reset link"}</Button>
         </form>
       )}
       <Note><Link href="/login" className="font-semibold text-accent">Back to login</Link></Note>

@@ -190,7 +190,8 @@ export const sendCustomerInvite = act(async function sendCustomerInvite(userId: 
   const url = await createInvite(userId);
   const emailed = await emailInvite(u.email, c?.clubName ?? "", url);
   await logAdmin(me.id, "user", userId, emailed ? "Invite emailed" : "Invite link made · not emailed");
-  return done({ url, emailed });
+  // The link goes back only when the email failed (to copy for WhatsApp); emailed, it stays in the customer's inbox.
+  return done({ url: emailed ? "" : url, emailed });
 });
 
 export const resetStaffPassword = act(async function resetStaffPassword(input: unknown): Promise<Result> {

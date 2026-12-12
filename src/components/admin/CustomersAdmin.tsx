@@ -54,15 +54,14 @@ export function CustomersAdmin({ rows }: { rows: CustomerRow[] }) {
   );
 }
 
-/** After an invite: emailed or not, and the link to copy (for WhatsApp, or when the email did not go). */
+/** After an invite: "emailed" only (owner 2026-12-12: no link once email works); the link to copy only when the email did not go. */
 function InviteResult({ url, emailed, email }: { url: string; emailed: boolean; email: string }) {
   const toast = useToast();
   const copy = () => navigator.clipboard.writeText(url).then(() => toast("Link copied"), () => toast("Could not copy: select the link and copy it"));
+  if (emailed) return <Callout>Invite emailed to <b>{email}</b>. The link works once and lasts {INVITE_DAYS} days.</Callout>;
   return (
     <div className="flex flex-col gap-2">
-      {emailed
-        ? <Callout>Invite emailed to {email}. The link works once and lasts {INVITE_DAYS} days.</Callout>
-        : <ErrorBox>The email could not be sent. Copy the link below and send it to the customer on WhatsApp.</ErrorBox>}
+      <ErrorBox>The email could not be sent. Copy the link below and send it to the customer on WhatsApp.</ErrorBox>
       <div className="flex gap-2">
         <Input readOnly value={url} aria-label="Invite link" onFocus={(e) => e.currentTarget.select()} className="font-mono text-xs" />
         <Button onClick={copy}>Copy link</Button>
@@ -102,7 +101,7 @@ function InviteSection({ userId, email }: { userId: string; email: string }) {
   const [sent, setSent] = useState<{ url: string; emailed: boolean } | null>(null);
   return (
     <Section title="Invite">
-      <Note>This customer has not set a password yet. &quot;Send invite&quot; emails them a link to choose one ({INVITE_DAYS} days, works once) and shows it here to copy for WhatsApp. A new invite makes the old link stop working.</Note>
+      <Note>This customer has not set a password yet. &quot;Send invite&quot; emails them a link to choose one ({INVITE_DAYS} days, works once). A new invite makes the old link stop working.</Note>
       {error && <ErrorBox>{error}</ErrorBox>}
       {sent && <InviteResult url={sent.url} emailed={sent.emailed} email={email} />}
       <div><Button busy={pending} onClick={() => run(() => sendCustomerInvite(userId), undefined, (d) => d && setSent(d))}>{sent ? "Send a new invite" : "Send invite"}</Button></div>

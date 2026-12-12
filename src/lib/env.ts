@@ -7,7 +7,12 @@ const schema = z.object({
   BETTER_AUTH_SECRET: z.string().min(32),
   BETTER_AUTH_URL: z.string().url(),
   /** Google login is offered only when both are set. */
-  /** Without a key (development), emails are written to the outbox file instead of being sent. */
+  /**
+   * Email (owner 2026-12-12): Gmail with an App password when both GMAIL_* are set, else Resend when its key is set.
+   * With neither (development), emails are written to the outbox file instead of being sent.
+   */
+  GMAIL_USER: optional,
+  GMAIL_APP_PASSWORD: optional,
   RESEND_API_KEY: optional,
   EMAIL_FROM: z.string().min(3),
   /** Cloud file storage. Without these (development), files go to .data/uploads. */

@@ -10,8 +10,9 @@ export { buttonClass };
 const SPIN_SIDE: Record<Variant, string> = {
   primary: "border-t-white", // black on orange, one side white
   ok: "border-t-ink", // white on green, one side black
-  default: "border-t-transparent",
-  ghost: "border-t-transparent",
+  // Black with one side orange (owner 2026-12-12: an empty side looked like a broken box).
+  default: "border-t-brand",
+  ghost: "border-t-brand",
 };
 export const ButtonSpinner = ({ variant = "default" }: { variant?: Variant }) => (
   <span aria-hidden className={`inline-block size-3.5 flex-none animate-spin border-2 border-current ${SPIN_SIDE[variant]}`} />

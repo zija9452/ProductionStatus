@@ -6,7 +6,7 @@ import { env } from "@/lib/env";
 import {
   hashInviteToken, INVITE_PREFIX, inviteExpiry, inviteUrl, isInviteTokenShape, newInviteToken,
 } from "@/lib/domain/invite";
-import { sendInviteMail } from "@/lib/auth/emails";
+import { emailReady, sendInviteMail } from "@/lib/auth/emails";
 import { ringAllStaff } from "@/lib/realtime/staff-ring";
 
 const { verification, user, account, customer } = schema;
@@ -27,8 +27,8 @@ export async function createInvite(userId: string) {
 export async function emailInvite(to: string, clubName: string, url: string) {
   try {
     await sendInviteMail(to, clubName, url);
-    // No Resend key (a computer in development): the mail only went to the local outbox file, not to the customer.
-    return Boolean(env().RESEND_API_KEY);
+    // No email set up (a computer in development): the mail only went to the local outbox file, not to the customer.
+    return emailReady();
   } catch (e) {
     console.error("[invite] email failed", e instanceof Error ? e.message : e);
     return false;
@@ -40,8 +40,9 @@ export async function findInvite(token: string) {
   if (!isInviteTokenShape(token)) return null;
   const [row] = await db().select({ identifier: verification.identifier, email: user.email, status: user.status, clubName: customer.clubName })
     .from(verification)
-    // The user id is the part after "invite:".
-    .innerJoin(user, eq(user.id, sql`substring(${verification.identifier} from ${INVITE_PREFIX.length + 1})`))
+    // The user id is the part after "invite:". ::int is needed: a bare parameter is read as text, and
+    // substring(text from text) is the regex form, which gave null, so every link showed "can't be used".
+    .innerJoin(user, eq(user.id, sql`substring(${verification.identifier} from ${INVITE_PREFIX.length + 1}::int)`))
     .leftJoin(customer, eq(customer.userId, user.id))
     .where(and(eq(verification.value, hashInviteToken(token)), like(verification.identifier, `${INVITE_PREFIX}%`), gt(verification.expiresAt, new Date())))
     .limit(1);
