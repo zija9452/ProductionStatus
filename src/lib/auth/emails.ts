@@ -40,7 +40,7 @@ async function send(mail: Mail) {
     return;
   }
   // The live site: the logo loads from it. Localhost (nothing outside can reach it): the logo goes inside the email.
-  const logoUrl = hostedLogo(env().BETTER_AUTH_URL);
+  const logoUrl = env().EMAIL_LOGO_URL ?? hostedLogo(env().BETTER_AUTH_URL);
   const html = emailHtml(mail, logoUrl);
   const logoPart = logoUrl ? [] : [{ filename: "jns-logo.png", content: await logoFile(), contentType: "image/png" }];
   if (GMAIL_USER && GMAIL_APP_PASSWORD) {
