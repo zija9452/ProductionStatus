@@ -5,7 +5,9 @@ import { after } from "next/server";
 import { requireAdmin } from "@/lib/auth/guards";
 import { db, schema } from "@/lib/db/client";
 import { createOrder } from "@/lib/requests/create-order";
-import { AdminOrderSubmit, RequestUpload } from "@/lib/requests/schemas";
+import { AdminOrderSubmit, RequestUpload, SampleSubmit } from "@/lib/requests/schemas";
+import { createSample } from "@/lib/requests/create-sample";
+import { SAMPLE_MSG } from "@/lib/domain/request";
 import { signal } from "@/lib/realtime/signal";
 import { safe } from "@/lib/safe-action";
 import { cloudStorage } from "@/lib/storage";
@@ -26,6 +28,16 @@ export const adminOrderUpload = safe(async function adminOrderUpload(customerId:
   if (await db().query.request.findFirst({ where: eq(schema.request.id, p.data.requestId) })) return { ok: false, error: "This order is already saved." };
   const key = requestFileKey(c.folderSlug, p.data.requestId, p.data.folder, p.data.fileName);
   return { ok: true, data: await cloudStorage().createUpload(key, p.data.mime, p.data.size) };
+});
+
+/** Spec 020: Admin's "+ New sample" for a customer (uploads go through adminOrderUpload, into that customer's folder). */
+export const adminSubmitSample = safe(async function adminSubmitSample(input: unknown): Promise<Result<{ code: string }>> {
+  const { user } = await requireAdmin();
+  const p = SampleSubmit.safeParse(input);
+  if (!p.success) return { ok: false, error: p.error.issues[0].message };
+  const c = p.data.customerId ? await customerOf(p.data.customerId) : undefined;
+  if (!c) return { ok: false, error: SAMPLE_MSG.customer };
+  return createSample(p.data, { customer: c, userId: user.id, admin: true });
 });
 
 /**

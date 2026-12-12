@@ -13,7 +13,7 @@ type Result = { ok: boolean; error?: string };
  * ✓ / ↩ changes for one article (spec 013, each article on its own): the customer, the Incharge, Admin, or Admin
  * recording a customer's phone answer. ↩ opens a box for what to change.
  */
-export function ArticleAnswer({ okLabel, changesLabel, placeholder, run, small = true, quick = false, onSent, rev, confirmOk, onChanges, okPrimary = false, okIcon }: {
+export function ArticleAnswer({ okLabel, changesLabel, placeholder, run, small = true, quick = false, onSent, rev, confirmOk, onChanges, okPrimary = false, okIcon, alsoOk }: {
   /** Null: only ↩ (changes on their way to the designer). */
   okLabel: string | null; changesLabel: string; placeholder: string;
   run: (decision: "ok" | "changes", note: string) => Promise<Result>;
@@ -30,6 +30,8 @@ export function ArticleAnswer({ okLabel, changesLabel, placeholder, run, small =
   onChanges?: () => void;
   /** ✓ in the theme colour with this icon (Admin's "Send to customer", owner 2026-11-07). */
   okPrimary?: boolean; okIcon?: ReactNode;
+  /** One more ✓ in the same row, e.g. a sample's "✓ Approve design" for Admin (spec 020, owner 2026-12-12). */
+  alsoOk?: { label: string; onClick: () => void };
 }) {
   const toast = useToast();
   // The customer's pictures (owner 2026-12-07): Share on the left of Request changes.
@@ -67,6 +69,7 @@ export function ArticleAnswer({ okLabel, changesLabel, placeholder, run, small =
           {photos.length > 0 && <ShareButton photos={photos} />}
           <Button small={small} busy={pending} onClick={() => (onChanges ? onChanges() : quick ? send("changes") : setAsking(true))}>{changesLabel}</Button>
           {okLabel && <Button small={small} variant={okPrimary ? "primary" : "ok"} busy={pending} onClick={() => send("ok")}>{okIcon}{okIcon ? " " : ""}{okLabel}</Button>}
+          {alsoOk && <Button small={small} variant="primary" busy={pending} onClick={alsoOk.onClick}>{alsoOk.label}</Button>}
         </div>
       )}
     </div>

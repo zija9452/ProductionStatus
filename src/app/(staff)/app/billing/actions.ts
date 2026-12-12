@@ -62,7 +62,9 @@ export async function billableCurrencies(customerId: unknown) {
   return id.success ? B.billableCurrencies(id.data) : null;
 }
 
-const DraftIn = z.object({ customerId: z.string().uuid(), orders: z.array(z.string().regex(/^OR-\d+$/)).max(200), currency: z.enum(CURRENCIES) });
+/** An order (OR-n), or a sample's order part (SR-n-k, spec 020: each sample article is billed on its own). */
+const BillCode = z.string().regex(/^(OR-\d+|SR-\d+-\d+)$/);
+const DraftIn = z.object({ customerId: z.string().uuid(), orders: z.array(BillCode).max(200), currency: z.enum(CURRENCIES) });
 
 /** The new invoice's lines for the ticked orders (fixed prices; kits at the kit price). */
 export async function invoiceDraft(input: unknown) {
@@ -73,7 +75,7 @@ export async function invoiceDraft(input: unknown) {
 
 const CreateIn = DraftIn.extend({
   issuedOn: Day,
-  orders: z.array(z.string().regex(/^OR-\d+$/)).min(1, "Tick at least one order.").max(200),
+  orders: z.array(BillCode).min(1, "Tick at least one order.").max(200),
   shipping: Cents.default(0),
   discount: Cents.default(0),
   advance: Cents.default(0),

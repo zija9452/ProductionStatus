@@ -87,6 +87,11 @@ export function HolderLines({ groups, compact = false, title }: { groups: Group[
 }
 
 /** "Old design" (owner 2026-11-11): a mockup or order made from a design from before the portal. */
+/** Spec 020: a sample (SR-…), the same tag shape as "Old design", in the brand colour so production notices it. */
+export const SampleTag = ({ on = true }: { on?: boolean }) => (on
+  ? <span className="ml-1.5 inline-block bg-brand/20 px-1.5 py-px align-middle font-body text-[11px] font-semibold tracking-normal text-ink normal-case">Sample</span>
+  : null);
+
 export const OldTag = ({ on = true }: { on?: boolean }) => (on
   ? <span className="ml-1.5 inline-block bg-sunken px-1.5 py-px align-middle font-body text-[11px] font-semibold tracking-normal text-muted normal-case">Old design</span>
   : null);

@@ -91,7 +91,9 @@ export function Drop({ label, options, value, onChange, error }: {
  * each, and gives the print size (required since 2026-11-13). Missing ones say so under themselves; a summary line sits above the button.
  */
 /** What a run form is for: an order, or a shortfall (owner 2026-11-18) with its own `submit`. */
-export type RunTarget = { r: { code: string; machine?: string | null; testPrint?: string }; runRef?: RunRef | null };
+export type RunTarget = { r: { code: string; machine?: string | null; testPrint?: string;
+  /** A sample (spec 020): never test printed, so Transfer is not asked "Test print checked". */
+  sample?: boolean }; runRef?: RunRef | null };
 
 export function PrintRunForm({ d, lists, label, onDone, onBusy, submit }: { d: RunTarget; lists: PrintLists; label: string; onDone: () => void; onBusy?: (b: boolean) => void;
   /** Sends the form (a shortfall's "next"); the order's Complete when left out. */

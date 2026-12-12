@@ -13,7 +13,8 @@ export type AccessUser = {
 /** Pages every staff role may open in addition to its sidebar items. */
 const STAFF_EXTRA: Partial<Record<Role, string[]>> = {
   // "+ Add Order" (owner 2026-11-14): its page is not in the menu, so it is allowed here (2026-11-20: it sent Admin home).
-  admin: ["office-folder", "new-order"],
+  // "+ Add Sample" (spec 020) the same way.
+  admin: ["office-folder", "new-order", "new-sample"],
   incharge: ["office-folder"],
   designer: ["office-folder"],
   checker: ["office-folder"],

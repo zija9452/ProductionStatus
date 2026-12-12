@@ -17,7 +17,8 @@ export async function GET(req: Request) {
     const u = await getUser();
     if (!u || u === "disabled") return text("Not allowed", 403);
     const sp = new URL(req.url).searchParams;
-    const code = z.string().regex(/^OR-\d+$/).safeParse(sp.get("code"));
+    // An order, or a sample's order part (spec 020).
+    const code = z.string().regex(/^(OR-\d+|SR-\d+-\d+)$/).safeParse(sp.get("code"));
     if (!code.success) return text("Not found.", 404);
     let mine: string | null = null;
     if (u.kind === "customer") {

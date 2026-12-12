@@ -181,8 +181,14 @@ type Req = {
  * Actions for this actor on a mockup or an order. While the customer's own message is unanswered, Admin answers it
  * with "Reply to customer"; "Ask customer" is offered only when the customer has asked nothing (owner 2026-10-24).
  */
-function actionsFor(actor: Actor, r: Req & { openMessage?: boolean; articleWise?: boolean; items?: { stage: string | null; designerId: string | null }[] },
+function actionsFor(actor: Actor, r: Req & { openMessage?: boolean; articleWise?: boolean; sample?: boolean; items?: { stage: string | null; designerId: string | null }[] },
   canReuse: boolean): (MockupAction | OrderAction)[] {
+  // A sample before Admin chose its products (spec 020): nothing can move yet, only the chat (owner 2026-12-12: a
+  // Forward with no products marked it "Approved by customer").
+  // Only asking the customer (spec 020) is open then.
+  if (r.sample && r.type === "mockup" && !r.items?.length) {
+    return r.at === "admin" && actor.role === "admin" && !r.openMessage ? ["ask"] : [];
+  }
   // Article-wise mockups (013): a designer submits while one of their own articles is with them; the Incharge gives
   // articles to designers one by one (on the articles, not a request-level Assign).
   if (r.type === "mockup" && r.articleWise && actor.role === "designer") {

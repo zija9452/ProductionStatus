@@ -32,6 +32,8 @@ export const fileSideEnum = pgEnum("request_file_side", ["ideal", "front", "back
 
 export const mockupCodeSeq = pgSequence("mockup_code_seq", { startWith: 1001 });
 export const orderCodeSeq = pgSequence("order_code_seq", { startWith: 1001 });
+/** Spec 020: sample requests SR-00001, counted on their own. */
+export const sampleCodeSeq = pgSequence("sample_code_seq", { startWith: 1 });
 
 const created = { createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow() };
 
@@ -116,6 +118,11 @@ export const request = pgTable("request", {
    * customer orders it with "+ Old design"; the order parts made from it carry the flag too ("Old design" tag).
    */
   oldDesign: boolean("old_design").notNull().default(false),
+  /**
+   * Spec 020 (owner 2026-12-12): a sample, SR-n. Its request (pictures + note) and design are the mockup row (type
+   * mockup, code SR-n); its made pieces are order parts SR-n-k. Samples have their own lists and never a test print.
+   */
+  sample: boolean("sample").notNull().default(false),
   /** Packing finished; the part waits for its order's other parts to be dispatched together. */
   packedAt: timestamp("packed_at", { withTimezone: true }),
   /**

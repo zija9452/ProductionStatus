@@ -49,10 +49,10 @@ describe("parseSheetRows", () => {
 });
 
 describe("counts", () => {
-  it("counts pieces per size in standard order", () => {
+  it("counts pieces per size in the sheet's own order (no fixed size list)", () => {
     const c = sizeCounts([{ Size: "M" }, { Size: "S" }, { Size: "M" }, { Size: "Youth 10" }]);
     expect(c).toEqual({ M: 2, S: 1, "Youth 10": 1 });
-    expect(orderedSizes(c)).toEqual([["S", 1], ["M", 2], ["Youth 10", 1]]);
+    expect(orderedSizes(c)).toEqual([["M", 2], ["S", 1], ["Youth 10", 1]]);
     expect(totalPieces(c)).toBe(4);
   });
 

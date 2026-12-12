@@ -55,7 +55,8 @@ export function CustomerArticles({ r, docs }: { r: RequestDetail; docs: ItemDocs
         startOpen={waiting.map((it) => it.id)} customerStage started={r.started} />
       <SelectedBar count={chosen.length} label="✓ Approve selected" onClear={() => setPicked([])}
         onRun={async () => { const res = await answer(chosen.map((it) => it.id), "ok", ""); if (res.ok) setPicked([]); }} />
-      {r.items.some((it) => it.stage === "approved") && (
+      {/* A sample is not ordered by the customer (spec 020): J&S makes it. */}
+      {!r.sample && r.items.some((it) => it.stage === "approved") && (
         <div><PendingLink href={`/portal/order/new?from=${encodeURIComponent(r.code)}`} className={buttonClass("primary")}>Place order with the approved articles</PendingLink></div>
       )}
     </>
@@ -89,7 +90,7 @@ export function CustomerActions({ r }: { r: RequestDetail }) {
         </Panel>
       )}
 
-      {r.type === "mockup" && r.at === "done" && (
+      {r.type === "mockup" && r.at === "done" && !r.sample && (
         <Panel sunk>
           <b>Mockup approved</b>
           <Gallery files={sent} share />

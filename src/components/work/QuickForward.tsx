@@ -166,11 +166,13 @@ function AssignIncharge({ d, onClose, onDone }: { d: StaffDetail; onClose: () =>
   const dept = order ? "Filing" : "Mockup";
   const toName = to === "incharge" ? `${dept} Incharge` : designers.find((x) => x.id === to)?.name.replace(/ \(me\)$/, "") ?? "the designer";
   // A new design's first order (owner 2026-11-06): one size printed first for the customer's OK, or all sizes now.
-  const askPrint = !byIncharge && order && d.r.kind !== "addon" && !d.r.started;
+  // A sample is never test printed (spec 020): the sample itself is the test.
+  const askPrint = !byIncharge && order && d.r.kind !== "addon" && !d.r.started && !d.r.sample;
   const [test, setTest] = useState(true);
   // Admin's first Assign of an order (owner 2026-11-11): the deadline date, which Printing and the rest see.
   // Also when the approved test print comes back to Admin to send on for all sizes (owner 2026-11-16).
-  const askDate = !byIncharge && order && (!d.r.started || (d.r.at === "admin" && d.r.testPrint === "approved"));
+  // A sample has no deadline (owner 2026-12-12): it goes as soon as possible.
+  const askDate = !byIncharge && order && !d.r.sample && (!d.r.started || (d.r.at === "admin" && d.r.testPrint === "approved"));
   // Today on this PC, worked out once when the pop-up opens.
   const [today] = useState(() => { const t = new Date(); return new Date(t.getTime() - t.getTimezoneOffset() * 60_000).toISOString().slice(0, 10); });
   // Picked already (owner 2026-11-16): today + 7 days for a Normal order, + 3 days for Rush; Admin can change it.

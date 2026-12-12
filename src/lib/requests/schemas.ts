@@ -142,4 +142,18 @@ export const ListPageInput = z.object({
   conf: z.boolean().optional(),
   rush: z.boolean().optional(),
   offset: z.number().int().min(0).max(1_000_000).optional(),
+  /** Spec 020: the customer's Sample request list (true), or their mockups / orders without samples (false). */
+  sample: z.boolean().optional(),
 });
+
+/**
+ * Spec 020 (owner 2026-12-12): a sample request is only reference pictures and one free text box, no articles.
+ * `customerId` only when Admin sends it for a customer.
+ */
+export const SampleSubmit = z.object({
+  id,
+  notes: z.string().trim().max(5000),
+  files: z.array(DraftFile).max(50),
+  customerId: id.optional(),
+});
+export type SampleSubmit = z.infer<typeof SampleSubmit>;

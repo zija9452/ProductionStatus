@@ -5,27 +5,31 @@ import { MockupWizardClient } from "@/components/requests/MockupWizardClient";
 import { OrderWizardClient } from "@/components/requests/OrderWizardClient";
 import { requireCustomer } from "@/lib/auth/guards";
 import { db, schema } from "@/lib/db/client";
-import { latestTerms, orderFabrics } from "@/lib/admin/queries";
+import { activeSizeNames, latestTerms, orderFabrics } from "@/lib/admin/queries";
 import { customerCatalog } from "@/lib/requests/products";
 import { fabricLabel } from "@/lib/domain/products";
 import { approvedMockups, lastOrderFabric } from "@/lib/requests/queries";
 import { PageSpinner } from "@/components/ui/Loaders";
+import { SampleForm } from "@/components/requests/SampleForm";
 
 /** New request wizard: mockup or order. `?from=MR-…` starts an order from that approved mockup. */
 async function NewRequestBody({ params, searchParams }: { params: PageProps<"/portal/[tab]/new">["params"]; searchParams: PageProps<"/portal/[tab]/new">["searchParams"] }) {
   const { tab } = await params;
-  if (tab !== "mockup" && tab !== "order") redirect(`/portal/${tab}`);
+  if (tab !== "mockup" && tab !== "order" && tab !== "sample") redirect(`/portal/${tab}`);
   const { customer } = await requireCustomer();
+  // Spec 020: pictures and one text box.
+  if (tab === "sample") return <SampleForm customerId={customer.id} />;
   const terms = { n: (await latestTerms(customer.id)) ? 1 : 0 };
   if (tab === "order") {
     const from = (await searchParams).from;
-    const [mockups, fabrics, catalog, last] = await Promise.all([
+    const [mockups, fabrics, catalog, last, sizes] = await Promise.all([
       approvedMockups(customer.id),
       orderFabrics(customer.id),
       customerCatalog(customer.id),
       lastOrderFabric(customer.id),
+      activeSizeNames(),
     ]);
-    return <OrderWizardClient customerId={customer.id} mockups={mockups} fabrics={fabrics} hasTerms={terms.n > 0}
+    return <OrderWizardClient customerId={customer.id} mockups={mockups} fabrics={fabrics} hasTerms={terms.n > 0} sizes={sizes}
       lastFabric={((f) => (f ? fabricLabel(f) : undefined))(fabrics.find((f) => fabricLabel(f) === last) ?? fabrics.find((f) => f.name === last))}
       preselect={typeof from === "string" ? from : undefined} products={catalog.map((x) => ({ id: x.id, label: x.label, group: x.groups[0]?.name ?? "Other", styles: x.styles }))} />;
   }

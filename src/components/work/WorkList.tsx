@@ -37,7 +37,9 @@ import { ProductCards } from "@/components/requests/ProductCards";
 import { DataTable, DetailPanel, type Column } from "@/components/ui/DataTable";
 import { FilterChips, TopSearch, Toolbar } from "@/components/ui/ListControls";
 import { HoldBanner } from "@/components/requests/HoldBanner";
-import { HolderLines, OldTag, Pill, StatusLine, type PillTone } from "@/components/ui/Pill";
+import { HolderLines, OldTag, Pill, SampleTag, StatusLine, type PillTone } from "@/components/ui/Pill";
+import { SampleDecision } from "./SampleDecision";
+import { declineReason } from "@/lib/domain/request";
 import { deadlineChange, inTestPrint, orderHolderLabel, printVersion, testPrintRounds, tpPhotos, tpRevNow, type TestPrintRound } from "@/lib/domain/order-flow";
 import { articleHolders } from "@/lib/domain/article-flow";
 import { articleVersion, nextVersionOf, sentBackByDesigner } from "@/lib/domain/articles";
@@ -132,12 +134,12 @@ const COLUMNS: Column<RequestRow>[] = [
     // Stays on the left while the table scrolls sideways, like Shipment ID (owner 2026-12-09: Inbox and All Orders).
   ), code: true, sticky: true },
   { key: "type", header: "Type", cell: (r) => <TypeTag r={r} /> },
-  { key: "title", header: "Order name", cell: (r) => <>{r.title}<OldTag on={r.oldDesign} /></>, className: "min-w-[195px] max-w-[300px] truncate" },
+  { key: "title", header: "Order name", cell: (r) => <>{r.title}<OldTag on={r.oldDesign} /><SampleTag on={r.sample} /></>, className: "min-w-[195px] max-w-[300px] truncate" },
   { key: "customer", header: "Customer", cell: (r) => r.customerName },
-  { key: "now", header: "In", cell: (r) => (r.holders?.length ? <HolderLines groups={r.holders} compact /> : <StatusLine holder={r.at} name={nowWith(r.type, r.at, r.designer)} />) },
+  { key: "now", header: "In", cell: (r) => (r.holders?.length ? <HolderLines groups={r.holders} compact /> : <StatusLine holder={r.at} name={nowWith(r.type, r.at, r.designer, r.sample)} />) },
   { key: "status", header: "Status", cell: (r) => {
     if (r.at === "hold") return <Pill tone="prog">⏳ On hold · design not approved</Pill>;
-    if (r.at === "cancelled") return <Pill tone="bad">Cancelled</Pill>;
+    if (r.at === "cancelled") return <Pill tone="bad">{r.sample ? "Declined" : "Cancelled"}</Pill>;
     // 014: packed, goes to Shipment with the order's other parts (owner 2026-11-12).
     if (r.at === "packing" && r.packedAt) return <Pill tone="ok">Packed · waiting for other articles</Pill>;
     const [l, t] = reason(r); return <Pill tone={t}>{l}</Pill>;
@@ -341,7 +343,7 @@ const TRANSFER_COLUMNS: Column<RequestRow>[] = [
   { key: "otype", header: "Order type", cell: (r) => <TypeTag r={r} /> },
   // Which file this is (owner 2026-11-11), as in Printing, so a second run is not taken for a duplicate.
   TP_REV_COLUMN,
-  { key: "title", header: "Order name", cell: (r) => <>{r.title}<OldTag on={r.oldDesign} /></>, className: "min-w-[180px] max-w-[280px] truncate" },
+  { key: "title", header: "Order name", cell: (r) => <>{r.title}<OldTag on={r.oldDesign} /><SampleTag on={r.sample} /></>, className: "min-w-[180px] max-w-[280px] truncate" },
   { key: "customer", header: "Customer", cell: (r) => r.customerName },
   { key: "qty", header: "Quantity", cell: piecesCell, className: "tabular-nums" },
   { key: "fabric", header: "Fabric", cell: (r) => r.fabrics.join(", ") || "–", className: "max-w-[200px] truncate" },
@@ -426,7 +428,7 @@ const ALL_ORDER_COLUMNS: Column<RequestRow>[] = (() => {
     { ...PRINTED_COLUMN, header: "Print Date" },
     { key: "psize", header: "Print Size", cell: (r) => (p(r)?.print_size ? `${p(r)!.print_size}${p(r)!.size_unit ? ` ${p(r)!.size_unit}` : ""}` : "–"), className: "whitespace-nowrap" },
     // Where the order is now (it replaces "Now with" here, owner 2026-11-14); once sent, "✓ Shipped".
-    { key: "dept", header: "Department", cell: (r) => (r.type === "order" && r.at === "done" ? <Pill tone="ok">✓ Shipped</Pill> : r.holders?.length ? <HolderLines groups={r.holders} compact /> : <StatusLine holder={r.at} name={nowWith(r.type, r.at, r.designer)} />) },
+    { key: "dept", header: "Department", cell: (r) => (r.type === "order" && r.at === "done" ? <Pill tone="ok">✓ Shipped</Pill> : r.holders?.length ? <HolderLines groups={r.holders} compact /> : <StatusLine holder={r.at} name={nowWith(r.type, r.at, r.designer, r.sample)} />) },
     // Admin only (owner 2026-12-09): this part's own amount from the order's price summary, never the whole order's.
     { key: "amount", header: "Amount", cell: (r) => (r as RequestRow & { amount?: string }).amount ?? "–", className: "whitespace-nowrap text-right font-semibold tabular-nums" },
     // Kit (owner 2026-12-09, Admin only): "Single" or "KIT · OR-…" for Basketball / American Football / Soccer articles;
@@ -503,7 +505,7 @@ function StageFields({ r, stage, tRuns, addonOf }: { r: RequestDetail; stage: "t
       {stage === "transfer" ? <>{type}{cust}</> : <>{cust}{type}</>}
       {/* Which file this is (owner 2026-11-11), as in Printing, so a second run is not taken for a duplicate. */}
       {r.testPrint !== "none" && <F k="Test print Rev">{tpRev(r, printVersion(r.files, r.history, r.rev))}</F>}
-      <F k="Order name">{r.title}<OldTag on={r.oldDesign} /></F>
+      <F k="Order name">{r.title}<OldTag on={r.oldDesign} /><SampleTag on={r.sample} /></F>
       <F k="Priority">{r.rush ? "Rush" : "Normal"}</F>
       <F k="Deadline"><DeadlineField r={r} admin={false} onDone={() => {}} /></F>
       <F k="Quantity"><QtyHere total={orderQty(r)} /></F>
@@ -867,7 +869,7 @@ function Detail({ d, chat, onDone, allOrdersRow, ordersPage = false }: { d: Staf
             })()}
           </>
         ) : r.neededBy && <F k="Needed by">{r.neededBy}</F>}
-        <F k="Order name">{r.title}<OldTag on={r.oldDesign} /></F>
+        <F k="Order name">{r.title}<OldTag on={r.oldDesign} /><SampleTag on={r.sample} /></F>
         <F k="Customer">{r.customerName}</F>
         <F k="Submitted">{when(r.submittedAt)}</F>
         {r.type === "mockup" && r.articleWise ? (
@@ -880,7 +882,7 @@ function Detail({ d, chat, onDone, allOrdersRow, ordersPage = false }: { d: Staf
           </>
         ) : (
           <>
-            <F k="In"><StatusLine holder={r.at} name={nowWith(r.type, r.at, r.designer)} /></F>
+            <F k="In"><StatusLine holder={r.at} name={nowWith(r.type, r.at, r.designer, r.sample)} /></F>
             <F k="Designer">{r.designer ?? "–"}</F>
           </>
         )}
@@ -975,8 +977,15 @@ function Detail({ d, chat, onDone, allOrdersRow, ordersPage = false }: { d: Staf
       {/* Not for the production stages and Camera (owner 2026-11-11: Printing, Stitching, Camera… don't get this section). */}
       {r.type === "order" ? (asStage ? null : <Sec title={`Mockups · ${r.items.length}`}><OrderItems r={r} download={d.canDownload && r.sheets.length ? `/api/orders/${r.code}/excel` : undefined}
         sfRows={d.sfRows} noFiles={false} /></Sec>)
+        // A sample before Admin approved it (spec 020): no articles yet.
+        : r.sample && r.items.length === 0 ? <Sec title="Articles · 0">
+          {d.role === "admin" && r.at === "admin" ? <SampleDecision code={r.code} notes={r.notes ?? ""} onDone={onDone}
+            refs={r.files.filter((f) => f.scope === "design").map((f) => ({ id: f.id, name: f.name, mime: f.mime, url: f.url }))} />
+            : r.at === "cancelled" ? <p className="m-0 text-sm"><b>Declined</b>{declineReason(r.history) ? <> · {declineReason(r.history)}</> : null}</p>
+            : <p className="m-0 text-sm text-muted">No articles yet. Admin picks the products when approving the sample.</p>}
+        </Sec>
         : <Sec title={`Articles · ${r.items.length}`}>
-          <ProductCards items={r.items} files={r.files} docs={d.itemDocs} actions={assign.actions} showStage={r.articleWise}
+          <ProductCards items={r.items} files={r.files} docs={d.itemDocs} actions={assign.actions} headAction={assign.headAction} showStage={r.articleWise}
             mine={d.role === "designer" && r.articleWise ? r.items.filter((it) => it.designerId === d.meId).map((it) => it.id) : undefined}
             // Admin: articles with a customer's change request (owner 2026-11-05) or waiting for the Admin's review
             // (owner 2026-11-07), also a new request with the Admin, are open as soon as the panel opens.
@@ -996,7 +1005,8 @@ function Detail({ d, chat, onDone, allOrdersRow, ordersPage = false }: { d: Staf
       {!lean && d.orderShortfalls.some((s) => isCfEntry(s.code)) && <OrderShortfalls confirmation list={d.orderShortfalls.filter((s) => isCfEntry(s.code))} />}
       {/* Not for Printing (owner 2026-11-11). */}
       {!asStage && (
-      <details>
+      // A sample's reference pictures are what it is about (spec 020): open at once.
+      <details open={r.sample}>
         <summary className="cursor-pointer text-[13px] font-semibold text-accent">Customer files · {customerFiles.length}</summary>
         <div className="mt-2.5 flex flex-col gap-2.5">
           {r.designs.map((g) => {
@@ -1008,7 +1018,8 @@ function Detail({ d, chat, onDone, allOrdersRow, ordersPage = false }: { d: Staf
               </div>
             ) : null;
           })}
-          {r.items.map((it) => {
+          {/* A sample's article pictures are Admin's picks from the reference pictures above (spec 020): on the article cards, not again here. */}
+          {!r.sample && r.items.map((it) => {
             const files = r.files.filter((f) => f.scope === "item" && f.itemId === it.id);
             return files.length ? (
               <div key={it.id} className="flex flex-col gap-1.5">
@@ -1304,7 +1315,8 @@ export function WorkList({ rows, empty, paging, only, ordersOnly = false, stage,
       // review, a filing designer a mockup article).
       : [...(only === "order" && !nM ? [] : [{ key: "mockup" as const, label: "Mockups", count: nM }]),
         ...(only === "mockup" && nAll === nM ? [] : [{ key: "order" as const, label: "Orders", count: nPlain }])]),
-    ...(add === "Add Mockup" || (only === "mockup" && nAll === nM) ? [] : [{ key: "tp" as const, label: "Test print", count: nTp }]),
+    // Samples never have a test print (spec 020).
+    ...(add === "Add Mockup" || add === "Add Sample" || (only === "mockup" && nAll === nM) ? [] : [{ key: "tp" as const, label: "Test print", count: nTp }]),
     // 014: order parts waiting for their design approval (shown only when there are some).
     ...(nHold ? [{ key: "hold" as const, label: "⏳ On hold", count: nHold }] : []),
     // Spec 016: shown only when there are some, like On hold.
@@ -1335,8 +1347,8 @@ export function WorkList({ rows, empty, paging, only, ordersOnly = false, stage,
           <div className="flex flex-wrap items-center gap-2.5">
             {!ordersOnly && kindChips}
             {/* How an order or mockup is made here comes later (owner 2026-11-14); the button is in place. */}
-            {add === "Add Order"
-              ? <PendingLink href="/app/new-order" className={buttonClass("primary", true, "ml-auto")}>+ {add}</PendingLink>
+            {add === "Add Order" || add === "Add Sample"
+              ? <PendingLink href={add === "Add Order" ? "/app/new-order" : "/app/new-sample"} className={buttonClass("primary", true, "ml-auto")}>+ {add}</PendingLink>
               : <Button variant="primary" small className="ml-auto" onClick={() => toast(`${add}: coming soon.`)}>+ {add}</Button>}
           </div>
         </>

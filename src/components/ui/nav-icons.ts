@@ -21,6 +21,8 @@ const I = {
   receipt: "M6 3h12v18l-3-2-3 2-3-2-3 2V3zM9 8h6M9 12h6M9 16h3",
   doc: "M7 3h7l5 5v13H7V3zM14 3v5h5M10 13h6M10 17h6",
   folder: "M3 6h6l2 2h10v11H3z",
+  // Spec 020: samples (a garment).
+  shirt: "M8 3L3 6l2 4 3-1v12h8V9l3 1 2-4-5-3a4 4 0 01-8 0z",
   help: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17h.01",
 } as const;
 
@@ -28,7 +30,7 @@ const I = {
 export function staffIcon(page: string): string {
   if (page.startsWith("production/")) return I.dot;
   const map: Record<string, string> = {
-    overview: I.grid, administration: I.gear, inbox: I.inbox, queue: I.inbox, mockups: I.pencil, orders: I.box,
+    overview: I.grid, administration: I.gear, inbox: I.inbox, queue: I.inbox, mockups: I.pencil, orders: I.box, samples: I.shirt,
     shortfalls: I.alert, "with-customers": I.users, production: I.layers, designers: I.users, all: I.list,
     tasks: I.check, submitted: I.send, completed: I.done, "shortfall-fixes": I.wrench, "office-folder": I.folder, "after-approval": I.wrench, confirmations: I.help,
     reports: I.doc, saved: I.done, billing: I.receipt,
@@ -38,5 +40,5 @@ export function staffIcon(page: string): string {
 
 /** Customer portal tabs → icon. */
 export const PORTAL_ICON: Record<string, string> = {
-  mockup: I.pencil, order: I.box, status: I.pulse, price: I.tag, sizing: I.ruler, invoices: I.receipt, terms: I.doc, settings: I.gear,
+  mockup: I.pencil, order: I.box, sample: I.shirt, status: I.pulse, price: I.tag, sizing: I.ruler, invoices: I.receipt, terms: I.doc, settings: I.gear,
 };

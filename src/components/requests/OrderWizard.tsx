@@ -145,7 +145,7 @@ export function SheetPreview({ sheet, max = 10, marks }: {
 }
 
 /** Prototype order wizard: 1 Order type · 2 Choose mockups · 3 Fabric & order sheet · 4 Review. */
-export default function OrderWizard({ customerId, mockups, fabrics, hasTerms, preselect, products = [], lastFabric = "", admin = false }: {
+export default function OrderWizard({ customerId, mockups, fabrics, hasTerms, preselect, products = [], lastFabric = "", admin = false, sizes: sizeList = [] }: {
   customerId: string; mockups: ApprovedMockup[]; fabrics: FabricChoice[]; hasTerms: boolean; preselect?: string;
   /** Admin's "+ Add Order" for this customer (owner 2026-11-14): no terms tick, plus deadline and compensation. */
   admin?: boolean;
@@ -153,6 +153,8 @@ export default function OrderWizard({ customerId, mockups, fabrics, hasTerms, pr
   lastFabric?: string;
   /** Offered products, for an old design's category → article → style (owner 2026-10-28; style 2026-11-24). */
   products?: OldDesignProduct[];
+  /** Administration's active sizes, the order sheet form's suggestions (owner 2026-12-12). */
+  sizes?: string[];
 }) {
   const router = useRouter();
   /** The chosen fabric is its label, "Polyzone 160 GSM" (owner 2026-11-25: one name may have several GSMs). */
@@ -407,7 +409,7 @@ export default function OrderWizard({ customerId, mockups, fabrics, hasTerms, pr
             <span className="text-xs text-muted">One row per player. Several pieces of one size without names: one row with their Qty.</span>
             <button type="button" className={linkBtn} onClick={() => switchTo("upload")}>Upload Excel instead</button>
           </div>
-          <SheetForm label={`${p.code} sheet ${s.no}`} sheet={s.mode === "sheet" ? s.sheet : null} total={tot}
+          <SheetForm label={`${p.code} sheet ${s.no}`} sheet={s.mode === "sheet" ? s.sheet : null} total={tot} sizes={sizeList}
             onChange={(sheet) => setSheet(p.code, s.no, { no: s.no, mode: "sheet", entry: "form", sheet, fileName: "Filled online" })} />
         </div>
       );

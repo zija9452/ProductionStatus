@@ -109,6 +109,16 @@ export function itemTitle(items: { id: string; categoryId: string | null; catego
 /** At least 5 digits (owner 2026-12-09): MR-00001 … MR-99999, then MR-100000; orders the same (OR-00001). */
 export const padCodeNumber = (n: number | string) => String(n).padStart(5, "0");
 export const formatCode = (type: RequestType, n: number) => `${type === "mockup" ? "MR" : "OR"}-${padCodeNumber(n)}`;
+/** Spec 020: a sample's number, SR-00001 (its own counter). */
+export const formatSampleCode = (n: number) => `SR-${padCodeNumber(n)}`;
+/** Spec 020: why Admin declined a sample (the note of its last "Sample declined" row), or "". */
+export const declineReason = (history: { kind?: string | null; note?: string | null }[]) =>
+  [...history].reverse().find((h) => h.kind === "sample_declined")?.note ?? "";
+/** Spec 020: the sample request form. */
+export const SAMPLE_MSG = {
+  empty: "Add a picture or write what you need.", customer: "Choose the customer.",
+  noProducts: "Approve the sample with its products first.",
+} as const;
 
 export const MOCKUP_STAGES = ["Submitted", "Mockup design", "Awaiting your approval", "Approved"] as const;
 /**
@@ -155,8 +165,9 @@ export function customerStatus(type: RequestType, at: Holder, started: boolean, 
 }
 
 /** "Now with …" text for staff lists (prototype `nowText`). */
-export function nowWith(type: RequestType, at: Holder, designer?: string | null): string {
-  if (at === "done") return type === "order" ? "Dispatched" : "Approved by customer";
+export function nowWith(type: RequestType, at: Holder, designer?: string | null, sample = false): string {
+  // A sample's design may be approved by Admin (spec 020): not "by customer".
+  if (at === "done") return type === "order" ? "Dispatched" : sample ? "Design approved" : "Approved by customer";
   if (at === "client") return "Customer · awaiting approval";
   if (at === "client_q") return "Customer · reply needed";
   const dep = type === "mockup" ? "Mockup" : "Filing";

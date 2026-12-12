@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Field";
-import { normalizeSize, SIZES, TEMPLATE_HEADERS, type Sheet } from "@/lib/domain/sheet";
+import { normalizeSize, TEMPLATE_HEADERS, type Sheet } from "@/lib/domain/sheet";
 
 /** The columns shown at first; the rest of the template opens with "+ More columns". */
 const BASIC = ["Size", "Qty", "Front Name", "Front Number", "Back Name", "Back Number"];
@@ -13,7 +13,9 @@ const blank = (): Record<string, string> => ({ Size: "", Qty: "" });
  * "Fill the form" (owner 2026-10-28: no "Sizes only"): the J&S order template as a table, one row per piece, for
  * customers without an Excel file. Saved like an uploaded sheet (the same columns), so staff see and download it the same.
  */
-export function SheetForm({ label, sheet, total, onChange }: { label: string; sheet: Sheet | null; total: number; onChange: (s: Sheet) => void }) {
+export function SheetForm({ label, sheet, total, onChange, sizes = [] }: { label: string; sheet: Sheet | null; total: number; onChange: (s: Sheet) => void;
+  /** The Size box's suggestions: Administration's active sizes (owner 2026-12-12: no fixed list); any size can be typed. */
+  sizes?: string[] }) {
   const rows = sheet?.rows.length ? sheet.rows : [blank()];
   const [more, setMore] = useState(() => !!sheet?.headers.some((h) => !BASIC.includes(h)));
   const cols = more ? [...TEMPLATE_HEADERS] : BASIC;
@@ -23,7 +25,7 @@ export function SheetForm({ label, sheet, total, onChange }: { label: string; sh
 
   return (
     <div className="flex flex-col gap-2">
-      <datalist id="sheet-form-sizes">{SIZES.map((z) => <option key={z} value={z} />)}</datalist>
+      <datalist id="sheet-form-sizes">{sizes.map((z) => <option key={z} value={z} />)}</datalist>
       <div className="overflow-x-auto rounded-md border border-line bg-surface">
         <table className="w-full border-collapse text-sm">
           <thead><tr>

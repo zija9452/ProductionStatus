@@ -22,6 +22,8 @@ const ADMIN: NavItem[] = [
   { page: "inbox", label: "Inbox", title: "Inbox", empty: "Your inbox is empty." },
   { page: "mockups", label: "Mockups", title: "All mockups", empty: "No mockups." },
   { page: "orders", label: "All Orders", title: "All Orders", empty: "No orders." },
+  // Spec 020 (owner 2026-12-12): sample requests SR-…, under All Orders.
+  { page: "samples", label: "Samples", title: "Samples", subtitle: "Sample requests, their design and production", empty: "No samples yet." },
   { page: "shortfalls", label: "Shortfalls", title: "Shortfalls", subtitle: "Every reworked piece, whose mistake it was, and where it is now", empty: "No shortfalls yet." },
   // Spec 016 (owner 2026-11-19): confirmations on their own page, created and answered there.
   CONFIRMATIONS,
@@ -205,6 +207,8 @@ export const PORTAL_TABS = [
   { tab: "status", label: "Order status" },
   { tab: "mockup", label: "Mockup request" },
   { tab: "order", label: "Order request" },
+  // Spec 020 (owner 2026-12-12): under Order request.
+  { tab: "sample", label: "Sample request" },
   { tab: "price", label: "Price list" },
   { tab: "sizing", label: "Sizing specs" },
   { tab: "invoices", label: "Invoices" },

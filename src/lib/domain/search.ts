@@ -10,7 +10,7 @@
 
 /** Code prefixes and how many digits each is padded to. */
 export const CODE_DIGITS: Record<string, number> = { MR: 5, OR: 5, INV: 5, SH: 5, SF: 3 };
-export const REQUEST_PREFIXES = ["MR", "OR"] as const;
+export const REQUEST_PREFIXES = ["MR", "OR", "SR"] as const;
 
 /** The words typed: split on spaces and commas, lower case; at most 8 words of 60 letters. */
 export function searchWords(q?: string | null): string[] {

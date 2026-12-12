@@ -20,7 +20,8 @@ async function RequestPageBody({ params }: { params: PageProps<"/portal/[tab]/[c
     const g = await orderGroup(decodeURIComponent(code), customer.id);
     if (g) return <OrderGroup g={g} dispatches={await dispatchesOf(g.parts.map((p) => p.code))} />;
   }
-  if (!full || full.type !== tab) notFound();
+  // A sample (spec 020) opens only under Sample request, and nothing else does.
+  if (!full || (tab === "sample" ? !full.sample : full.sample || full.type !== tab)) notFound();
   const r = forCustomer(full);
   return (
     <>

@@ -29,8 +29,10 @@ export function listFilter(role: Role, department: Department | null, userId: st
   if (role === "admin") {
     // An order on a whole-order confirmation is in the Confirmations list under it, not here too (owner 2026-11-21).
     if (page === "inbox") return { inbox: true, noWholeCf: true };
-    if (page === "mockups") return { type: "mockup" };
-    if (page === "orders") return { type: "order" };
+    // Samples have their own list (spec 020), not in Mockups or All Orders.
+    if (page === "mockups") return { type: "mockup", sample: false };
+    if (page === "orders") return { type: "order", sample: false };
+    if (page === "samples") return { sample: true };
     if (page === "with-customers") return { at: ["client", "client_q"] };
     if (page === "production") return { type: "order", at: [...STAGES] };
     const stage = page.startsWith("production/") ? page.slice("production/".length) : "";

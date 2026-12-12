@@ -25,7 +25,7 @@ export const invoiceTotal = (lines: Pick<InvoiceLine, "qty" | "unit">[]) => line
  * line names its part ("OR-00002-1"), a rush line its order; a kit or shipping keeps its whole text.
  */
 export function lineOrder(l: Pick<InvoiceLine, "description" | "orderCode">): { order: string; text: string } {
-  const m = /^(OR-\d+(?:-\d+)?) · (.*)$/s.exec(l.description);
+  const m = /^((?:OR|SR)-\d+(?:-\d+)?) · (.*)$/s.exec(l.description);
   return m ? { order: m[1], text: m[2] } : { order: l.orderCode ?? "", text: l.description };
 }
 
@@ -90,7 +90,7 @@ export function draftLines(orders: BillOrder[], kits: BillKit[], currency: Curre
   // In order-number order (owner 2026-12-10: OR-00001 before OR-00002); inside an order its kits, then each article
   // (-1, -2…) by size group, then rush. A stable sort keeps the size groups as made.
   const rank: Record<string, number> = { kit: 0, item: 1, rush: 2 };
-  const partOf = (l: InvoiceLine) => /^OR-\d+-(\d+) · /.exec(l.description)?.[1];
+  const partOf = (l: InvoiceLine) => /^(?:OR|SR)-\d+-(\d+) · /.exec(l.description)?.[1];
   return out
     .map((l, i) => ({ l, i }))
     .sort((x, y) => (x.l.orderCode ?? "").localeCompare(y.l.orderCode ?? "", "en", { numeric: true })

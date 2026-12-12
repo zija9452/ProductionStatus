@@ -281,7 +281,7 @@ export function BillingView({ customerId, cards, first, extra }: { customerId?: 
 
       {shown < total && <div ref={endRef} className="py-2 text-center text-xs text-muted"><MoreNote count={shown} total={total} /></div>}
       </div>
-      {open && (open.startsWith("OR-")
+      {open && (open.startsWith("OR-") || open.startsWith("SR-")
         ? <PdfViewer url={`/api/price-summary?code=${open}`} title={`Price summary ${open}`} onClose={() => setOpen(null)} />
         : <PdfViewer url={`/api/invoice?code=${open}`} title={`Invoice ${open}`} onClose={() => setOpen(null)} />)}
       {side && (

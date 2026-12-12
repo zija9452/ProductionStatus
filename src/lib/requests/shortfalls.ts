@@ -542,6 +542,8 @@ export type SfRow = {
   fixed: boolean; status: "open" | "merged" | "cancelled" | "moved"; note: string; reason: string; fixFiles: DraftFile[];
   /** The order's print machine (owner 2026-11-18: the designer sets it with the fixed files, as on the order). */
   machine: string | null; createdAt: Date; pieces: SfPiece[];
+  /** Its order is a sample (spec 020): no test print, so Transfer is not asked "Test print checked". */
+  sample: boolean;
   /** A moved shortfall: the child that took its last pieces (owner 2026-11-18: "Moved to …-S2"). */
   movedTo: string | null;
 };
@@ -584,7 +586,7 @@ export async function listShortfalls(f: SfFilter, p: SfPageInput = {}, limit?: n
     id: shortfall.id, code: shortfall.code, requestId: shortfall.requestId, orderCode: request.code, customer: schema.customer.clubName, article: shortfall.article,
     size: shortfall.size, part: shortfall.part, qty: shortfall.qty, foundAt: shortfall.foundAt, at: shortfall.at,
     mistakeDept: shortfall.mistakeDept, mistakeName: shortfall.mistakeName, designer: user.name, designerId: shortfall.designerId, checkerId: shortfall.checkerId,
-    fixed: shortfall.fixed, status: shortfall.status, note: shortfall.note, reason: shortfall.reason, fixFiles: shortfall.fixFiles, machine: request.machine, createdAt: shortfall.createdAt,
+    fixed: shortfall.fixed, status: shortfall.status, note: shortfall.note, reason: shortfall.reason, fixFiles: shortfall.fixFiles, machine: request.machine, sample: request.sample, createdAt: shortfall.createdAt,
     // From the parent link, not the history text: the newest child took the last pieces when the parent closed as moved.
     movedTo: sql<string | null>`case when ${shortfall.status} = 'moved' then (select c.code from shortfall c
       where c.parent_id = ${shortfall.id} order by c.created_at desc limit 1) end`,

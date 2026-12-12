@@ -139,7 +139,8 @@ async function TabBody({ tab }: { tab: string }) {
   if (tab === "mockup" || tab === "order") {
     const isM = tab === "mockup";
     const type = isM ? "mockup" as const : "order" as const;
-    const first = await listRequestPage({ customerId: (await requireCustomer()).customer.id }, { type });
+    // Samples are on their own tab (spec 020).
+    const first = await listRequestPage({ customerId: (await requireCustomer()).customer.id, sample: false }, { type });
     const label = `+ New ${type} request`;
     return (
       <>
@@ -150,7 +151,7 @@ async function TabBody({ tab }: { tab: string }) {
           </div>
         )}
         <RequestTable
-          rows={first.rows} total={first.total} orderTotal={first.orderTotal} type={type}
+          rows={first.rows} total={first.total} orderTotal={first.orderTotal} type={type} sample={false}
           empty={
             <EmptyState
               icon={isM ? "pencil" : "box"}
@@ -162,6 +163,24 @@ async function TabBody({ tab }: { tab: string }) {
             />
           }
         />
+      </>
+    );
+  }
+  if (tab === "sample") {
+    // Spec 020 (owner 2026-12-12): the customer's sample requests, the same list as their mockups.
+    const first = await listRequestPage({ customerId: (await requireCustomer()).customer.id, sample: true });
+    const label = "+ New sample request";
+    return (
+      <>
+        {first.total > 0 && (
+          <div className="flex flex-wrap items-center justify-end gap-2.5">
+            <PendingLink href="/portal/sample/new" className={buttonClass("primary")}>{label}</PendingLink>
+          </div>
+        )}
+        <RequestTable rows={first.rows} total={first.total} orderTotal={first.orderTotal} sample
+          empty={<EmptyState icon="pencil" title="No sample requests yet"
+            text="Send us pictures and tell us what you need. We make a sample for you to check before your order."
+            action={{ href: "/portal/sample/new", label }} />} />
       </>
     );
   }

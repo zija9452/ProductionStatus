@@ -13,7 +13,7 @@ import { CANCELLED_ACTION, canCancelPart, canDispatchGroup, HOLD_MSG, RELEASED_A
 import { moveChannel } from "@/lib/domain/channels";
 import { reachesAdmin, reachesCustomer, teamTarget } from "@/lib/domain/notifications";
 import { DESIGNER_MESSAGE, designerPrefix, inchargeLabel } from "@/lib/domain/notifications";
-import { ARTICLE_ADDED, CHAT_HANDLED, itemTitle, type DraftFile } from "@/lib/domain/request";
+import { ARTICLE_ADDED, CHAT_HANDLED, itemTitle, SAMPLE_MSG, type DraftFile } from "@/lib/domain/request";
 import { customerSignalId, designerSignalId, inchargeSignalId, signal, type SignalId } from "@/lib/realtime/signal";
 import { requestKeyPrefix } from "@/lib/storage/keys";
 import { storageFor } from "@/lib/storage";
@@ -25,7 +25,7 @@ import { isPrintDir, PORTAL_DIR, shareFolder } from "@/lib/storage/share-paths";
 import { mergeArrivals, openShortfallCount } from "./shortfalls";
 import { LOCK_STAGES, lockLater } from "./fabric-use";
 import { ringAdmin } from "./ring";
-import { SUBMITTED_PRINT_FILES, withKinds, type HistoryKind } from "@/lib/domain/history-kind";
+import { SUBMITTED_PRINT_FILES, withKinds, type HistoryKind, SAMPLE_DESIGN_APPROVED } from "@/lib/domain/history-kind";
 import { ringStaff } from "@/lib/realtime/staff-ring";
 
 const { request, requestFile, requestHistory, requestMessage, requestItem, customer, user } = schema;
@@ -80,6 +80,13 @@ export async function applyMockupAction(args: {
   ringStaff(args.code); // Offline copies of the accounts this order shows to are saved again (after the response).
   const r = await db().query.request.findFirst({ where: and(eq(request.code, args.code), eq(request.type, "mockup")) });
   if (!r) return { ok: false, error: "Request not found." };
+  // Spec 020: a sample has no articles until Admin approves it with its products; until then nothing moves (a move
+  // with no articles counted as "all approved").
+  if (r.sample) {
+    const [{ n }] = await db().select({ n: sql<number>`count(*)::int` }).from(requestItem).where(eq(requestItem.requestId, r.id));
+    // Asking the customer and their answer are fine (spec 020: Admin may ask before approving).
+    if (n === 0 && args.action !== "ask" && args.action !== "c_reply") return { ok: false, error: SAMPLE_MSG.noProducts };
+  }
   // Article-wise (013): articles go to designers one by one (applyArticleAssign); each designer submits their own.
   if (r.articleWise && args.action === "assign") return { ok: false, error: NOTE_MSG.moved };
   if (r.articleWise && args.action === "submit") return applyArticleSubmit({ ...args, r });
@@ -388,6 +395,11 @@ async function deleteUnused(files: { provider: string; key: string }[]) {
 }
 
 /** History labels of each step an article takes (bells and chats follow these). */
+/** The chat line when the last article is approved. A sample has no order from the customer (spec 020): J&S makes it. */
+const doneText = (sample: boolean) => sample
+  ? "Every article of the sample design is approved. We make your sample now."
+  : "Every article is approved. You can place your order now.";
+
 const STEP: Record<Reviewer, { ok: string; back: string; okKind: HistoryKind; backKind: HistoryKind }> = {
   incharge: { ok: "Approved by Incharge", back: "Sent back", okKind: "approved_by_incharge", backKind: "sent_back" },
   admin: { ok: "Sent to customer", back: "Sent back", okKind: "sent_to_customer", backKind: "sent_back" },
@@ -408,10 +420,13 @@ export async function applyStageDecision(args: {
   /** Admin's ↩ changes straight to a designer instead of the Incharge (owner 2026-11-03); the Incharge's ↩ to another
    *  designer than the one who made it, e.g. when that one is busy or away (owner 2026-11-04). */
   toDesigner?: string | null;
+  /** A sample (spec 020, owner 2026-12-12): Admin approves the article's design without sending it to the customer. */
+  approveNow?: boolean;
 }): Promise<FlowResult> {
   ringStaff(args.code); // Offline copies of the accounts this order shows to are saved again (after the response).
   const r = await db().query.request.findFirst({ where: and(eq(request.code, args.code), eq(request.type, "mockup")) });
   if (!r || (args.customerId && r.customerId !== args.customerId)) return { ok: false, error: "Request not found." };
+  if (args.approveNow && (!r.sample || args.who !== "admin" || args.decision !== "ok")) return { ok: false, error: NOTE_MSG.moved };
   if (!r.articleWise || !args.itemIds.length) return { ok: false, error: NOTE_MSG.moved };
   const items = await db().select().from(requestItem).where(eq(requestItem.requestId, r.id)).orderBy(requestItem.position);
   const files = await db().select().from(requestFile).where(and(eq(requestFile.requestId, r.id), eq(requestFile.scope, "mockup_rev")));
@@ -440,7 +455,7 @@ export async function applyStageDecision(args: {
       return { ok: false, error: `${itemTitle(items, id)}: changes were asked on it. Send them on (↩) to get new pictures first.` };
     }
     if (args.who === "incharge" && args.dept === "filing" && item!.reviewDept !== "filing") return { ok: false, error: FLOW_MSG.notYours };
-    plans.push({ item: item!, to: direct ? "designer" : plan.to });
+    plans.push({ item: item!, to: direct ? "designer" : args.approveNow ? "approved" : plan.to });
   }
   const note = args.note.trim();
   const fromLabel = args.byAdmin ? "Admin" : args.who === "customer" ? "Customer"
@@ -460,18 +475,18 @@ export async function applyStageDecision(args: {
         ...(args.decision === "changes"
           // Passed on without a note: the changes asked (e.g. the customer's) travel on to the designer.
           ? (!note && item.stageNoteBy ? {} : { stageNote: note, stageNoteBy: args.who, ...(args.who === "customer" ? { decisionRev: r.rev, changeNote: note } : {}) })
-          : { stageNote: "", stageNoteBy: null, ...(to === "approved" ? { approvedRev: picRev, approvedBy: args.byAdmin ? "admin" as const : "customer" as const } : {}) }),
+          : { stageNote: "", stageNoteBy: null, ...(to === "approved" ? { approvedRev: picRev, approvedBy: args.byAdmin || args.approveNow ? "admin" as const : "customer" as const } : {}) }),
       }).where(and(eq(requestItem.id, item.id), eq(requestItem.stage, item.stage!))).returning({ id: requestItem.id });
       if (!done.length) return { ok: false, error: `${itemTitle(items, item.id)} was already moved. Refresh to see where it is.` } as const;
       // Approved (also recorded by Admin): order parts waiting for this design start now (014).
       if (releases(item, { stage: to, approvedRev: to === "approved" ? picRev : null })) released += await releaseHeld(tx, item.id, args.actorId);
-      const action = args.decision === "ok" ? STEP[args.who].ok : STEP[args.who].back;
+      const action = args.approveNow ? SAMPLE_DESIGN_APPROVED : args.decision === "ok" ? STEP[args.who].ok : STEP[args.who].back;
       await tx.insert(requestHistory).values(withKinds({
         requestId: r.id, itemId: item.id, rev: picRev, actorId: args.actorId, replyTo: args.replyTo ?? null,
         // Back to the designer: shows in that designer's chat with the Incharge.
         peerId: to === "designer" ? direct?.id ?? item.designerId ?? r.designerId : null,
         fromLabel, toLabel: direct ? `${MOCKUP_DESIGNER} · ${direct.name}` : STAGE_LABEL[to], note: args.decision === "changes" ? note : "",
-        kind: args.decision === "ok" ? STEP[args.who].okKind : STEP[args.who].backKind, ...(args.byAdmin ? { data: { byAdmin: true } } : {}),
+        kind: args.approveNow ? "sample_design_approved" : args.decision === "ok" ? STEP[args.who].okKind : STEP[args.who].backKind, ...(args.byAdmin ? { data: { byAdmin: true } } : {}),
         action: args.byAdmin ? `${action} (recorded by Admin)` : action,
       }));
     }
@@ -489,14 +504,14 @@ export async function applyStageDecision(args: {
     if (Object.keys(counts).length) await tx.update(request).set(counts).where(eq(request.id, r.id));
     const at = await syncStages(tx, r.id, r.rev);
     if (at === "done" && r.at !== "done") {
-      await tx.insert(requestMessage).values({ requestId: r.id, from: "system", text: "Every article is approved. You can place your order now.", authorId: args.actorId });
+      await tx.insert(requestMessage).values({ requestId: r.id, from: "system", text: doneText(r.sample), authorId: args.actorId });
     }
     return { ok: true } as const;
   });
   if (!res.ok) return res;
   const tos = new Set(plans.map((p) => p.to));
   if (tos.has("admin") || args.who === "customer" || released) after(() => signal("admin"));
-  if (tos.has("client") || (args.byAdmin && tos.has("approved"))) after(() => signal(customerSignalId(r.customerId)));
+  if (tos.has("client") || ((args.byAdmin || args.approveNow) && tos.has("approved"))) after(() => signal(customerSignalId(r.customerId)));
   if (tos.has("incharge")) ringTeam(STAGE_LABEL.incharge, null);
   for (const id of new Set(plans.filter((x) => x.to === "designer").map((x) => direct?.id ?? x.item.designerId ?? r.designerId))) ringTeam(`${STAGE_LABEL.designer} · x`, id);
   return res;
@@ -543,7 +558,7 @@ export async function applyCustomerOnRev(args: {
     if (!plan.approve && !plan.add) await tx.update(request).set({ customerChanges: sql`${request.customerChanges} + 1` }).where(eq(request.id, r.id));
     const at = await syncStages(tx, r.id, r.rev);
     if (at === "done" && r.at !== "done") {
-      await tx.insert(requestMessage).values({ requestId: r.id, from: "system", text: "Every article is approved. You can place your order now.", authorId: args.actorId });
+      await tx.insert(requestMessage).values({ requestId: r.id, from: "system", text: doneText(r.sample), authorId: args.actorId });
     }
     return { ok: true } as const;
   });
@@ -913,7 +928,8 @@ export async function applyOrderAction(args: {
   const testFirst = firstAssign && args.testPrint !== false && r.kind !== "addon";
   // The approved test print sent on for all sizes: the order's deadline now (owner 2026-11-16).
   const afterTp = args.action === "forward" && r.started && r.at === "admin" && r.testPrint === "approved";
-  const setDate = (firstAssign && !testFirst) || afterTp;
+  // A sample has no deadline (owner 2026-12-12): it goes as soon as possible.
+  const setDate = !r.sample && ((firstAssign && !testFirst) || afterTp);
   if (setDate && !deadlineOk(args.deadline)) return { ok: false, error: ORDER_NOTE_MSG.deadline };
   if (r.at === "hold" || r.at === "cancelled") return { ok: false, error: r.at === "hold" ? HOLD_MSG : "This article is cancelled." };
   // Spec 016: a whole-order confirmation stops the designer's Submit until it is answered.
@@ -991,7 +1007,7 @@ export async function applyOrderAction(args: {
       sentRev: move.sendRev ?? r.sentRev,
       // Test print stage (spec 012): Admin's choice on the first forward; reused files never need one. Only a new
       // design's first order can be test printed (owner 2026-11-06); an add-on goes as a full order.
-      testPrint: args.action === "forward" && !r.started ? (args.testPrint === false || r.kind === "addon" ? "none" : "needed")
+      testPrint: args.action === "forward" && !r.started ? (args.testPrint === false || r.kind === "addon" || r.sample ? "none" : "needed")
         : args.action === "reuse" ? "none" : move.testPrint ?? r.testPrint,
       ...(args.action === "admin_approve" ? { openMessage: false } : {}),
       ...(args.action === "submit" && args.machine ? { machine: args.machine } : {}),

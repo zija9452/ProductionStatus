@@ -65,7 +65,7 @@ export async function listNotifications(a: Audience): Promise<{ items: Notif[]; 
     db().select({
       id: requestHistory.id, requestId: requestHistory.requestId, at: requestHistory.at, action: requestHistory.action, kind: requestHistory.kind, data: requestHistory.data, fromLabel: requestHistory.fromLabel, toLabel: requestHistory.toLabel,
       note: requestHistory.note, designerId: request.designerId, articleWise: request.articleWise,
-      code: request.code, type: request.type, holder: request.at, groupCode: request.groupCode,
+      code: request.code, type: request.type, holder: request.at, groupCode: request.groupCode, sample: request.sample,
       // The order's parts and how many wait on hold (014), for "New order request · 3 parts (1 on hold)".
       parts: sql<number>`(select count(*)::int from request r2 where r2.group_code = "request"."group_code")`,
       held: sql<number>`(select count(*)::int from request r2 where r2.group_code = "request"."group_code" and r2.at = 'hold')`, openMessage: request.openMessage, inchargeMessage: request.inchargeMessage, adminWaiting: request.adminWaiting, peerId: requestHistory.peerId, title: request.title, customerName: customer.clubName, readAt: notificationRead.readAt,
@@ -101,7 +101,7 @@ export async function listNotifications(a: Audience): Promise<{ items: Notif[]; 
       const common = { id: r.id, code: r.code, title: r.title, customerName: r.customerName, at: r.at, read: r.readAt !== null };
       if (a.kind === "admin") {
         // In the Inbox (Admin's turn or an open customer message) → Inbox; otherwise open it from Mockups / Orders.
-        const page = r.holder === "admin" || r.openMessage || r.inchargeMessage || r.adminWaiting.length ? "inbox" : r.type === "mockup" ? "mockups" : "orders";
+        const page = r.holder === "admin" || r.openMessage || r.inchargeMessage || r.adminWaiting.length ? "inbox" : r.sample ? "samples" : r.type === "mockup" ? "mockups" : "orders";
         // From an Incharge (message, ready for review…) → the Incharge chat tab; customer events → the customer tab.
         // From a designer → that designer's Admin chat tab.
         const base = adminNotifChat(r.fromLabel);
@@ -141,7 +141,7 @@ export async function listNotifications(a: Audience): Promise<{ items: Notif[]; 
         return { ...common, text: t.text, tone: t.tone, note: r.note, href: `/app/${page}?open=${encodeURIComponent(r.code)}&chat=${t.chat}` };
       }
       const t = customerNotifText(r, r.type);
-      return { ...common, text: t.text, tone: t.tone, note: t.showNote ? r.note : "", href: `/portal/${r.type}/${encodeURIComponent(r.code)}#conversation` };
+      return { ...common, text: t.text, tone: t.tone, note: t.showNote ? r.note : "", href: `/portal/${r.sample ? "sample" : r.type}/${encodeURIComponent(r.code)}#conversation` };
     }),
   };
 }

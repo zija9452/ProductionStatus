@@ -58,7 +58,7 @@ export function SfTop({ d, onDone }: { d: ShortfallDetail; onDone: () => void })
           <Button variant="primary" small className="!py-2 w-20 justify-center" type="submit" form={d.printLists ? PRINT_FORM : TRANSFER_FORM} busy={saving}>Save</Button>
         </>}>
           {(() => {
-            const target = { r: { code: sf.code, machine: sf.machine, testPrint: "none" }, runRef: d.runRef };
+            const target = { r: { code: sf.code, machine: sf.machine, testPrint: "none", sample: sf.sample }, runRef: d.runRef };
             const submit = (run: unknown) => shortfallNextOrQueue(sf, run);
             const done = () => { setOpen(null); onDone(); };
             return d.printLists

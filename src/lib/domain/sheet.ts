@@ -3,7 +3,6 @@
  * the Excel file and on the server when re-checking. Pure functions.
  */
 
-export const SIZES = ["XS", "S", "M", "L", "XL", "2XL", "3XL"] as const;
 export const MAX_SHEET_ROWS = 2000;
 
 export const TEMPLATE_HEADERS = [
@@ -212,11 +211,9 @@ export function sizeCounts(rows: Record<string, string>[]): Record<string, numbe
 
 export const totalPieces = (sizes: Record<string, number>) => Object.values(sizes).reduce((a, v) => a + (Number(v) || 0), 0);
 
-/** Size chips in the standard order, then any other sizes. */
+/** Size chips in the order the sheet gives them (owner 2026-12-12: no fixed size list in the code). */
 export function orderedSizes(sizes: Record<string, number>): [string, number][] {
-  const std = SIZES.filter((s) => sizes[s]).map((s) => [s, sizes[s]] as [string, number]);
-  const other = Object.entries(sizes).filter(([k, v]) => v && !(SIZES as readonly string[]).includes(k));
-  return [...std, ...other];
+  return Object.entries(sizes).filter(([, v]) => v);
 }
 
 /**

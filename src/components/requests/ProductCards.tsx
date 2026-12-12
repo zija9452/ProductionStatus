@@ -32,10 +32,15 @@ const Files = ({ files }: { files: File[] }) => (
  * Owner 2026-11-03: with several articles each is a bar that opens and closes (the first open), and a number bar
  * on top (stays in view while scrolling) jumps to an article and opens it; "Open all" / "Close all".
  */
-export function ProductCards({ items, files, docs, actions, showStage = false, mine, work, names, detailsLabel = "Customer details & references", startOpen, customerStage = false, started = true, addedOn, submittedOn }: {
+export function ProductCards({ items, files, docs, actions, headAction, showStage = false, mine, work, names, detailsLabel = "Customer details & references", startOpen, customerStage = false, started = true, addedOn, submittedOn }: {
   items: Item[]; files: File[]; docs: ItemDocs;
   /** A row under the article's name, e.g. the Incharge's "Assign to…" (owner 2026-10-28). */
   actions?: (it: Item) => React.ReactNode;
+  /**
+   * A button on the article's bar, in place of its stage chip (owner 2026-12-12: "Assign To…" up where "Not assigned
+   * yet" was; the status line goes under it, in `actions`).
+   */
+  headAction?: (it: Item) => React.ReactNode;
   /** Staff: each bar shows where the article is (With designer, Admin review…). */
   showStage?: boolean;
   /**
@@ -97,7 +102,8 @@ export function ProductCards({ items, files, docs, actions, showStage = false, m
           <section key={it.id} id={`article-${it.id}`} aria-label={itemTitle(items, it.id)}
             className="flex scroll-mt-12 flex-col gap-3 rounded-lg border border-line bg-surface p-3.5 max-sm:gap-2 max-sm:p-2">
             {(() => {
-              const chip = customerStage ? null : showStage ? stageChip(it.stage ?? null, it.designerId ?? null, it.designerId ? names?.[it.designerId] : null, "reviewDept" in it ? (it.reviewDept as string | null) : null) : null;
+              const button = headAction?.(it) ?? null;
+              const chip = customerStage || button ? null : showStage ? stageChip(it.stage ?? null, it.designerId ?? null, it.designerId ? names?.[it.designerId] : null, "reviewDept" in it ? (it.reviewDept as string | null) : null) : null;
               const head = (
                 <>
                   {many && <span aria-hidden className={`text-xs text-muted transition-transform ${isOpen(it.id) ? "rotate-90" : ""}`}>▶</span>}
@@ -113,10 +119,14 @@ export function ProductCards({ items, files, docs, actions, showStage = false, m
                 </>
               );
               return <>
-                {many
-                  ? <button type="button" aria-expanded={isOpen(it.id)} onClick={() => toggle(it.id)}
-                      className="-m-1 flex cursor-pointer flex-wrap items-center gap-2 rounded-md p-1 text-left hover:bg-sunken/60">{head}</button>
-                  : <div className="flex flex-wrap items-center gap-2">{head}</div>}
+                {/* The bar's button sits beside the open/close button, never inside it. */}
+                <div className="flex flex-wrap items-center gap-2">
+                  {many
+                    ? <button type="button" aria-expanded={isOpen(it.id)} onClick={() => toggle(it.id)}
+                        className="-m-1 flex min-w-0 flex-1 cursor-pointer flex-wrap items-center gap-2 rounded-md p-1 text-left hover:bg-sunken/60">{head}</button>
+                    : <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">{head}</div>}
+                  {button}
+                </div>
                 {/* The customer's page (owner 2026-11-03): the article's own steps under its name, open or closed. */}
                 {/* An article added later (owner 2026-11-06) is only "Submitted" until Admin hands it on, though the MR has started:
                     still with Admin, no designer and no pictures yet. */}

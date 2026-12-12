@@ -49,6 +49,8 @@ export function InvoiceForm({ customers, next, today, start, onDone, onCancel, f
   const [currencies, setCurrencies] = useState<Currency[] | null>(null);
   const [currency, setCurrency] = useState<Currency>("USD");
   const [draftAnswer, setDraft] = useState<Draft | null>(null);
+  // The lines could not be made (owner 2026-12-12: say so, never "Loading lines…" for ever).
+  const [draftFailed, setDraftFailed] = useState(false);
   /** What the customer still owes on earlier invoices (this currency); shown under Total, not added into it. */
   const [previous, setPrevious] = useState<number | null>(null);
   const [shipping, setShipping] = useState("");
@@ -114,7 +116,9 @@ export function InvoiceForm({ customers, next, today, start, onDone, onCancel, f
   useEffect(() => {
     if (!customerId || !codes.length) return;
     const id = ++ask.current;
-    invoiceDraft({ customerId, orders: codes, currency }).then((d) => { if (id === ask.current) setDraft(d); }).catch(() => {});
+    invoiceDraft({ customerId, orders: codes, currency })
+      .then((d) => { if (id === ask.current) { setDraft(d); setDraftFailed(!d); } })
+      .catch(() => { if (id === ask.current) setDraftFailed(true); });
     // codes is a fresh array each render: its text decides.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [customerId, codes.join(","), currency]);
@@ -226,7 +230,7 @@ export function InvoiceForm({ customers, next, today, start, onDone, onCancel, f
                           {isOpen && (
                             <tr>
                               <td colSpan={6} className="border-b border-line bg-sunken/40 px-3 py-2">
-                                {!draft ? <span className="text-muted">Loading lines…</span> : !mine.length ? <span className="text-muted">Billed in a kit with another order.</span> : (
+                                {!draft ? <span className={draftFailed ? "text-bad" : "text-muted"}>{draftFailed ? "Couldn't load the lines. Untick it and tick it again." : "Loading lines…"}</span> : !mine.length ? <span className="text-muted">Billed in a kit with another order.</span> : (
                                   <table className="w-full border-collapse">
                                     <tbody>
                                       {mine.map((l, i) => (

@@ -62,7 +62,7 @@ async function ListFor({ filter, page, empty, ordersOnly, stage, prodStage, came
   // Admin's All Orders and Inbox (Admin-only pages): each order part's amount (owner 2026-12-09).
   const first = await listRequestPage(filter, {}, { amounts: page === "orders" || page === "inbox" });
   return <WorkList rows={first.rows} empty={empty} paging={{ page, total: first.total, counts: first.counts }} only={filter.type ?? dept} ordersOnly={ordersOnly} stage={stage} prodStage={prodStage} camera={camera}
-    allOrders={page === "orders" || page === "inbox"} add={page === "orders" ? "Add Order" : page === "mockups" ? "Add Mockup" : undefined} shortfalls={shortfalls} confirmations={confirmations} />;
+    allOrders={page === "orders" || page === "inbox"} add={page === "orders" ? "Add Order" : page === "mockups" ? "Add Mockup" : page === "samples" ? "Add Sample" : undefined} shortfalls={shortfalls} confirmations={confirmations} />;
 }
 
 /**

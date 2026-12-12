@@ -17,12 +17,12 @@ export function PortalShell({ name, contactName, email, signalId, waiting, child
   /** The club / company; `contactName` the person using the account, shown under it (owner 2026-11-17). */
   name: string; contactName: string; email: string; signalId: SignalId;
   /** Requests waiting for the customer (approval or a reply), per menu tab. */
-  waiting: { mockup?: number; order?: number };
+  waiting: { mockup?: number; order?: number; sample?: number };
   children: ReactNode;
 }) {
   const items: SideItem[] = PORTAL_TABS.map((t) => ({
     href: `/portal/${t.tab}`, label: t.label, icon: PORTAL_ICON[t.tab], prefix: true, section: SECTION[t.tab],
-    count: t.tab === "mockup" ? waiting.mockup : t.tab === "order" ? waiting.order : undefined,
+    count: t.tab === "mockup" ? waiting.mockup : t.tab === "order" ? waiting.order : t.tab === "sample" ? waiting.sample : undefined,
   }));
   return (
     <AppShell

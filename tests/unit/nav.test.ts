@@ -6,7 +6,7 @@ const labels = (...a: Parameters<typeof navFor>) => navFor(...a).map((n) => n.la
 describe("navFor", () => {
   it("admin sidebar: prototype items with Administration under Overview", () => {
     expect(labels("admin", null)).toEqual([
-      "Overview", "Administration", "Inbox", "Mockups", "All Orders", "Shortfalls", "Confirmations", "With customers", "After approval", "Production",
+      "Overview", "Administration", "Inbox", "Mockups", "All Orders", "Samples", "Shortfalls", "Confirmations", "With customers", "After approval", "Production",
       "Printing", "Transfer", "Cutting", "Receiving", "Stitching", "Finishing", "Packed", "Shipment", "Shipment Pictures", "Billing", "Reports",
     ]);
     expect(navFor("admin", null).filter((n) => n.sub)).toHaveLength(9);
@@ -46,9 +46,9 @@ describe("defaultPage", () => {
   });
 });
 
-it("portal has the seven tabs in order, Order status first (owner 2026-11-16)", () => {
+it("portal has its tabs in order, Order status first (owner 2026-11-16)", () => {
   expect(PORTAL_TABS.map((t) => t.label)).toEqual([
-    "Order status", "Mockup request", "Order request", "Price list", "Sizing specs", "Invoices", "Terms & conditions", "Settings",
+    "Order status", "Mockup request", "Order request", "Sample request", "Price list", "Sizing specs", "Invoices", "Terms & conditions", "Settings",
   ]);
 });
 

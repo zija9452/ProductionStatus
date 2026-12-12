@@ -50,6 +50,8 @@ const listColumns = {
     where pr.request_id = "request"."id" and not pr.test_print and pr.shortfall_id is null order by pr.at desc limit 1) p)`,
   // Old design (owner 2026-11-11): made from a design before the portal; shown with an "Old design" tag.
   oldDesign: request.oldDesign,
+  // Spec 020: a sample (SR-…), shown with a "Sample" tag.
+  sample: request.sample,
   // An order's priority (owner 2026-11-10): Rush or Normal; and the deadline date Admin picked (2026-11-11).
   rush: request.rush, neededBy: request.neededBy,
   // 014 order parts: the order's number and the part's number in it.
@@ -71,7 +73,9 @@ const listColumns = {
  * `inbox` = Admin's turn, or a customer / Incharge message Admin has not answered or marked handled.
  */
 export type ListFilter = {
-  customerId?: string; type?: RequestType; at?: Holder[]; designerId?: string; inbox?: boolean; submittedBy?: string; started?: boolean;
+  customerId?: string; type?: RequestType; at?: Holder[];
+  /** Spec 020: only samples (true) or no samples (false). */
+  sample?: boolean; designerId?: string; inbox?: boolean; submittedBy?: string; started?: boolean;
   /** Also list requests where a designer wrote to the Incharge and waits for an answer (Incharge's Inbox). */
   designerWaiting?: boolean;
   /** Orders a production stage has completed: the stage key, e.g. "cutting" (typed history). */
@@ -121,6 +125,7 @@ function baseWhere(filter: ListFilter) {
   return and(
     filter.customerId ? eq(request.customerId, filter.customerId) : undefined,
     filter.type ? eq(request.type, filter.type) : undefined,
+    filter.sample !== undefined ? eq(request.sample, filter.sample) : undefined,
     // Article-wise mockups (013) are with several people at once: listed at every stage one of their articles is at.
     filter.at?.length
       ? or(inArray(request.at, filter.at), arrayOverlaps(request.stages, filter.at), filter.designerWaiting ? sql`cardinality(${request.designerWaiting}) > 0` : undefined)
@@ -495,7 +500,7 @@ export async function lastOrderFabric(customerId: string): Promise<string | null
 export async function approvedMockups(customerId: string) {
   // Approved mockups, and article-wise ones (013) that have at least one approved article (orderable before the rest).
   const mockups = await db().select({ id: request.id, code: request.code, title: request.title, sentRev: request.sentRev, articleWise: request.articleWise, rev: request.rev, oldDesign: request.oldDesign })
-    .from(request).where(and(eq(request.customerId, customerId), eq(request.type, "mockup"),
+    .from(request).where(and(eq(request.customerId, customerId), eq(request.type, "mockup"), eq(request.sample, false),
       or(eq(request.at, "done"), eq(request.articleWise, true))))
     .orderBy(desc(request.submittedAt));
   if (!mockups.length) return [];

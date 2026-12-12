@@ -11,10 +11,18 @@
 export const OFFLINE_ALREADY_DONE = "Already done (offline)";
 export const OFFLINE_NOT_APPLIED = "Not applied (offline)";
 
+/** Spec 020 action texts. */
+export const SAMPLE_APPROVED = "Sample approved";
+export const SAMPLE_DECLINED = "Sample declined";
+/** A sample's article design approved by Admin, without the customer (owner 2026-12-12). */
+export const SAMPLE_DESIGN_APPROVED = "Design approved by Admin";
+
 export const HISTORY_KINDS = [
   // Request start and the design team
   "submitted", "forwarded", "assigned", "rev_submitted", "checked", "approved_by_incharge", "to_production",
-  "sent_back", "article_added", "old_design_ordered", "office_pictures_added", "machine_changed",
+  "sent_back", "article_added", "old_design_ordered",
+  // Spec 020: Admin approved a sample request with its products, or declined it
+  "sample_approved", "sample_declined", "sample_design_approved", "office_pictures_added", "machine_changed",
   // With the customer
   "sent_to_customer", "question_to_customer", "customer_replied", "customer_approved", "admin_approved_for_customer",
   "customer_changes", "reopened", "change_requested", "change_accepted", "change_declined",
@@ -109,6 +117,9 @@ export function historyKind(action: string, fromLabel = "", toLabel = ""): { kin
 
   // Start and design team
   if (a === "Submitted") return k("submitted");
+  if (a === SAMPLE_APPROVED) return k("sample_approved");
+  if (a === SAMPLE_DESIGN_APPROVED) return k("sample_design_approved");
+  if (a === SAMPLE_DECLINED) return k("sample_declined");
   // A full order's print files (owner 2026-11-20: no Rev on an order; the Rev number stays in data.rev).
   if (a === SUBMITTED_PRINT_FILES) return k("rev_submitted");
   if (a === "Forwarded") return k("forwarded");

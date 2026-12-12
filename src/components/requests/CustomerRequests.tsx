@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { buttonClass } from "@/components/ui/button-class";
-import { OldTag, Pill } from "@/components/ui/Pill";
-import { customerStages, customerStatus, dateTimeLabel, dayLabel, stageIndex, type Holder, type RequestType } from "@/lib/domain/request";
+import { OldTag, Pill, SampleTag } from "@/components/ui/Pill";
+import { customerStages, customerStatus, dateTimeLabel, dayLabel, declineReason, stageIndex, type Holder, type RequestType } from "@/lib/domain/request";
 import type { RequestDetail } from "@/lib/requests/queries";
 import { CustomerActions, CustomerArticles } from "./CustomerActions";
 import { OrderItems } from "./OrderDetails";
@@ -67,6 +67,8 @@ export function CustomerRequestPage({ r, docs, dispatches = [] }: { r: RequestDe
     ? (() => {
       const n = (s: string) => r.items.filter((i) => i.stage === s).length;
       if (r.at === "client_q") return ["Reply needed", "bad"] as const;
+      // Spec 020: Admin declined the sample.
+      if (r.sample && r.at === "cancelled") return ["Declined", "bad"] as const;
       if (!r.started) return ["Submitted", "new"] as const;
       if (n("client")) return [`${n("client")} waiting for your answer`, "new"] as const;
       if (n("approved") === r.items.length) return ["✓ All approved", "ok"] as const;
@@ -82,18 +84,20 @@ export function CustomerRequestPage({ r, docs, dispatches = [] }: { r: RequestDe
           {/* 014: a part goes back to its whole order and says which part it is. */}
           {r.groupCode && r.groupParts > 1
             ? <Link href={`/portal/order/${encodeURIComponent(r.groupCode)}`} className="w-fit text-[13px] font-semibold text-accent">← {r.groupCode} · article {r.partNo} of {r.groupParts}</Link>
-            : <Link href={`/portal/${r.type}`} className="w-fit text-[13px] font-semibold text-accent">← All {r.type === "mockup" ? "mockup" : "order"} requests</Link>}
+            : <Link href={`/portal/${r.sample ? "sample" : r.type}`} className="w-fit text-[13px] font-semibold text-accent">← All {r.sample ? "sample" : r.type === "mockup" ? "mockup" : "order"} requests</Link>}
           <div className="flex flex-wrap items-center justify-between gap-2.5">
             <div>
-              <div className="font-mono text-xs uppercase tracking-[.1em] text-muted">{r.type === "mockup" ? "Mockup request" : "Order request"} · {r.code}{r.parentCodes.length ? ` · from ${r.parentCodes.join(", ")}` : ""}</div>
-              <h2>{r.title}<OldTag on={r.oldDesign} /></h2>
+              <div className="font-mono text-xs uppercase tracking-[.1em] text-muted">{r.sample ? "Sample request" : r.type === "mockup" ? "Mockup request" : "Order request"} · {r.code}{r.parentCodes.length ? ` · from ${r.parentCodes.join(", ")}` : ""}</div>
+              <h2>{r.title}<OldTag on={r.oldDesign} /><SampleTag on={r.sample} /></h2>
               <RequestDates r={r} />
             </div>
             {/* "+ Add article" at the top, next to the heading (owner 2026-11-06), on article-wise mockups. */}
             <span className="flex flex-wrap items-center gap-2">
               {/* An article-wise mockup shows each article's steps, so no status pill here (owner 2026-11-13). */}
-              {!(r.type === "mockup" && r.articleWise) && <Pill tone={tone}>{label}</Pill>}
-              {r.type === "mockup" && r.articleWise && (
+              {/* A sample before its articles (spec 020): one status pill. */}
+              {(!(r.type === "mockup" && r.articleWise) || (r.sample && r.items.length === 0)) && <Pill tone={tone}>{label}</Pill>}
+              {/* Admin chooses a sample's articles (spec 020), so no "+ Add article" there. */}
+              {r.type === "mockup" && r.articleWise && !r.sample && (
                 <Link href={`/portal/mockup/new?to=${encodeURIComponent(r.code)}`} className={buttonClass("primary", true, "!text-[15.5px] !font-normal")}>+ Add article</Link>
               )}
             </span>
@@ -102,14 +106,21 @@ export function CustomerRequestPage({ r, docs, dispatches = [] }: { r: RequestDe
           {!byArticle && <Panel><ProgressSteps type={r.type} at={r.at} started={r.started} testPrint={r.testPrint} /></Panel>}
           {/* Each shipment of this order, with its tracking number (owner 2026-11-17). */}
           <Dispatches rows={dispatches} total={r.items.reduce((a, i) => a + Object.values(i.sizes ?? {}).reduce((x, y) => x + (Number(y) || 0), 0), 0)} />
+          {r.sample && r.at === "cancelled" && (
+            <div role="status" className="border-l-[3px] border-bad bg-bad-soft px-3 py-2.5 text-sm">
+              <b>We can&apos;t make this sample.</b>{declineReason(r.history) && <span className="whitespace-pre-wrap"> {declineReason(r.history)}</span>}
+              {" "}You can <Link href="/portal/sample/new" className="font-semibold text-accent">send a new sample request</Link>.
+            </div>
+          )}
           <LockNote>Submitted and locked. Need a change? <a href="#conversation" className="font-semibold text-accent">Message the J&S team</a>.</LockNote>
           <CustomerActions r={r} />
           {r.type === "order" && r.at === "hold" && r.hold && <HoldBanner hold={r.hold} code={r.code} />}
           {r.type === "order" ? <OrderItems r={r} testPrint notes={r.notes} /> : (r.articleWise ? <CustomerArticles r={r} docs={docs} /> : <ProductCards items={r.items} files={r.files} docs={docs} />)}
-          {r.type === "mockup" && r.notes && <p className="m-0 text-sm whitespace-pre-wrap"><b>Overall notes:</b> {r.notes}</p>}
+          {r.type === "mockup" && r.notes && <p className="m-0 text-sm whitespace-pre-wrap"><b>{r.sample ? "What you need:" : "Overall notes:"}</b> {r.notes}</p>}
           {r.type === "mockup" && r.files.some((f) => f.scope === "design") && <Panel>
             <h3>Your files</h3>
-            {r.designs.map((g) => (
+            {/* A sample's articles are designs too (spec 020) but have no files of the customer's own: only its reference pictures here. */}
+            {r.designs.filter((g) => !r.sample || designFiles(g.key).length).map((g) => (
               <div key={g.id} className="flex flex-col gap-1.5">
                 <span><DesignChip k={g.key} />{g.label && <span className="text-xs text-muted"> {g.label}</span>}</span>
                 <div className="flex flex-wrap gap-2">

@@ -13,7 +13,8 @@ import { signal } from "@/lib/realtime/signal";
 import { formatCode, MAX_FILE_BYTES, MSG, validateMockupStep } from "@/lib/domain/request";
 import { designKeys } from "@/lib/domain/products";
 import { docsShown, productsById } from "@/lib/requests/products";
-import { DraftFile, ListPageInput, MockupAdd, MockupSubmit, OrderSubmit, RequestUpload } from "@/lib/requests/schemas";
+import { DraftFile, ListPageInput, MockupAdd, MockupSubmit, OrderSubmit, RequestUpload, SampleSubmit } from "@/lib/requests/schemas";
+import { createSample } from "@/lib/requests/create-sample";
 import { applyMockupAction, applyOrderAction, applyCustomerOnRev, applyStageDecision, approveTestPrintRev, ARTICLE_ADDED, customerMessage, requestArticleChange, requestTestPrintChange, syncStages } from "@/lib/requests/workflow";
 import { cloudStorage } from "@/lib/storage";
 import { sweepPendingUploads } from "@/lib/storage/pending";
@@ -125,6 +126,14 @@ export const submitMockupRequest = safe(async function submitMockupRequest(input
   after(() => signal("admin"));
   ringStaff(code); // Offline copies of the accounts this order shows to are saved again (after the response).
   return { ok: true, data: { code } };
+});
+
+/** Spec 020: the customer sends a sample request (reference pictures and one text box). */
+export const submitSampleRequest = safe(async function submitSampleRequest(input: unknown): Promise<Result<{ code: string }>> {
+  const { user, customer } = await requireCustomer();
+  const p = SampleSubmit.omit({ customerId: true }).safeParse(input);
+  if (!p.success) return { ok: false, error: p.error.issues[0].message };
+  return createSample(p.data, { customer, userId: user.id, admin: false });
 });
 
 /**
@@ -284,7 +293,8 @@ export async function moreMyRequests(input: unknown): Promise<RequestPage | null
   const { customer } = await requireCustomer();
   const p = ListPageInput.safeParse(input);
   if (!p.success) return null;
-  return listRequestPage({ customerId: customer.id }, p.data);
+  const { sample, ...page } = p.data;
+  return listRequestPage({ customerId: customer.id, sample }, page);
 }
 
 const ArticleDecisionInput = z.object({

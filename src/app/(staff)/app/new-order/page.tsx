@@ -5,7 +5,7 @@ import { OrderWizardClient } from "@/components/requests/OrderWizardClient";
 import { ListSkeleton } from "@/components/ui/Loaders";
 import { requireAdmin } from "@/lib/auth/guards";
 import { db, schema } from "@/lib/db/client";
-import { latestTerms, orderFabrics } from "@/lib/admin/queries";
+import { activeSizeNames, latestTerms, orderFabrics } from "@/lib/admin/queries";
 import { customerCatalog } from "@/lib/requests/products";
 import { fabricLabel } from "@/lib/domain/products";
 import { approvedMockups, lastOrderFabric } from "@/lib/requests/queries";
@@ -31,6 +31,7 @@ async function NewOrderBody({ searchParams }: { searchParams: PageProps<"/app/ne
     lastOrderFabric(c.id),
     latestTerms(c.id),
   ]);
+  const sizes = await activeSizeNames();
   return (
     <>
       <div className="flex flex-wrap items-baseline gap-2.5">
@@ -38,7 +39,7 @@ async function NewOrderBody({ searchParams }: { searchParams: PageProps<"/app/ne
         <b>{c.name}</b>
         <Link href="/app/new-order" className="text-[13px] font-semibold text-accent">Change</Link>
       </div>
-      <OrderWizardClient key={c.id} admin customerId={c.id} mockups={mockups} fabrics={fabrics} hasTerms={!!terms}
+      <OrderWizardClient key={c.id} admin customerId={c.id} mockups={mockups} fabrics={fabrics} hasTerms={!!terms} sizes={sizes}
         lastFabric={((f) => (f ? fabricLabel(f) : undefined))(fabrics.find((f) => fabricLabel(f) === last) ?? fabrics.find((f) => f.name === last))} products={catalog.map((x) => ({ id: x.id, label: x.label, group: `${x.groups[0]?.name ?? "Other"}${x.global ? " (not active for this customer)" : ""}`, styles: x.styles }))} />
     </>
   );

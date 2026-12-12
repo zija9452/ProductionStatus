@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
+import { SampleOrderDialog } from "@/components/work/SampleDecision";
+import { itemTitle } from "@/lib/domain/request";
 import { decideChangeRequest, reopenForCustomer, reviewArticles, type StaffDetail } from "@/app/(staff)/app/work-actions";
 import { ArticleAnswer, ChangeDecisionBox, ReopenButton, SelectedBar } from "@/components/requests/ArticleDecide";
 import { ArticleWork } from "@/components/requests/ArticleRevisions";
@@ -94,6 +96,7 @@ function useAnswer(d: StaffDetail, onDone: () => void) {
 export function usePanelWork(d: StaffDetail, onDone: () => void) {
   const answer = useAnswer(d, onDone);
   const [picked, setPicked] = useState<string[]>([]);
+  const [sampleOrder, setSampleOrder] = useState<Item | null>(null);
   const turn = (it: Item) => articleTurn(d, it);
   const canOk = (it: Item) => !!turn(it)?.ok;
   const chosen = d.r.items.filter((it) => picked.includes(it.id) && canOk(it));
@@ -118,6 +121,14 @@ export function usePanelWork(d: StaffDetail, onDone: () => void) {
           }} />
       );
     }
+    // A sample article approved without its order yet (spec 020): Admin places it.
+    if (d.r.sample && d.role === "admin" && it.stage === "approved" && !d.r.orderedItems.includes(it.id)) {
+      return (
+        <div className="flex justify-end border-t border-line pt-2">
+          <Button small variant="primary" onClick={() => setSampleOrder(it)}>Place sample order</Button>
+        </div>
+      );
+    }
     const reopen = d.role === "admin" && it.stage === "approved" && d.r.articleWise
       ? <ReopenButton ordered={d.r.orderedItems.includes(it.id)} run={doReopen} /> : null;
     if (reopen) return reopen;
@@ -125,9 +136,13 @@ export function usePanelWork(d: StaffDetail, onDone: () => void) {
     if (t && !t.ok) return <PassOn d={d} it={it} label={t.changes} onDone={onDone} />;
     // ↩ opens a note box right here (owner 2026-11-07); nothing goes until "Send changes". Admin's ↩ opens the
     // "Send changes" pop-up instead, to choose the Incharge or a designer (owner 2026-11-10).
+    // A sample (spec 020, owner 2026-12-12): Admin and Super Admin may also approve the design themselves, in the same row.
+    // It asks the sample's sizes and fabric first (owner 2026-12-12): the order part is made with the approval.
+    const approveSelf = d.r.sample && d.role === "admin" && it.stage === "admin" && t?.ok
+      ? { label: "✓ Approve design", onClick: () => setSampleOrder(it) } : undefined;
     return t ? (
       <AdminChanges d={d} it={it} onDone={onDone} replyTo={quoteFor(d, it)}>{(popup) => (
-        <ArticleAnswer okLabel={t.ok} changesLabel={t.changes} placeholder={t.hint} {...sendLook(d)} onChanges={popup}
+        <ArticleAnswer okLabel={t.ok} changesLabel={t.changes} placeholder={t.hint} {...sendLook(d)} onChanges={popup} alsoOk={approveSelf}
           run={(decision, note) => answer([it.id], decision, note, t.forCustomer, decision === "changes" ? quoteFor(d, it) : null)} />
       )}</AdminChanges>
     ) : null;
@@ -147,7 +162,11 @@ export function usePanelWork(d: StaffDetail, onDone: () => void) {
         if (res.ok) setPicked([]);
       } : undefined} />
   );
-  return { work, bar };
+  const dialog = sampleOrder && (
+    <SampleOrderDialog code={d.r.code} itemId={sampleOrder.id} article={itemTitle(d.r.items, sampleOrder.id)} approved={sampleOrder.stage === "approved"}
+      onClose={() => setSampleOrder(null)} onDone={onDone} />
+  );
+  return { work, bar: <>{bar}{dialog}</> };
 }
 
 /**
@@ -234,15 +253,23 @@ export function useAssignCards(d: StaffDetail, onDone: () => void) {
   const actions = (it: Item) => {
     const who = it.designerId ? d.r.team.find((t) => t.id === it.designerId)?.name : null;
     if (!assignable(d, it)) return who && d.role !== "designer" ? <span className="text-xs text-muted">👤 {who}</span> : null;
+    // Owner 2026-12-12: not assigned → "Assign To…" on the bar, "Not assigned yet" here; assigned → "👤 With <name>"
+    // on the bar, "↻ Change designer" here.
     return (
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-sunken px-2.5 py-1.5 text-xs">
-        {who ? <span>👤 With <b>{who}</b></span> : d.role === "admin" ? <span className="text-muted">Goes to the Mockup Incharge, or straight to a designer</span> : <b className="text-bad">Not assigned yet</b>}
-        <Button small variant={who ? undefined : "primary"} onClick={() => setAssigning([it.id])}>{who ? "↻ Change designer" : <><SendIcon /> Assign To...</>}</Button>
+      <div className="flex flex-wrap items-center gap-2 rounded-md bg-sunken px-2.5 py-1.5 text-xs">
+        {who ? <Button small onClick={() => setAssigning([it.id])}>↻ Change designer</Button>
+          : d.role === "admin" ? <span className="text-muted">Goes to the Mockup Incharge, or straight to a designer</span> : <b className="text-bad">Not assigned yet</b>}
       </div>
     );
   };
+  const headAction = (it: Item) => {
+    if (!assignable(d, it)) return null;
+    const who = it.designerId ? d.r.team.find((t) => t.id === it.designerId)?.name : null;
+    return who ? <span className="text-xs">👤 With <b>{who}</b></span>
+      : <Button small variant="primary" onClick={() => setAssigning([it.id])}><SendIcon /> Assign To...</Button>;
+  };
   const extra = assigning && <AssignDialog d={d} itemIds={assigning} onClose={() => setAssigning(null)} onDone={onDone} />;
-  return { on, actions, extra };
+  return { on, actions, headAction, extra };
 }
 
 /**

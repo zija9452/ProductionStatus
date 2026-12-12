@@ -10,12 +10,14 @@ async function CustomerFrame({ children }: { children: ReactNode }) {
   const { user, customer } = await requireCustomer();
   // Badges: requests waiting for this customer (an approval or a reply to J&S's question).
   const at = ["client", "client_q"] as const;
-  const [mockup, order] = await Promise.all([
-    countRequests({ customerId: customer.id, type: "mockup", at: [...at] }),
-    countRequests({ customerId: customer.id, type: "order", at: [...at] }),
+  // Samples (spec 020) count on their own tab.
+  const [mockup, order, sample] = await Promise.all([
+    countRequests({ customerId: customer.id, type: "mockup", sample: false, at: [...at] }),
+    countRequests({ customerId: customer.id, type: "order", sample: false, at: [...at] }),
+    countRequests({ customerId: customer.id, sample: true, at: [...at] }),
   ]);
   return (
-    <PortalShell name={customer.clubName} contactName={customer.contactName} email={user.email} signalId={customerSignalId(customer.id)} waiting={{ mockup, order }}>
+    <PortalShell name={customer.clubName} contactName={customer.contactName} email={user.email} signalId={customerSignalId(customer.id)} waiting={{ mockup, order, sample }}>
       {children}
     </PortalShell>
   );

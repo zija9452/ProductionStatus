@@ -34,8 +34,9 @@ export async function completeOrderStageFor(s: Actor, code: string, note: string
   // Transfer fills in its form before Cutting (owner 2026-11-12).
   let tr: TransferRunData | undefined;
   if (s.activeRole === "transfer") {
-    const o = await db().query.request.findFirst({ where: eq(schema.request.code, code), columns: { testPrint: true } });
-    const c = await checkTransferRun(form, inTestPrint(o?.testPrint ?? "none"), opts.offline);
+    const o = await db().query.request.findFirst({ where: eq(schema.request.code, code), columns: { testPrint: true, sample: true } });
+    // A sample has no test print (owner 2026-12-12): no "Test print checked".
+    const c = await checkTransferRun(form, inTestPrint(o?.testPrint ?? "none") || !!o?.sample, opts.offline);
     if ("error" in c) return { ok: false, error: c.error };
     tr = c.run;
   }
@@ -112,7 +113,9 @@ export async function moveShortfallFor(s: Actor, input: unknown, opts: InTxOpts 
     print = c.run;
   }
   if (move.action === "next" && s.activeRole === "transfer") {
-    const c = await checkTransferRun(form, false, opts.offline);
+    const sf = await db().query.shortfall.findFirst({ where: eq(schema.shortfall.code, move.code) });
+    const order = sf ? await db().query.request.findFirst({ where: eq(schema.request.id, sf.requestId), columns: { sample: true } }) : null;
+    const c = await checkTransferRun(form, !!order?.sample, opts.offline);
     if ("error" in c) return { ok: false as const, error: c.error };
     transfer = c.run;
   }
