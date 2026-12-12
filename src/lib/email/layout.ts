@@ -14,10 +14,10 @@ export const LOGO_CID = "jns-logo";
 
 /**
  * Where the email loads the logo from (owner 2026-12-12: an attached logo showed broken and as an attachment).
- * A public https site: its /jns_logo.png, the way real emails do it. Otherwise (localhost) null: attach it (cid:).
+ * A public https site: its /email-logo.png (88 px, 3 KB, cached a year), the way real emails do it. Otherwise (localhost) null: attach it (cid:).
  */
 export const hostedLogo = (appUrl: string) =>
-  /^https:\/\//.test(appUrl) && !/\/\/(localhost|127\.)/.test(appUrl) ? `${appUrl.replace(/\/+$/, "")}/jns_logo.png` : null;
+  /^https:\/\//.test(appUrl) && !/\/\/(localhost|127\.)/.test(appUrl) ? `${appUrl.replace(/\/+$/, "")}/email-logo.png` : null;
 
 const INK = "#231F20";
 const ORANGE = "#F39A0E";

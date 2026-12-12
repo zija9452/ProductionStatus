@@ -14,7 +14,7 @@ const schema = z.object({
   GMAIL_USER: optional,
   GMAIL_APP_PASSWORD: optional,
   RESEND_API_KEY: optional,
-  /** The logo emails load (owner 2026-12-12: no logo attachment). Empty: <BETTER_AUTH_URL>/jns_logo.png on the live site. */
+  /** The logo emails load (owner 2026-12-12: no logo attachment). Empty: <BETTER_AUTH_URL>/email-logo.png on the live site. */
   EMAIL_LOGO_URL: optional,
   EMAIL_FROM: z.string().min(3),
   /** Cloud file storage. Without these (development), files go to .data/uploads. */

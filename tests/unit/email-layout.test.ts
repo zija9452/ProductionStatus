@@ -33,7 +33,7 @@ describe("email layout", () => {
 describe("email logo", () => {
   it("a public https site hosts the logo; localhost attaches it", async () => {
     const { hostedLogo } = await import("@/lib/email/layout");
-    expect(hostedLogo("https://portal.example.com/")).toBe("https://portal.example.com/jns_logo.png");
+    expect(hostedLogo("https://portal.example.com/")).toBe("https://portal.example.com/email-logo.png");
     expect(hostedLogo("http://localhost:3000")).toBeNull();
     expect(hostedLogo("https://localhost:3000")).toBeNull();
     expect(emailHtml(c, "https://portal.example.com/jns_logo.png")).toContain('src="https://portal.example.com/jns_logo.png"');
