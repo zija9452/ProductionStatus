@@ -10,11 +10,11 @@ import { useToast } from "@/components/ui/Toast";
  * One settings card (owner 2026-12-11: like a real app's settings): a title and a line about it on top, the details
  * in the middle, and a grey footer with a hint on the left and the buttons on the right.
  */
-export function SettingsCard({ id, title, text, footer, hint, children }: {
-  id?: string; title: string; text?: string; footer?: ReactNode; hint?: ReactNode; children: ReactNode;
+function SettingsCard({ title, text, footer, hint, children }: {
+  title: string; text?: string; footer?: ReactNode; hint?: ReactNode; children: ReactNode;
 }) {
   return (
-    <section id={id} className="scroll-mt-20 border border-line bg-surface">
+    <section className="border border-line bg-surface">
       <header className="border-b border-line px-5 py-4 phone:px-4">
         <h3 className="m-0 text-base font-bold">{title}</h3>
         {text && <p className="m-0 mt-0.5 text-sm text-muted">{text}</p>}
@@ -31,7 +31,7 @@ export function SettingsCard({ id, title, text, footer, hint, children }: {
 }
 
 /** A detail as text (not editing): small grey label, the value under it. */
-export function Shown({ label, value, empty = "Not added yet" }: { label: string; value: ReactNode; empty?: string }) {
+function Shown({ label, value, empty = "Not added yet" }: { label: string; value: ReactNode; empty?: string }) {
   return (
     <div className="flex min-w-0 flex-col gap-1">
       <span className="text-xs font-semibold text-muted">{label}</span>
@@ -62,7 +62,7 @@ export function ProfileForm({ clubName, contactName, phone }: { clubName: string
       setChanged(now("clubName") !== clubName.trim() || now("contactName") !== contactName.trim() || now("phone") !== phone.trim());
     }}>
       <SettingsCard
-        id="profile" title="Profile"
+        title="Profile"
         footer={editing ? <>
           <Button onClick={() => open(false)} disabled={pending}>Cancel</Button>
           <Button type="submit" variant="primary" busy={pending} disabled={!changed} title={changed ? undefined : "Nothing changed yet"}>Save changes</Button>

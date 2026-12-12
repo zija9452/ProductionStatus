@@ -104,7 +104,7 @@ const initials = (name: string) => name.trim().split(/\s+/).slice(0, 2).map((w) 
  * the Profile card. No Login or Password cards (owner 2026-12-12): a customer changes the password with Forgot password.
  */
 async function Settings({ email, customer }: {
-  email: string; customer: { clubName: string; contactName: string; phone: string; createdAt: Date };
+  email: string; customer: { clubName: string; contactName: string; phone: string };
 }) {
   return (
     <div className="flex max-w-5xl flex-col gap-6">

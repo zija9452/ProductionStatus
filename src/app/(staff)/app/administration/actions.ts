@@ -22,7 +22,7 @@ import { decryptSecret, encryptSecret } from "@/lib/crypto/secret-box";
 import { env } from "@/lib/env";
 import { cloudStorage, storageFor } from "@/lib/storage";
 import { companyDocKey, customerDocKey, employeeFileKey } from "@/lib/storage/keys";
-import { activeSizeNames, enabledStyleIds, orderFabrics, ownedBy, stylesByProduct } from "@/lib/admin/queries";
+import { activeSizeNames, enabledStyleIds, orderFabrics, ownedBy } from "@/lib/admin/queries";
 import { priceWaitingOrders } from "@/lib/requests/estimate";
 import { safe } from "@/lib/safe-action";
 import type { ProviderName, UploadTarget } from "@/lib/storage/provider";

@@ -42,6 +42,8 @@ export async function proxy(request: NextRequest) {
     const session = await auth().api.getSession({ headers: request.headers }).catch(() => null);
     if (session) {
       const staff = isStaffEmail(session.user.email);
+      // The site's main address (owner 2026-12-12): signed in, straight to their own area, not the login page.
+      if (path === "/") return NextResponse.redirect(new URL(staff ? "/app" : "/portal/status", request.url));
       if (!staff && path.startsWith("/app")) return NextResponse.redirect(new URL("/portal/status", request.url));
       if (staff && path.startsWith("/portal")) return NextResponse.redirect(new URL("/app", request.url));
       if (staff) {
@@ -73,4 +75,4 @@ export async function proxy(request: NextRequest) {
   return res;
 }
 
-export const config = { matcher: ["/portal/:path*", "/app/:path*"] };
+export const config = { matcher: ["/", "/portal/:path*", "/app/:path*"] };
