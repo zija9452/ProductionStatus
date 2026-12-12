@@ -9,6 +9,11 @@ describe("offline pictures (owner 2026-12-09)", () => {
     expect(pictureUrls(copies)).toEqual([pic(1), pic(2, "JPG"), pic(3, "webp")]);
   });
 
+  it("keeps .jfif, .avif and .bmp photos too (owner 2026-12-12: a sample's .jfif pictures were not saved)", () => {
+    expect(pictureUrls([{ a: pic(1, "jfif"), b: pic(2, "avif"), c: pic(3, "BMP") }])).toEqual([pic(1, "jfif"), pic(2, "avif"), pic(3, "BMP")]);
+    expect(isPictureUrl(pic(4, "jfif"))).toBe(true);
+  });
+
   it("leaves PDFs, raw files and other sites as links", () => {
     const copies = [{
       a: "https://res.cloudinary.com/demo/image/upload/x/print.pdf",

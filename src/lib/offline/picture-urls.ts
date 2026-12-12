@@ -13,8 +13,8 @@ export const MAX_PICTURES = 400;
 /** A bigger single picture is not kept (it still shows online). */
 export const MAX_PICTURE_BYTES = 15 * 1024 * 1024;
 
-const PICTURE = /^https:\/\/res\.cloudinary\.com\/[^/]+\/image\/upload\/.+\.(?:png|jpe?g|webp|gif|svg)$/i;
-const FIND = /https:\/\/res\.cloudinary\.com\/[^/"\s]+\/image\/upload\/[^"\s]+?\.(?:png|jpe?g|webp|gif|svg)(?=["\s]|$)/gi;
+const PICTURE = /^https:\/\/res\.cloudinary\.com\/[^/]+\/image\/upload\/.+\.(?:png|jpe?g|jfif|webp|avif|gif|bmp|svg)$/i;
+const FIND = /https:\/\/res\.cloudinary\.com\/[^/"\s]+\/image\/upload\/[^"\s]+?\.(?:png|jpe?g|jfif|webp|avif|gif|bmp|svg)(?=["\s]|$)/gi;
 
 export const isPictureUrl = (url: string) => PICTURE.test(url);
 
