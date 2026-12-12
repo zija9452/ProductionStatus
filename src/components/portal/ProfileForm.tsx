@@ -11,13 +11,13 @@ import { useToast } from "@/components/ui/Toast";
  * in the middle, and a grey footer with a hint on the left and the buttons on the right.
  */
 export function SettingsCard({ id, title, text, footer, hint, children }: {
-  id?: string; title: string; text: string; footer?: ReactNode; hint?: ReactNode; children: ReactNode;
+  id?: string; title: string; text?: string; footer?: ReactNode; hint?: ReactNode; children: ReactNode;
 }) {
   return (
     <section id={id} className="scroll-mt-20 border border-line bg-surface">
       <header className="border-b border-line px-5 py-4 phone:px-4">
         <h3 className="m-0 text-base font-bold">{title}</h3>
-        <p className="m-0 mt-0.5 text-sm text-muted">{text}</p>
+        {text && <p className="m-0 mt-0.5 text-sm text-muted">{text}</p>}
       </header>
       <div className="flex flex-col gap-4 px-5 py-5 phone:px-4">{children}</div>
       {(footer || hint) && (
@@ -42,7 +42,7 @@ export function Shown({ label, value, empty = "Not added yet" }: { label: string
 
 /**
  * The customer's Profile card (owner 2026-11-17: "Edit" opens the details to change, "Save changes" or "Cancel";
- * Save stays off until something differs). The login email and password are in the Login & security cards.
+ * Save stays off until something differs). No login email or password cards (owner 2026-12-12).
  */
 export function ProfileForm({ clubName, contactName, phone }: { clubName: string; contactName: string; phone: string }) {
   const toast = useToast();
@@ -62,22 +62,21 @@ export function ProfileForm({ clubName, contactName, phone }: { clubName: string
       setChanged(now("clubName") !== clubName.trim() || now("contactName") !== contactName.trim() || now("phone") !== phone.trim());
     }}>
       <SettingsCard
-        id="profile" title="Profile" text="Your club and who we talk to about your orders."
-        hint={editing ? "Your club name shows on your mockups, orders and invoices." : undefined}
+        id="profile" title="Profile"
         footer={editing ? <>
           <Button onClick={() => open(false)} disabled={pending}>Cancel</Button>
           <Button type="submit" variant="primary" busy={pending} disabled={!changed} title={changed ? undefined : "Nothing changed yet"}>Save changes</Button>
         </> : <Button onClick={() => open(true)}>Edit profile</Button>}
       >
         {editing ? <>
-          <Field label="Club / company name"><Input name="clubName" defaultValue={clubName} required maxLength={120} autoComplete="organization" autoFocus /></Field>
+          <Field label="Club / Company name"><Input name="clubName" defaultValue={clubName} required maxLength={120} autoComplete="organization" autoFocus /></Field>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Your name"><Input name="contactName" defaultValue={contactName} required maxLength={120} autoComplete="name" /></Field>
             <Field label="Phone / WhatsApp"><Input name="phone" type="tel" defaultValue={phone} required autoComplete="tel" placeholder="03xx xxxxxxx or +country code" /></Field>
           </div>
           {state.error && <ErrorBox>{state.error}</ErrorBox>}
         </> : <>
-          <Shown label="Club / company name" value={clubName} />
+          <Shown label="Club / Company name" value={clubName} />
           <div className="grid gap-4 sm:grid-cols-2">
             <Shown label="Your name" value={contactName} />
             <Shown label="Phone / WhatsApp" value={phone} />

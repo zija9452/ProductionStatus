@@ -18,7 +18,6 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { requireCustomer } from "@/lib/auth/guards";
 import { PORTAL_TABS } from "@/lib/domain/nav";
 import { ProfileForm } from "@/components/portal/ProfileForm";
-import { SecuritySettings } from "@/components/portal/SecuritySettings";
 
 const empty = (text = "Nothing here yet") => <EmptyState title={text} />;
 // The same cells as Admin's sheet (DataTable `grid`), so staff and customers see one look (owner 2026-12-09).
@@ -102,13 +101,11 @@ const initials = (name: string) => name.trim().split(/\s+/).slice(0, 2).map((w) 
 
 /**
  * Settings (owner 2026-12-11: a real app's settings look): a header with the club's initials, name and email; then
- * a side menu (a row of links on a phone) and the cards: Profile, Login, Password.
+ * the Profile card. No Login or Password cards (owner 2026-12-12): a customer changes the password with Forgot password.
  */
 async function Settings({ email, customer }: {
   email: string; customer: { clubName: string; contactName: string; phone: string; createdAt: Date };
 }) {
-  const since = customer.createdAt.toLocaleDateString("en-GB", { month: "long", year: "numeric" });
-  const menu = [["#profile", "Profile"], ["#login", "Login"], ["#password", "Password"]] as const;
   return (
     <div className="flex max-w-5xl flex-col gap-6">
       <div className="flex items-center gap-4 border border-line bg-surface px-5 py-4 phone:px-4">
@@ -118,26 +115,9 @@ async function Settings({ email, customer }: {
         <div className="flex min-w-0 flex-col">
           <span className="truncate font-display text-lg font-bold">{customer.clubName}</span>
           <span className="truncate text-sm text-muted">{customer.contactName ? `${customer.contactName} · ` : ""}{email}</span>
-          <span className="text-xs text-muted">Customer since {since}</span>
         </div>
       </div>
-      <div className="grid gap-6 md:grid-cols-[11rem_minmax(0,1fr)]">
-        <nav aria-label="Settings" className="md:sticky md:top-20 md:self-start">
-          <ul className="m-0 flex list-none gap-1 overflow-x-auto p-0 md:flex-col">
-            {menu.map(([href, label]) => (
-              <li key={href}>
-                <a href={href} className="block whitespace-nowrap border-l-2 border-transparent px-3 py-2 text-sm font-semibold text-muted no-underline hover:border-accent hover:bg-sunken hover:text-ink">
-                  {label}
-                </a>
-              </li>
-            ))}
-          </ul>
-        </nav>
-        <div className="flex min-w-0 flex-col gap-5">
-          <ProfileForm clubName={customer.clubName} contactName={customer.contactName} phone={customer.phone} />
-          <SecuritySettings email={email} />
-        </div>
-      </div>
+      <ProfileForm clubName={customer.clubName} contactName={customer.contactName} phone={customer.phone} />
     </div>
   );
 }

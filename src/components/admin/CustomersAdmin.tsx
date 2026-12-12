@@ -85,7 +85,7 @@ function NewCustomer() {
       run(() => createCustomerAccount(f), `${f.clubName} added`, (d) => d && router.push(`/app/administration/customers/${d.customerId}/details`));
     }}>
       {error && <ErrorBox>{error}</ErrorBox>}
-      <Field label="Club / company name"><Input value={f.clubName} onChange={set("clubName")} required maxLength={120} autoComplete="off" /></Field>
+      <Field label="Club / Company name"><Input value={f.clubName} onChange={set("clubName")} required maxLength={120} autoComplete="off" /></Field>
       <Field label="Contact person"><Input value={f.contactName} onChange={set("contactName")} required maxLength={120} autoComplete="off" /></Field>
       <Field label="Email"><Input type="email" value={f.email} onChange={set("email")} required autoComplete="off" /></Field>
       <Field label="Phone / WhatsApp"><Input type="tel" value={f.phone} onChange={set("phone")} required placeholder="03xx xxxxxxx or +country code" autoComplete="off" /></Field>
